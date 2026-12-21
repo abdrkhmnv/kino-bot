@@ -1,0 +1,190 @@
+import { api, db } from 'sdk';
+import { edit, loadEmojis, remove, send } from '../lib/tg.js';
+import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
+import { gateView, missingChannels } from '../lib/gate.js';
+import { esc, idOf, norm, nowSec } from '../lib/util.js';
+import {
+  favView, getTitle, home, openEpisode, openTitle, showCatalog, showFavorites, showSeason, toggleFavorite,
+} from '../lib/catalog.js';
+import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
+import * as media from '../lib/admin/media.js';
+import * as manage from '../lib/admin/manage.js';
+import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
+import { makeBackup } from '../lib/backup.js';
+
+const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst']);
+const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
+
+async function adminAction(q, args, answer) {
+  const chatId = q.message.chat.id;
+  const msgId = q.message.message_id;
+  const userId = q.from.id;
+  const [act, a] = args;
+  const id = Number(a);
+  if (OWNER_ONLY.has(act) && !isOwner(userId)) return answer('Bu boʻlim faqat asosiy adminda.', true);
+
+  const s = await getSession(userId);
+  const need = (...steps) => (s && steps.includes(s.step) ? s.data : null);
+
+  switch (act) {
+    case 'home': await clearSession(userId); return showPanel(chatId, userId, msgId);
+    case 'cancel':
+      await clearSession(userId);
+      if (q.message.photo) { await remove(chatId, msgId); return showPanel(chatId, userId); }
+      return showPanel(chatId, userId, msgId);
+    case 'stat': await answer('Yangilandi'); return showStats(chatId, msgId);
+
+    case 'add': return media.askMedia(chatId, userId, msgId);
+    case 'guess': { const d = need('add_name'); return d ? media.gotName(chatId, userId, d.guess, d) : answer(OLD, true); }
+    case 'toser': { const d = need('add_name'); return d ? media.askSeries(chatId, userId, d, msgId) : answer(OLD, true); }
+    case 'type': { const d = need('add_type'); return d ? media.gotType(chatId, userId, a, d, msgId) : answer(OLD, true); }
+    case 'ser': {
+      const pending = need('pick_series');
+      const ep = await media.startEpisodes(chatId, userId, id, await media.lastSeason(id), !pending);
+      if (!ep) return answer('Serial topilmadi.', true);
+      return pending ? media.addEpisode(chatId, pending, ep) : null;
+    }
+    case 'season': {
+      const d = need('add_ep');
+      if (!d) return answer(OLD, true);
+      await media.sortBatch(d);
+      return media.startEpisodes(chatId, userId, d.titleId, id);
+    }
+    case 'epdone': { const d = need('add_ep'); return d ? media.finishEpisodes(chatId, userId, d) : answer(OLD, true); }
+    case 'm': return media.showManage(chatId, id);
+    case 'name': await setSession(userId, 'name', { id }); return send(chatId, 'Yangi nomini yozing.', { kb: [CANCEL] });
+    case 'info': await setSession(userId, 'info', { id }); return send(chatId, 'Yili va janrini yozing. Masalan: <code>2024, drama</code>', { kb: [CANCEL] });
+    case 'epdel': await setSession(userId, 'epdel', { id }); return send(chatId, 'Qaysi qism oʻchirilsin? Masalan: <code>1-fasl 5-qism</code>', { kb: [CANCEL] });
+    case 'del': {
+      const t = await getTitle(id);
+      if (!t) return answer('Allaqachon oʻchirilgan.', true);
+      return edit(chatId, msgId, `<b>${esc(t.name)}</b> katalogdan butunlay oʻchirilsinmi?${t.multi ? ' Barcha qismlari ham ketadi.' : ''}`, {
+        kb: [[{ t: '🗑 Ha, oʻchirish', d: `a:delok:${id}`, style: 'danger' }, { t: 'Yoʻq', d: `a:m:${id}` }]],
+      });
+    }
+    case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [BACK] });
+    case 'post': return media.askPost(chatId, userId, id);
+    case 'nophoto': return need('post_photo') ? media.previewPost(chatId, userId, { id }) : answer(OLD, true);
+    case 'psend': { const d = need('post_ready'); return d ? media.publishPost(chatId, userId, d) : answer(OLD, true); }
+
+    case 'bc': return askBroadcast(chatId, userId, msgId);
+    case 'bsend': { const d = need('bc_ready'); return d ? startBroadcast(chatId, userId, d, msgId) : answer(OLD, true); }
+    case 'bstop': return stopBroadcast(id);
+
+    case 'ch': return manage.showChannels(chatId, msgId);
+    case 'cha': return manage.askChannel(chatId, userId, msgId);
+    case 'cht': await manage.toggleChannel(id); return manage.showChannels(chatId, msgId);
+    case 'chd': await manage.deleteChannel(id); await answer('Roʻyxatdan olindi'); return manage.showChannels(chatId, msgId);
+
+    case 'em': return manage.showEmojis(chatId, msgId);
+    case 'eme': return manage.askEmoji(chatId, userId, a, msgId);
+    case 'emx': await clearSession(userId); await manage.resetEmoji(a); return manage.showEmojis(chatId, msgId);
+    case 'emr': await manage.resetEmoji(); return manage.showEmojis(chatId, msgId);
+
+    case 'rq': return showRequests(chatId, msgId);
+    case 'rqd': await closeRequest(id); return showRequests(chatId, msgId);
+
+    case 'ad': return manage.showAdmins(chatId, msgId);
+    case 'ada': return manage.askAdmin(chatId, userId, msgId);
+    case 'add_x': await manage.removeAdmin(id); await answer('Olib tashlandi'); return manage.showAdmins(chatId, msgId);
+
+    case 'set': return manage.showSettings(chatId, msgId);
+    case 'setc': return manage.askSettingChannel(chatId, userId, a, msgId);
+    case 'bkp': {
+      const n = await makeBackup();
+      return answer(n == null ? 'Avval zaxira kanalni belgilang.' : 'Zaxira kanalga yuborildi ✅', n == null);
+    }
+    case 'rst': await setSession(userId, 'restore'); return edit(chatId, msgId, '♻️ <b>Tiklash</b>\n\nZaxira kanaldagi oxirgi .json faylni shu yerga yuboring. Bor narsalar oʻchmaydi.', { kb: [CANCEL] });
+    default: return null;
+  }
+}
+
+export default async function (q) {
+  const chat = q?.message?.chat;
+  if (!q?.from || !chat || chat.type !== 'private') return;
+  const chatId = chat.id;
+  const userId = q.from.id;
+  const msgId = q.message.message_id;
+  const [cmd, ...args] = (q.data || '').split(':');
+
+  let answered = false;
+  const answer = async (text, alert = false) => {
+    if (answered) return;
+    answered = true;
+    try { await api.answerCallbackQuery({ callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) }); } catch (_) { /* eskirgan */ }
+  };
+
+  try {
+    await loadEmojis();
+    await touchUser(q.from);
+    const admin = await isAdmin(userId);
+
+    if (cmd === 'a') {
+      if (!admin) return;
+      await adminAction(q, args, answer);
+      return;
+    }
+
+    if (!admin || cmd === 'sub') {
+      const missing = await missingChannels(userId, cmd === 'sub');
+      if (missing.length) {
+        const v = gateView(missing);
+        if (cmd === 'sub') {
+          await answer('Hali hamma kanalga qoʻshilmadingiz.', true);
+          await edit(chatId, msgId, v.text, { kb: v.kb });
+        } else await send(chatId, v.text, { kb: v.kb });
+        return;
+      }
+      if (cmd === 'sub') {
+        const s = await getSession(userId);
+        await answer('Rahmat, obuna tasdiqlandi ✅');
+        await remove(chatId, msgId);
+        await home(chatId);
+        if (s?.step === 'gate') {
+          await clearSession(userId);
+          if (s.data.code) await openTitle(chatId, userId, idOf(s.data.code));
+        }
+        return;
+      }
+    }
+
+    const n = args.map(Number);
+    if (cmd === 'c') await showCatalog(chatId, args[0], n[1] || 1, msgId);
+    else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, msgId);
+    else if (cmd === 't') await openTitle(chatId, userId, n[0]);
+    else if (cmd === 's') await showSeason(chatId, userId, n[0], n[1], n[2] || 1, args[3] === 'n' ? null : msgId);
+    else if (cmd === 'e') await openEpisode(chatId, userId, n[0]);
+    else if (cmd === 'f') {
+      const t = await getTitle(n[0]);
+      if (!t) return void await answer('Bu media oʻchirilgan.', true);
+      const on = await toggleFavorite(userId, t.id);
+      await answer(on ? 'Saqlandi' : 'Saqlanganlardan olindi');
+      await refreshFav(q, userId, t);
+    } else if (cmd === 'rq') {
+      const s = await getSession(userId);
+      if (s?.step !== 'miss') return void await answer('Nomini qaytadan yozing.', true);
+      await db.run('INSERT INTO requests (user_id, text, norm, created_at) VALUES (:u, :t, :n, :now) ON CONFLICT(norm, user_id) DO NOTHING',
+        { ':u': userId, ':t': s.data.q, ':n': norm(s.data.q) || s.data.q, ':now': nowSec() });
+      await clearSession(userId);
+      await edit(chatId, msgId, `<b>${esc(s.data.q)}</b> boʻyicha soʻrovingiz yuborildi ✅`);
+    }
+  } catch (e) {
+    console.error('callback', q.data, e?.description || e);
+    await answer('Xatolik yuz berdi. Qayta urinib koʻring.', true);
+  } finally {
+    await answer();
+  }
+}
+
+// Saqlash tugmasini joyida almashtiradi, qolgan tugmalar oʻzgarmaydi
+async function refreshFav(q, userId, t) {
+  const kb = q.message.reply_markup?.inline_keyboard;
+  if (!kb) return;
+  const fresh = await favView(userId, t.id);
+  try {
+    await api.editMessageReplyMarkup({
+      chat_id: q.message.chat.id, message_id: q.message.message_id,
+      reply_markup: { inline_keyboard: kb.map((r) => r.map((b) => (b.callback_data === q.data ? fresh : b))) },
+    });
+  } catch (_) { /* oʻzgarmagan */ }
+}

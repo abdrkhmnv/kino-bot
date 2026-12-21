@@ -1,0 +1,69 @@
+import { api, db, InputFile } from 'sdk';
+import { nowSec, fmtDate } from './util.js';
+import { getSetting } from './store.js';
+
+const TABLES = {
+  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at'],
+  episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id'],
+  channels: ['chat_id', 'title', 'url', 'active', 'created_at'],
+  emojis: ['slot', 'custom_id'],
+  settings: ['key', 'value'],
+};
+const KEYS = { titles: 'id', episodes: 'id', channels: 'chat_id', emojis: 'slot', settings: 'key' };
+
+// Faqat ASCII: baytga aylantirish uchun qoʻshimcha kodlovchi kerak emas
+const toBytes = (obj) => {
+  const s = JSON.stringify(obj).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+};
+const fromBytes = (bytes) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return JSON.parse(s);
+};
+
+// Katalog roʻyxatini zaxira kanalga fayl qilib tashlaydi. Foydalanuvchilar maʼlumoti kirmaydi.
+export async function makeBackup() {
+  const st = await getSetting('storage');
+  if (!st) return null;
+  const data = { app: 'kino-bot', version: 1, at: nowSec() };
+  for (const [t, cols] of Object.entries(TABLES)) {
+    data[t] = [];
+    const key = KEYS[t];
+    let last = null;
+    for (;;) {
+      const rows = await db.all(`SELECT ${cols.join(', ')} FROM ${t} ${last == null ? '' : `WHERE ${key} > :last`} ORDER BY ${key} LIMIT 500`,
+        last == null ? {} : { ':last': last });
+      data[t].push(...rows);
+      if (rows.length < 500) break;
+      last = rows[rows.length - 1][key];
+    }
+  }
+  const name = `kino-bot-${new Date(data.at * 1000).toISOString().slice(0, 10)}.json`;
+  await api.sendDocument({
+    chat_id: st.id, document: new InputFile(toBytes(data), name, { type: 'application/json' }),
+    caption: `Katalog zaxirasi, ${fmtDate(data.at)}\nMedia: ${data.titles.length}, qismlar: ${data.episodes.length}`,
+  });
+  return data.titles.length;
+}
+
+// Fayldan tiklash: bor yozuvlar yangilanadi, yoʻqlari qoʻshiladi, hech narsa oʻchmaydi.
+export async function restoreBackup(fileId) {
+  const data = fromBytes(await api.getFileContent(fileId));
+  if (data?.app !== 'kino-bot' || !Array.isArray(data.titles)) throw new Error('Bu kino-bot zaxira fayli emas');
+  for (const [t, cols] of Object.entries(TABLES)) {
+    for (const row of data[t] || []) {
+      const args = Object.fromEntries(cols.map((c) => [`:${c}`, row[c] ?? null]));
+      const key = KEYS[t];
+      if (t === 'episodes') { // boshqa id bilan yozilgan shu qism toʻqnashmasin
+        await db.run('DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n AND id <> :i',
+          { ':t': row.title_id, ':s': row.season, ':n': row.number, ':i': row.id });
+      }
+      await db.run(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map((c) => `:${c}`).join(', ')})
+        ON CONFLICT(${key}) DO UPDATE SET ${cols.filter((c) => c !== key).map((c) => `${c} = :${c}`).join(', ')}`, args);
+    }
+  }
+  return { titles: data.titles.length, episodes: (data.episodes || []).length };
+}

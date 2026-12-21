@@ -1,0 +1,45 @@
+# main ga push boʻlganda: test → baza → kod.
+# Kerak: Settings → Secrets and variables → Actions → TGCLOUD_TOKEN
+name: Botni yuklash
+
+on:
+  push:
+    branches: [main]
+    paths: ['tgcloud/**', 'test/**', 'tgcloud.jsonc', 'package.json', 'package-lock.json', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+      TGCLOUD_NO_PAGER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Token borligini tekshirish
+        if: env.TGCLOUD_TOKEN == ''
+        run: echo "::warning::TGCLOUD_TOKEN hali qoʻshilmagan, bot yuklanmadi. README ga qarang."
+      # Avval baza: yangi jadval va ustunlar qoʻshiladi
+      - name: Bazani yangilash
+        if: env.TGCLOUD_TOKEN != ''
+        run: npx tgcloud migrate --local --yes
+      - name: Kodni yuklash
+        if: env.TGCLOUD_TOKEN != ''
+        run: npx tgcloud push --force
+      - name: Webhook holati
+        if: env.TGCLOUD_TOKEN != ''
+        run: npx tgcloud webhook
+        continue-on-error: true

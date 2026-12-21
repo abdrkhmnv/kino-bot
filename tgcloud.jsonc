@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  // Vaqt UTC boʻyicha. 22:00 UTC = Toshkentda 03:00.
+  "schedules": {
+    "broadcast-watchdog": { "task": "watchdog", "cron": "*/5 * * * *" },
+    "nightly-backup": { "task": "backup", "cron": "0 22 * * *" }
+  }
+}

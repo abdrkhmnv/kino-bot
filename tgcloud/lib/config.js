@@ -1,0 +1,31 @@
+// Asosiy admin. Qoʻshimcha adminlar botning oʻzidan qoʻshiladi (/admin → Adminlar).
+export const OWNER_ID = 5375243478;
+
+export const TZ_OFFSET_SEC = 5 * 60 * 60; // Toshkent, UTC+5
+
+export const PAGE_SIZE = 10; // katalogning bir sahifasidagi nomlar
+export const EPISODES_PER_PAGE = 40;
+export const CODE_BASE = 100; // birinchi media kodi: 101
+
+export const SUB_CACHE_SEC = 300; // obuna tasdiqlangach, qayta tekshirishgacha
+export const BROADCAST_BATCH = 25; // Telegram chegarasi: sekundiga ~30 xabar
+
+export const TYPES = {
+  kino: { slot: 'kino', one: 'Kino', many: 'Kinolar' },
+  serial: { slot: 'serial', one: 'Serial', many: 'Seriallar' },
+  mult: { slot: 'mult', one: 'Multfilm', many: 'Multfilmlar' },
+};
+
+// Almashtirish mumkin boʻlgan emojilar: admin panel → Emojilar
+export const EMOJI_SLOTS = {
+  kino: ['🎬', 'Kinolar'],
+  serial: ['📺', 'Seriallar'],
+  mult: ['🧸', 'Multfilmlar'],
+  qidiruv: ['🔍', 'Qidiruv'],
+  top: ['🔥', 'Top'],
+  saqla: ['❤️', 'Saqlanganlar'],
+  salom: ['👋', 'Salomlashish'],
+  kanal: ['📢', 'Kanal tugmasi'],
+  ok: ['✅', 'Tasdiq'],
+  ulash: ['↗️', 'Ulashish'],
+};

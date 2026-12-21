@@ -1,0 +1,110 @@
+import { api, db } from 'sdk';
+import { EMOJI_SLOTS } from './config.js';
+
+// ---------- Premium emoji ----------
+let custom = {}; // slot -> custom_emoji_id
+
+export async function loadEmojis() {
+  const rows = await db.all('SELECT slot, custom_id FROM emojis');
+  custom = Object.fromEntries(rows.map((r) => [r.slot, r.custom_id]));
+}
+
+export const customId = (slot) => custom[slot] || null;
+
+// Matn ichida: ${em('kino')}
+export function em(slot) {
+  const plain = EMOJI_SLOTS[slot][0];
+  return custom[slot] ? `<tg-emoji emoji-id="${custom[slot]}">${plain}</tg-emoji>` : plain;
+}
+
+// Tugma: { t: matn, s: emoji joyi, d: callback_data, url, style }
+export function button(b, plain = false) {
+  const out = {};
+  if (b.s && custom[b.s] && !plain) {
+    out.text = b.t;
+    out.icon_custom_emoji_id = custom[b.s];
+  } else {
+    out.text = b.s ? `${EMOJI_SLOTS[b.s][0]} ${b.t}` : b.t;
+  }
+  if (b.style && !plain) out.style = b.style;
+  if (b.d) out.callback_data = b.d;
+  if (b.url) out.url = b.url;
+  return out;
+}
+
+function markup({ kb, rk }, plain) {
+  if (rk) return { keyboard: rk.map((r) => r.map((b) => button(b, plain))), resize_keyboard: true, is_persistent: true };
+  if (kb) return { inline_keyboard: kb.filter((r) => r.length).map((r) => r.map((b) => button(b, plain))) };
+  return undefined;
+}
+
+const desc = (e) => String(e?.description || e?.message || '').toLowerCase();
+export const notModified = (e) => desc(e).includes('message is not modified');
+
+// Foydalanuvchi botni bloklagan yoki akkaunti oʻchirilgan
+export const isGone = (e) => e?.code === 403
+  || (e?.code === 400 && /chat not found|user not found|peer_id_invalid/.test(desc(e)));
+
+// Bezakli tugmalar rad etilsa (masalan, bot egasining Premiumi tugasa),
+// oʻsha xabar oddiy emojilar bilan qayta yuboriladi.
+async function call(method, params, view) {
+  const rich = markup(view, false);
+  try {
+    return await api[method]({ ...params, ...(rich ? { reply_markup: rich } : {}) });
+  } catch (e) {
+    if (e?.code !== 400 || notModified(e) || isGone(e)) throw e;
+    const plain = markup(view, true);
+    if (!rich || JSON.stringify(rich) === JSON.stringify(plain)) throw e;
+    return api[method]({ ...params, reply_markup: plain });
+  }
+}
+
+export const send = (chatId, html, view = {}) => call('sendMessage', {
+  chat_id: chatId, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...view.extra,
+}, view);
+
+export async function edit(chatId, messageId, html, view = {}) {
+  try {
+    return await call('editMessageText', {
+      chat_id: chatId, message_id: messageId, text: html, parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+    }, view);
+  } catch (e) {
+    if (notModified(e)) return null;
+    if (e?.code === 400 && !view.strict) return send(chatId, html, view); // eski yoki media xabar
+    throw e;
+  }
+}
+
+export async function remove(chatId, messageId) {
+  try { await api.deleteMessage({ chat_id: chatId, message_id: messageId }); } catch (_) { /* oʻchirilgan */ }
+}
+
+export const sendPhoto = (chatId, photo, caption, view) => call('sendPhoto', { chat_id: chatId, photo, caption, parse_mode: 'HTML' }, view);
+
+// Video yoki fayl yuborish. file_id ishlamasa, zaxira kanaldagi nusxasi olinadi.
+export async function sendMedia(chatId, media, caption, view, storageId) {
+  const params = { chat_id: chatId, caption, parse_mode: 'HTML' };
+  try {
+    return media.kind === 'document'
+      ? await call('sendDocument', { ...params, document: media.file_id }, view)
+      : await call('sendVideo', { ...params, video: media.file_id, supports_streaming: true }, view);
+  } catch (e) {
+    if (isGone(e) || !storageId || !media.storage_msg_id) throw e;
+    return call('copyMessage', { ...params, from_chat_id: storageId, message_id: media.storage_msg_id }, view);
+  }
+}
+
+export function mediaOf(message) {
+  if (message.video) return { kind: 'video', file_id: message.video.file_id, name: message.video.file_name };
+  const d = message.document;
+  if (d && String(d.mime_type || '').startsWith('video/')) return { kind: 'document', file_id: d.file_id, name: d.file_name };
+  return null;
+}
+
+let me = null;
+export async function getMe() {
+  if (!me) me = await api.getMe();
+  return me;
+}
+export const deepLink = async (payload) => `https://t.me/${(await getMe()).username}?start=${payload}`;

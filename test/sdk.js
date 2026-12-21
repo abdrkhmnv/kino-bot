@@ -1,0 +1,102 @@
+// Telegram Serverless SDK ning test uchun kichik nusxasi: haqiqiy SQLite, soxta Bot API.
+import { DatabaseSync } from 'node:sqlite';
+
+// ---------- schema ----------
+const col = (type) => (name, opts = {}) => {
+  const c = { name, ddl: `${name} ${type}` };
+  c.primaryKey = (o = {}) => { c.ddl += ` PRIMARY KEY${o.autoIncrement ? ' AUTOINCREMENT' : ''}`; return c; };
+  c.notNull = () => { c.ddl += ' NOT NULL'; return c; };
+  c.unique = () => { c.ddl += ' UNIQUE'; return c; };
+  c.default = (v) => { c.ddl += ` DEFAULT ${typeof v === 'string' ? `'${v}'` : v}`; return c; };
+  return c;
+};
+export const integer = col('INTEGER');
+export const text = col('TEXT');
+const idx = (u) => (name) => ({ on: (...cs) => ({ index: (t) => `CREATE ${u}INDEX ${name} ON ${t} (${cs.map((c) => c.name).join(', ')})` }) });
+export const index = idx('');
+export const uniqueIndex = idx('UNIQUE ');
+export const primaryKey = ({ columns }) => ({ inline: `PRIMARY KEY (${columns.map((c) => c.name).join(', ')})` });
+export const table = (name, cols, extra) => ({ name, cols, extra: Object.values(extra?.(cols) || {}) });
+
+let sql;
+export async function reset() {
+  sql = new DatabaseSync(':memory:');
+  for (const t of Object.values(await import('../tgcloud/schema.js'))) {
+    const defs = [...Object.values(t.cols).map((c) => c.ddl), ...t.extra.filter((e) => e.inline).map((e) => e.inline)];
+    sql.exec(`CREATE TABLE ${t.name} (${defs.join(', ')})`);
+    t.extra.filter((e) => e.index).forEach((e) => sql.exec(e.index(t.name)));
+  }
+  stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
+  world.fail = null; world.files.clear();
+}
+const plain = (r) => (r ? { ...r } : null);
+export const db = {
+  async run(q, p = {}) {
+    const st = sql.prepare(q);
+    if (/\bRETURNING\b/.test(q)) { const rows = st.all(p).map(plain); return { rowsAffected: rows.length, rows }; }
+    const r = st.run(p);
+    return { rowsAffected: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid), rows: [] };
+  },
+  async all(q, p = {}) { return sql.prepare(q).all(p).map(plain); },
+  async get(q, p = {}) { return plain(sql.prepare(q).get(p)); },
+};
+
+// ---------- cache, kv, tasks ----------
+const stores = { cache: new Map(), kv: new Map() };
+const store = (m) => ({
+  async get(k) { return m.get(k) ?? null; },
+  async set(k, v) { m.set(k, v); return true; },
+  async add(k, v) { if (m.has(k)) return false; m.set(k, v); return true; },
+  async delete(k) { return m.delete(k); },
+});
+export const cache = store(stores.cache);
+export const kv = store(stores.kv);
+export const queue = [];
+export const tasks = { async enqueue(name, input = {}, options = {}) { queue.push({ name, input: JSON.parse(JSON.stringify(input)), options }); } };
+export class InputFile { constructor(bytes, name) { this.bytes = bytes; this.name = name; } }
+
+// ---------- Bot API ----------
+export class BotApiError extends Error {
+  constructor(code, description, parameters) { super(description); Object.assign(this, { code, description, parameters }); }
+}
+export const calls = []; // [{ method, params }]
+export const world = { members: new Set(), gone: new Set(), fail: null, files: new Map(), chats: {} };
+let mid = 1000;
+const special = {
+  getMe: () => ({ id: 1, username: 'kinotest_bot' }),
+  getChat: ({ chat_id }) => { const c = world.chats[chat_id]; if (!c) throw new BotApiError(400, 'Bad Request: chat not found'); return c; },
+  getChatMember: ({ chat_id, user_id }) => (user_id === 1 ? { status: 'administrator', can_post_messages: true }
+    : { status: world.members.has(`${chat_id}:${user_id}`) ? 'member' : 'left' }),
+  getFileContent: (id) => world.files.get(id),
+  answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
+};
+function validate(method, p) {
+  const kb = p.reply_markup?.inline_keyboard;
+  for (const b of (kb || []).flat()) {
+    if (!b.text) throw new BotApiError(400, 'Bad Request: button text empty');
+    if (!b.url === !b.callback_data) throw new BotApiError(400, `Bad Request: button must have one action: ${b.text}`);
+    if (b.callback_data && Buffer.byteLength(b.callback_data) > 64) throw new BotApiError(400, 'Bad Request: BUTTON_DATA_INVALID');
+  }
+  if (kb && (kb.some((r) => !r.length || r.length > 8) || kb.flat().length > 100)) throw new BotApiError(400, 'Bad Request: bad keyboard');
+  const t = p.text ?? p.caption;
+  if (method === 'sendMessage' && !t) throw new BotApiError(400, 'Bad Request: message text is empty');
+  if (t && t.length > (p.text ? 4096 : 1024)) throw new BotApiError(400, 'Bad Request: message is too long');
+  if (t && p.parse_mode === 'HTML') {
+    const open = [];
+    for (const [, end, tag] of t.matchAll(/<(\/?)([a-z-]+)[^>]*>/g)) {
+      if (!end) open.push(tag); else if (open.pop() !== tag) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
+    }
+    if (open.length || /<(?!\/?(b|i|code|pre|tg-emoji)\b)/.test(t)) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
+  }
+}
+export const api = new Proxy({}, {
+  get: (_, method) => async (p) => {
+    calls.push({ method, params: p });
+    const err = world.fail?.(method, p);
+    if (err) throw err;
+    if (special[method]) return special[method](p);
+    if (world.gone.has(p.chat_id)) throw new BotApiError(403, 'Forbidden: bot was blocked by the user');
+    validate(method, p);
+    return { message_id: ++mid };
+  },
+});

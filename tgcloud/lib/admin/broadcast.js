@@ -1,0 +1,98 @@
+import { api, db, tasks } from 'sdk';
+import { BROADCAST_BATCH } from '../config.js';
+import { fmt, nowSec } from '../util.js';
+import { edit, isGone, send } from '../tg.js';
+import { setBlocked, setSession } from '../store.js';
+import { BACK, CANCEL } from './panel.js';
+
+const alive = async () => (await db.get('SELECT count(*) AS n FROM users WHERE bot_blocked = 0')).n;
+
+export async function askBroadcast(chatId, userId, msgId) {
+  const run = await db.get("SELECT id FROM broadcasts WHERE status = 'running' LIMIT 1");
+  if (run) return edit(chatId, msgId, '📣 Bitta broadcast hali ketyapti. U tugagach yoki toʻxtatilgach yangisini boshlaysiz.', { kb: [[{ t: '⏹ Uni toʻxtatish', d: `a:bstop:${run.id}`, style: 'danger' }], BACK] });
+  await setSession(userId, 'bc_msg');
+  return edit(chatId, msgId, '📣 <b>Broadcast</b>\n\nHammaga yuboriladigan xabarni yuboring: matn, rasm, video yoki boshqasi (albom emas, bitta xabar). Avval oʻzingiz koʻrib tasdiqlaysiz.', { kb: [CANCEL] });
+}
+
+export async function confirmBroadcast(chatId, userId, message) {
+  await setSession(userId, 'bc_ready', { msg: message.message_id });
+  await api.copyMessage({ chat_id: chatId, from_chat_id: chatId, message_id: message.message_id });
+  return send(chatId, `👆 Odamlarga shu koʻrinishda boradi.\n\n<b>${fmt(await alive())}</b> kishiga yuborilsinmi?`, {
+    kb: [[{ t: '✅ Yuborish', d: 'a:bsend', style: 'success' }, { t: '❌ Bekor', d: 'a:cancel', style: 'danger' }]],
+  });
+}
+
+export async function startBroadcast(chatId, userId, data, msgId) {
+  const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'bc_ready'", { ':u': userId });
+  if (!own.rowsAffected) return null; // tugma ikki marta bosilgan
+  const now = nowSec();
+  const { rows } = await db.run(
+    `INSERT INTO broadcasts (admin_id, message_id, progress_msg_id, total, created_at, updated_at) VALUES (:a, :m, :p, :t, :now, :now) RETURNING id`,
+    { ':a': userId, ':m': data.msg, ':p': msgId, ':t': await alive(), ':now': now });
+  await progress(rows[0].id);
+  return tasks.enqueue('broadcast', { id: rows[0].id, seq: 0 });
+}
+
+export async function stopBroadcast(id) {
+  await db.run("UPDATE broadcasts SET status = 'stopped', updated_at = :now WHERE id = :id AND status = 'running'", { ':id': id, ':now': nowSec() });
+  return progress(id);
+}
+
+export async function progress(id) {
+  const b = await db.get('SELECT * FROM broadcasts WHERE id = :id', { ':id': id });
+  if (!b?.progress_msg_id) return null;
+  const done = b.sent + b.blocked + b.failed;
+  const result = `Yetkazildi: <b>${fmt(b.sent)}</b>\nBotni bloklagan: ${fmt(b.blocked)}${b.failed ? `\nXato: ${fmt(b.failed)}` : ''}`;
+  if (b.status !== 'running') {
+    return edit(b.admin_id, b.progress_msg_id, `<b>Broadcast ${b.status === 'done' ? 'tugadi ✅' : 'toʻxtatildi ⏹'}</b>\n\n${result}`, { kb: [BACK], strict: true });
+  }
+  const part = b.total ? Math.min(1, done / b.total) : 0;
+  const bar = '🟩'.repeat(Math.round(part * 10)) + '⬜'.repeat(10 - Math.round(part * 10));
+  return edit(b.admin_id, b.progress_msg_id, `Yuborilmoqda: <b>${Math.floor(part * 100)}%</b>\n${bar}\n\n${fmt(done)} / ${fmt(b.total)}\n${result}`,
+    { kb: [[{ t: '⏹ Toʻxtatish', d: `a:bstop:${id}`, style: 'danger' }]], strict: true });
+}
+
+// Bitta guruhni yuboradi va keyingisini navbatga qoʻyadi.
+// seq har guruhda oshadi: eski yoki takroriy vazifa hech narsa yubormaydi.
+// Joriy oʻrin yuborishdan OLDIN yoziladi, shuning uchun hech kimga ikki marta bormaydi.
+export async function runBatch({ id, seq }) {
+  const lock = await db.run(
+    "UPDATE broadcasts SET seq = seq + 1, updated_at = :now WHERE id = :id AND seq = :seq AND status = 'running'",
+    { ':id': id, ':seq': seq, ':now': nowSec() });
+  if (!lock.rowsAffected) return;
+
+  const b = await db.get('SELECT * FROM broadcasts WHERE id = :id', { ':id': id });
+  const retry = JSON.parse(b.retry).slice(0, BROADCAST_BATCH);
+  const fresh = await db.all('SELECT tg_id FROM users WHERE tg_id > :c AND bot_blocked = 0 ORDER BY tg_id LIMIT :l',
+    { ':c': b.last_tg_id, ':l': BROADCAST_BATCH - retry.length });
+  const ids = [...retry, ...fresh.map((r) => r.tg_id)];
+
+  if (!ids.length) {
+    await db.run("UPDATE broadcasts SET status = 'done', updated_at = :now WHERE id = :id AND status = 'running'", { ':id': id, ':now': nowSec() });
+    await progress(id);
+    return;
+  }
+  await db.run("UPDATE broadcasts SET last_tg_id = :c, retry = '[]' WHERE id = :id",
+    { ':id': id, ':c': fresh.length ? fresh[fresh.length - 1].tg_id : b.last_tg_id });
+
+  const res = await Promise.allSettled(ids.map((chat) => api.copyMessage({ chat_id: chat, from_chat_id: b.admin_id, message_id: b.message_id })));
+  let sent = 0; let blocked = 0; let failed = 0; let delay = 1;
+  const again = [];
+  for (let i = 0; i < ids.length; i++) {
+    const e = res[i].reason;
+    if (res[i].status === 'fulfilled') sent++;
+    else if (e?.code === 429) { again.push(ids[i]); delay = Math.max(delay, Number(e.parameters?.retry_after) || 5); }
+    else if (isGone(e)) { blocked++; await setBlocked(ids[i], true); }
+    else { failed++; console.warn('broadcast', ids[i], e?.description || String(e)); }
+  }
+  await db.run('UPDATE broadcasts SET sent = sent + :s, blocked = blocked + :b, failed = failed + :f, retry = :r, updated_at = :now WHERE id = :id',
+    { ':s': sent, ':b': blocked, ':f': failed, ':r': JSON.stringify(again), ':now': nowSec() + delay, ':id': id });
+  await tasks.enqueue('broadcast', { id, seq: seq + 1 }, { delay });
+  if (seq % 4 === 0) { try { await progress(id); } catch (_) { /* keyingi safar yangilanadi */ } }
+}
+
+// Vazifa uzilib qolgan boʻlsa (platforma qayta urinmaydi), davom ettiradi.
+export async function resumeStuck() {
+  const rows = await db.all("SELECT id, seq FROM broadcasts WHERE status = 'running' AND updated_at < :t", { ':t': nowSec() - 180 });
+  for (const r of rows.slice(0, 5)) await tasks.enqueue('broadcast', { id: r.id, seq: r.seq });
+}

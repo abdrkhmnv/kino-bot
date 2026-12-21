@@ -1,0 +1,123 @@
+import { loadEmojis, em, mediaOf, send } from '../lib/tg.js';
+import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
+import { gateView, missingChannels } from '../lib/gate.js';
+import { cut, esc, idOf } from '../lib/util.js';
+import { home, menuKey, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
+import { CANCEL, showPanel } from '../lib/admin/panel.js';
+import * as media from '../lib/admin/media.js';
+import * as manage from '../lib/admin/manage.js';
+import { confirmBroadcast } from '../lib/admin/broadcast.js';
+import { restoreBackup } from '../lib/backup.js';
+
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore']);
+
+// Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
+async function adminStep(message, text, session) {
+  const chatId = message.chat.id;
+  const userId = message.from.id;
+  const { step, data } = session || {};
+  if (OWNER_STEPS.has(step) && !isOwner(userId)) return false;
+
+  const needText = async (fn) => { if (text) await fn(); else await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); };
+  switch (step) {
+    case 'add_media': await media.gotMedia(chatId, userId, message); return true;
+    case 'add_name':
+      if (mediaOf(message)) await send(chatId, 'Avval oldingi videoning nomini yozing. Bir nechta qism tashlash uchun serialni yarating yoki tanlang, keyin qismlarni yuboring.', { kb: [CANCEL] });
+      else await needText(() => media.gotName(chatId, userId, text, data));
+      return true;
+    case 'add_type': await send(chatId, 'Avval yuqoridagi tugmalardan turini tanlang.', { kb: [CANCEL] }); return true;
+    case 'pick_series': await needText(() => media.filterSeries(chatId, text)); return true;
+    case 'add_ep': {
+      const m = mediaOf(message);
+      if (m) await media.addEpisode(chatId, { ...m, msg: message.message_id, cap: `${message.caption || ''} ${m.name || ''}` }, data);
+      else await send(chatId, 'Keyingi qism videosini yuboring yoki tugating.', { kb: [[{ s: 'ok', t: 'Tugatish', d: 'a:epdone' }]] });
+      return true;
+    }
+    case 'name': await needText(async () => {
+      if (await media.renameTitle(chatId, data.id, text)) await clearSession(userId);
+      else await send(chatId, 'Nomda kamida bitta harf yoki raqam boʻlsin.', { kb: [CANCEL] });
+    }); return true;
+    case 'info': await needText(async () => { await media.setInfo(chatId, data.id, text); await clearSession(userId); }); return true;
+    case 'epdel': await needText(async () => {
+      const done = await media.deleteEpisode(data.id, text);
+      if (!done) return send(chatId, 'Bunday qism topilmadi. Masalan: 1-fasl 5-qism', { kb: [CANCEL] });
+      await clearSession(userId);
+      return media.showManage(chatId, data.id, null, `${done}\n\n`);
+    }); return true;
+    case 'post_photo':
+      if (message.photo) await media.previewPost(chatId, userId, { id: data.id, photo: message.photo[message.photo.length - 1].file_id, text: cut(message.caption || '', 900) });
+      else await send(chatId, 'Rasm yuboring yoki “Rasmsiz davom etish” ni bosing.', { kb: [[{ t: 'Rasmsiz davom etish', d: `a:nophoto:${data.id}` }], CANCEL] });
+      return true;
+    case 'bc_msg': await confirmBroadcast(chatId, userId, message); return true;
+    case 'bc_ready': if (message.media_group_id) return true; break; // albomning qolgan qismi
+    case 'ch_add': await manage.gotChannel(chatId, userId, message); return true;
+    case 'emoji': await manage.gotEmoji(chatId, userId, message, data.slot); return true;
+    case 'admin_add': await needText(() => manage.gotAdmin(chatId, userId, text)); return true;
+    case 'set_channel': await manage.gotSettingChannel(chatId, userId, message, data.key); return true;
+    case 'restore': {
+      if (!message.document) { await send(chatId, 'Zaxira kanaldagi .json faylni yuboring.', { kb: [CANCEL] }); return true; }
+      try {
+        const r = await restoreBackup(message.document.file_id);
+        await clearSession(userId);
+        await loadEmojis();
+        await send(chatId, `Tiklandi ✅\nMedia: ${r.titles}, qismlar: ${r.episodes}`);
+      } catch (e) { await send(chatId, `Tiklanmadi: ${esc(e?.description || e?.message)}`, { kb: [CANCEL] }); }
+      return true;
+    }
+    default:
+  }
+  if (!mediaOf(message)) return false;
+  await media.gotMedia(chatId, userId, message);
+  return true;
+}
+
+export default async function (message) {
+  if (message?.chat?.type !== 'private' || !message.from) return;
+  const chatId = message.chat.id;
+  const userId = message.from.id;
+  const text = (message.text || '').trim();
+
+  try {
+    await loadEmojis();
+    await touchUser(message.from);
+    const admin = await isAdmin(userId);
+    const [cmd, arg] = text.split(/\s+/);
+    const key = menuKey(text);
+    const session = await getSession(userId);
+
+    if (admin) {
+      if (cmd === '/admin') { await clearSession(userId); return await showPanel(chatId, userId); }
+      if (cmd === '/cancel') { await clearSession(userId); return await send(chatId, 'Bekor qilindi.'); }
+      // Menyu tugmasi va /start boshlangan amalni toʻxtatadi
+      if (!key && cmd !== '/start' && await adminStep(message, text, session)) return;
+    } else {
+      const missing = await missingChannels(userId);
+      if (missing.length) {
+        // Havola bilan kelgan boʻlsa, obunadan keyin aynan oʻsha media ochiladi
+        if (cmd === '/start') await setSession(userId, 'gate', { code: /^\d{1,9}$/.test(arg || '') ? arg : null });
+        const v = gateView(missing);
+        return await send(chatId, v.text, { kb: v.kb });
+      }
+    }
+    if (session) await clearSession(userId);
+
+    if (cmd === '/start') {
+      await home(chatId);
+      if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
+      return;
+    }
+    if (key === 'qidiruv') return await send(chatId, `${em('qidiruv')} Nomini yoki kodini yozing. Masalan: <code>101</code>`);
+    if (key === 'top') return await showTop(chatId);
+    if (key === 'saqla') return await showFavorites(chatId, userId);
+    if (key) return await showCatalog(chatId, key);
+    if (!text || text.startsWith('/')) return await home(chatId);
+
+    if (await search(chatId, userId, text)) return;
+    const q = cut(text.replace(/\s+/g, ' '), 80);
+    await setSession(userId, 'miss', { q });
+    await send(chatId, `<b>${esc(q)}</b> topilmadi. Boshqacha yozib koʻring yoki soʻrov qoldiring, adminlar koʻradi.`, { kb: [[{ t: '🙋 Soʻrov qoldirish', d: 'rq' }]] });
+  } catch (e) {
+    console.error('message', e?.description || e);
+    try { await send(chatId, 'Xatolik yuz berdi. Birozdan keyin qayta urinib koʻring.'); } catch (_) { /* yozib boʻlmadi */ }
+  }
+}
