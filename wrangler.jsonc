@@ -7,6 +7,7 @@
   "alias": { "sdk": "./src/platform.js" },
   "workers_dev": true,
   "observability": { "enabled": true },
+  // database_id ni GitHub Actions har yuklashda tokenning akkauntidan topib qoʻyadi
   "d1_databases": [
     { "binding": "DB", "database_name": "kino-bot", "database_id": "0fa8511e-12ed-431e-be92-387e37476ea8", "migrations_dir": "migrations" }
   ],

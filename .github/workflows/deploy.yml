@@ -51,7 +51,29 @@ jobs:
 
       - name: Navbatni yaratish (bir marta)
         if: steps.cfg.outputs.ready == '1'
-        run: npx wrangler queues create kino-bot-tasks > /dev/null 2>&1 || echo "Navbat bor"
+        run: |
+          if ! out=$(npx wrangler queues create kino-bot-tasks 2>&1); then
+            echo "$out" | grep -qiE "already (exists|taken)|11009" && echo "Navbat bor" || { echo "$out"; exit 1; }
+          fi
+
+      - name: Bazani topish yoki yaratish
+        if: steps.cfg.outputs.ready == '1'
+        run: |
+          find_db() {
+            npx wrangler d1 list --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const l = JSON.parse(s.slice(s.indexOf("["))); console.log((l.find((x) => x.name === "kino-bot") || {}).uuid || ""); }
+                catch { console.log(""); }
+              });'
+          }
+          id=$(find_db)
+          if [ -z "$id" ]; then
+            npx wrangler d1 create kino-bot --location eeur
+            id=$(find_db)
+          fi
+          [ -n "$id" ] || { echo "::error::D1 bazasi topilmadi va yaratilmadi. Tokenda D1 Write ruxsati borligini tekshiring."; exit 1; }
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+          grep database_id wrangler.jsonc
 
       - name: Bazani yangilash
         if: steps.cfg.outputs.ready == '1'
