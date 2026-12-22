@@ -31,9 +31,9 @@ const STALE_SEC = 1800;
 
 async function toInbox(userId, message) {
   const m = mediaOf(message);
-  await db.run(`INSERT INTO inbox (admin_id, msg_id, kind, file_id, cap, created_at) VALUES (:a, :m, :k, :f, :c, :now)
+  await db.run(`INSERT INTO inbox (admin_id, msg_id, kind, file_id, cover, cap, created_at) VALUES (:a, :m, :k, :f, :v, :c, :now)
     ON CONFLICT(admin_id, msg_id) DO NOTHING`, {
-    ':a': userId, ':m': message.message_id, ':k': m.kind, ':f': m.file_id,
+    ':a': userId, ':m': message.message_id, ':k': m.kind, ':f': m.file_id, ':v': m.cover || null,
     ':c': `${message.caption || ''}\n${m.name || ''}`.trim().slice(0, 1000), ':now': nowSec(),
   });
 }
@@ -96,8 +96,12 @@ export async function gotType(chatId, userId, choice, data, msgId) {
   }
   const first = rows[0];
   const res = await db.run(
-    'INSERT INTO titles (type, multi, name, search, kind, file_id, created_at) VALUES (:t, :m, :n, :s, :k, :f, :now) RETURNING id',
-    { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind, ':f': multi ? null : first.file_id, ':now': nowSec() });
+    `INSERT INTO titles (type, multi, name, search, kind, file_id, cover, poster, created_at)
+     VALUES (:t, :m, :n, :s, :k, :f, :v, :p, :now) RETURNING id`,
+    { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind,
+      ':f': multi ? null : first.file_id, ':v': multi ? null : first.cover,
+      // Videoning muqovasi boʻlsa, u afisha ham boʻladi (keyin almashtirsa boʻladi)
+      ':p': rows.find((r) => r.cover)?.cover || null, ':now': nowSec() });
   const { id } = res.rows[0];
   await applyMeta(id, parseMeta(first.cap));
 
@@ -179,9 +183,11 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     p.n = next++;
   }
   await db.batch([
-    ...plan.map(({ r, n }) => [`INSERT INTO episodes (title_id, season, number, kind, file_id, src_msg_id, auto) VALUES (:t, :s, :n, :k, :f, :m, 0)
-      ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, src_msg_id = :m, storage_msg_id = NULL`,
-    { ...args, ':n': n, ':k': r.kind, ':f': r.file_id, ':m': r.msg_id }]),
+    ...plan.map(({ r, n }) => [`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, auto) VALUES (:t, :s, :n, :k, :f, :v, :m, 0)
+      ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, cover = :v, src_msg_id = :m, storage_msg_id = NULL`,
+    { ...args, ':n': n, ':k': r.kind, ':f': r.file_id, ':v': r.cover || null, ':m': r.msg_id }]),
+    // Serialning afishasi boʻlmasa, birinchi muqovali qism afisha boʻladi
+    ...(rows.some((r) => r.cover) ? [['UPDATE titles SET poster = :p WHERE id = :t AND poster IS NULL', { ':t': s.titleId, ':p': rows.find((r) => r.cover).cover }]] : []),
     ...rows.map((r) => ['DELETE FROM inbox WHERE id = :id', { ':id': r.id }]),
   ]);
   // Zaxira kanalga nusxa fon vazifasida, 10 tadan

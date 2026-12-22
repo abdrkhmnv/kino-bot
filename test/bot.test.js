@@ -120,18 +120,26 @@ test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinad
   const first = of('sendVideo')[0];
   assert.equal(first.video, 'E1', 'serial ochilishi bilan 1-qism keladi');
   assert.match(first.caption, /Eski mahalla<\/b>\n🎞 1-fasl, 1-qism/);
-  const kb = first.reply_markup.keyboard.map((row) => row.map((b) => b.text));
-  assert.deepEqual(kb, [['◆ 1', '2', '3', '4', '9'], ['Keyingi ▶️'], ['📂 Fasllar', '🏠 Bosh menyu']]);
-  await say(USER, '9');
-  assert.equal(of('sendVideo')[0].video, 'E9');
-  await say(USER, 'Keyingi ▶️');
-  assert.equal(of('sendVideo')[0].video, 'S2E1', 'fasl oxiridan keyingi faslga oʻtadi');
-  await say(USER, '◀️ Oldingi');
-  assert.equal(of('sendVideo')[0].video, 'E9');
-  await say(USER, '📂 Fasllar'); await tap(USER, btn('2-fasl'));
-  assert.equal(of('sendVideo')[0].video, 'S2E1');
-  await say(USER, '🏠 Bosh menyu'); assert.match(texts(), /Assalomu alaykum/);
-  await say(USER, '9'); assert.equal(of('sendVideo').length, 0, 'menyudan keyin raqam qism emas');
+  const kb = first.reply_markup.inline_keyboard.map((row) => row.map((b) => b.text));
+  assert.deepEqual(kb, [['◆ 1', '2', '3', '4', '9'], ['Keyingi ▶️'], ['• 1-fasl •', '2-fasl']], 'tugmalar video tagida');
+  const press = (m, text) => m.reply_markup.inline_keyboard.flat().find((x) => x.text === text).callback_data;
+  const vid = { video: { file_id: 'E1' } };
+  await tap(USER, press(first, '9'), vid);
+  const e9 = of('editMessageMedia')[0];
+  assert.equal(e9.media.media, 'E9', 'oʻsha xabardagi video almashadi'); assert.equal(of('sendVideo').length, 0);
+  assert.ok(e9.reply_markup.inline_keyboard[0].some((x) => x.text === '◆ 9'));
+  await tap(USER, press(e9, 'Keyingi ▶️'), vid);
+  assert.equal(of('editMessageMedia')[0].media.media, 'S2E1', 'fasl oxiridan keyingi faslga oʻtadi');
+  await tap(USER, press(of('editMessageMedia')[0], '◀️ Oldingi'), vid);
+  assert.equal(of('editMessageMedia')[0].media.media, 'E9');
+  await tap(USER, press(first, '2-fasl'), vid);
+  assert.equal(of('editMessageMedia')[0].media.media, 'S2E1');
+  // Video almashtirib boʻlmasa (eski xabar), yangi xabar bilan yuboriladi
+  world.fail = (m) => (m === 'editMessageMedia' ? new BotApiError(400, 'Bad Request: message to edit not found') : null);
+  await tap(USER, press(first, '3'), vid);
+  assert.equal(of('sendVideo')[0].video, 'E3');
+  world.fail = null;
+  await say(USER, '9'); assert.equal(of('sendVideo').length, 0, 'raqam yozish qism emas, kod qidiruvi');
   await tap(OWNER, 'a:epdel:1'); await say(OWNER, '1-fasl 9-qism');
   assert.match(texts(), /9-qism oʻchirildi/);
   clean();
@@ -447,18 +455,36 @@ test('maʼlumot kartasi: forward qilingan izohdan oʻqiladi, admin andoza bilan 
   clean();
 });
 
-test('uzun serial: klaviatura 40 tadan, varaqlanadi', async () => {
+test('uzun serial: tugmalar 40 tadan, varaqlanadi', async () => {
   await db.run("INSERT INTO titles (type, multi, name, search, created_at) VALUES ('serial', 1, 'Uzun', 'uzun', 0)");
   for (let n = 1; n <= 95; n++) await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (1, 1, :n, 'video', :f)", { ':n': n, ':f': `U${n}` });
   await say(USER, '101');
-  let kb = of('sendVideo')[0].reply_markup.keyboard.flat().map((b) => b.text);
-  assert.ok(kb.includes('◆ 1') && kb.includes('40') && !kb.includes('41') && kb.includes('41–80 ⏩'));
-  await say(USER, '41–80 ⏩');
-  kb = of('sendMessage')[0].reply_markup.keyboard.flat().map((b) => b.text);
-  assert.ok(kb.includes('41') && kb.includes('80') && kb.includes('⏪ 1–40') && kb.includes('81–95 ⏩'));
-  await say(USER, '77'); assert.equal(of('sendVideo')[0].video, 'U77');
-  kb = of('sendVideo')[0].reply_markup.keyboard.flat().map((b) => b.text);
-  assert.ok(kb.includes('◆ 77'));
+  const m = of('sendVideo')[0];
+  let kb = m.reply_markup.inline_keyboard.flat();
+  assert.ok(kb.some((b) => b.text === '◆ 1') && kb.some((b) => b.text === '40') && !kb.some((b) => b.text === '41'));
+  assert.ok(kb.length <= 100, 'Telegram chegarasi: 100 ta tugma');
+  await tap(USER, kb.find((b) => b.text === '41–80 ⏩').callback_data, { video: {} });
+  kb = of('editMessageReplyMarkup')[0].reply_markup.inline_keyboard.flat();
+  assert.ok(kb.some((b) => b.text === '41') && kb.some((b) => b.text === '80') && kb.some((b) => b.text === '⏪ 1–40') && kb.some((b) => b.text === '81–95 ⏩'));
+  await tap(USER, kb.find((b) => b.text === '77').callback_data, { video: {} });
+  assert.equal(of('editMessageMedia')[0].media.media, 'U77');
+  assert.ok(of('editMessageMedia')[0].reply_markup.inline_keyboard.flat().some((b) => b.text === '◆ 77'));
+  clean();
+});
+
+test('yuklangan videoning oʻz muqovasi saqlanadi', async () => {
+  const v = (id, cover, extra = {}) => ({ video: { file_id: id, cover: [{ file_id: `${cover}-s` }, { file_id: cover }] }, ...extra });
+  await say(OWNER, v('K1', 'KCOVER')); await say(OWNER, 'Kino'); await tap(OWNER, 'a:type:kino');
+  await say(USER, '101');
+  assert.equal(of('sendVideo')[0].cover, 'KCOVER', 'kinoning oʻz muqovasi');
+  await Promise.all([1, 2].map((n) => onMessage({ message_id: 900 + n, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, ...v(`S${n}`, `C${n}`) })));
+  await say(OWNER, 'Serial'); await tap(OWNER, 'a:type:serial'); await tap(OWNER, 'a:epdone');
+  assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, 'C1', 'afisha boʻlmasa, birinchi muqova afisha');
+  await say(USER, '102');
+  assert.equal(of('sendPhoto')[0].photo, 'C1');
+  assert.equal(of('sendVideo')[0].cover, 'C1');
+  await tap(USER, of('sendVideo')[0].reply_markup.inline_keyboard[0][1].callback_data, { video: {} });
+  assert.equal(of('editMessageMedia')[0].media.cover, 'C2', 'har bir qism oʻz muqovasi bilan');
   clean();
 });
 

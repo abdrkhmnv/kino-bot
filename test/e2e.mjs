@@ -40,11 +40,11 @@ for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ messa
 await tap(OWNER, 'a:epdone');
 await tap(USER, 't:2');
 const lastVideo = () => calls().filter((c) => c.method === 'sendVideo').at(-1).p;
-const eps = lastVideo().reply_markup.keyboard[0].map((b) => b.text).join(',');
+const eps = lastVideo().reply_markup.inline_keyboard[0].map((b) => b.text).join(',');
 check(eps === '◆ 1,2,3,4' && lastVideo().video === 'S1', `serial ochilib 1-qism keldi, klaviatura: ${eps}`);
-await say(USER, '3');
+await post({ callback_query: { id: 'q', data: lastVideo().reply_markup.inline_keyboard[0].find((b) => b.text === '3').callback_data, from: from(USER), message: { message_id: 7, chat: { id: USER, type: 'private' }, video: {} } } });
 
-check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.video === 'S3', '3-qism = S3 (tartib toʻgʻri)');
+check(calls().filter((c) => c.method === 'editMessageMedia').at(-1)?.p.media.media === 'S3', '3-qism = S3, oʻsha xabarda almashdi');
 
 // butun serial birdaniga: 25 ta video parallel, aralash tartibda
 const asked = () => calls().filter((c) => /Nomini yozing/.test(c.p.text || '')).length;

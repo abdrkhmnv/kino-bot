@@ -2,7 +2,7 @@ import { loadEmojis, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { home, menuKey, showSearchPrompt, stopWatching, watchInput, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
+import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
@@ -148,7 +148,6 @@ export default async function (message) {
     }
     if (session) await clearSession(userId);
 
-    if (cmd === '/start' || key) await stopWatching(userId);
     if (cmd === '/start') {
       await home(chatId, message.from);
       if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
@@ -160,7 +159,6 @@ export default async function (message) {
     if (key) return await showCatalog(chatId, key);
     if (!text || text.startsWith('/')) return await home(chatId, message.from);
 
-    if (await watchInput(chatId, userId, message.from, text)) return;
     if (await search(chatId, userId, text)) return;
     const q = cut(text.replace(/\s+/g, ' '), 80);
     await setSession(userId, 'miss', { q });

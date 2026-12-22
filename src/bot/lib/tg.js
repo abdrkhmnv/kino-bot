@@ -117,11 +117,27 @@ export async function sendMedia(chatId, media, caption, view, storageId, cover =
   }
 }
 
+const biggest = (sizes) => (Array.isArray(sizes) && sizes.length ? sizes[sizes.length - 1].file_id : null);
+
 export function mediaOf(message) {
-  if (message.video) return { kind: 'video', file_id: message.video.file_id, name: message.video.file_name };
+  const v = message.video;
+  if (v) return { kind: 'video', file_id: v.file_id, name: v.file_name, cover: biggest(v.cover) };
   const d = message.document;
   if (d && String(d.mime_type || '').startsWith('video/')) return { kind: 'document', file_id: d.file_id, name: d.file_name };
   return null;
+}
+
+// Serialda qismni almashtirish: oʻsha xabardagi videoni yangisiga almashtiradi
+export async function editMedia(chatId, messageId, media, caption, view, cover = null) {
+  const item = (withCover) => ({
+    type: media.kind === 'document' ? 'document' : 'video', media: media.file_id, caption, parse_mode: 'HTML',
+    ...(media.kind === 'document' ? {} : { supports_streaming: true, ...(withCover && cover ? { cover } : {}) }),
+  });
+  const run = (withCover) => call('editMessageMedia', { chat_id: chatId, message_id: messageId, media: item(withCover) }, view);
+  try { return await run(true); } catch (e) {
+    if (!cover || isGone(e) || e?.code !== 400 || notModified(e)) throw e;
+    return run(false);
+  }
 }
 
 let me = null;
