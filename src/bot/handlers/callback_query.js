@@ -4,7 +4,7 @@ import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } fro
 import { gateView, missingChannels } from '../lib/gate.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  favView, getTitle, home, openEpisode, openTitle, showCatalog, showFavorites, showSeason, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openTitle, showCatalog, showFavorites, showSeason, toggleFavorite,
 } from '../lib/catalog.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
@@ -12,7 +12,7 @@ import * as manage from '../lib/admin/manage.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
 import { makeBackup } from '../lib/backup.js';
 
-const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst']);
+const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -92,6 +92,11 @@ async function adminAction(q, args, answer) {
 
     case 'set': return manage.showSettings(chatId, msgId);
     case 'setc': return manage.askSettingChannel(chatId, userId, a, msgId);
+    case 'sp': await setSession(userId, 'start_photo'); return edit(chatId, msgId, '🖼 <b>Start rasmi</b>\n\n/start bosilganda chiqadigan rasmni yuboring. Eng chiroylisi: keng (gorizontal) banner.', { kb: [CANCEL] });
+    case 'spx': await manage.setStartLook({ photo: null }); await answer('Rasm olib tashlandi'); return manage.showSettings(chatId, msgId);
+    case 'st': await setSession(userId, 'start_text'); return edit(chatId, msgId, `✏️ <b>Start matni</b>\n\nSalomlashishdan keyin chiqadigan matnni yozing (400 belgigacha).\n\nHozirgisi:\n<i>${esc((await manage.startLook()).text || DEFAULT_START)}</i>`, { kb: [CANCEL] });
+    case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showSettings(chatId, msgId);
+    case 'sv': await clearSession(userId); return home(chatId, q.from);
     case 'bkp': {
       const n = await makeBackup();
       return answer(n == null ? 'Avval zaxira kanalni belgilang.' : 'Zaxira kanalga yuborildi ✅', n == null);
@@ -141,7 +146,7 @@ export default async function (q) {
         const s = await getSession(userId);
         await answer('Rahmat, obuna tasdiqlandi ✅');
         await remove(chatId, msgId);
-        await home(chatId);
+        await home(chatId, q.from);
         if (s?.step === 'gate') {
           await clearSession(userId);
           if (s.data.code) await openTitle(chatId, userId, idOf(s.data.code));

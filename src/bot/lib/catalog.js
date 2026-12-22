@@ -1,20 +1,56 @@
 import { db } from 'sdk';
 import { EMOJI_SLOTS, TYPES, PAGE_SIZE, EPISODES_PER_PAGE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, idOf, norm, nowSec } from './util.js';
-import { button, deepLink, edit, em, send, sendMedia } from './tg.js';
-import { isAdmin, storageId } from './store.js';
+import { button, deepLink, edit, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
+import { getSetting, isAdmin, storageId } from './store.js';
 
-export const MENU = [
-  [{ s: 'kino', t: 'Kinolar' }, { s: 'serial', t: 'Seriallar' }],
-  [{ s: 'mult', t: 'Multfilmlar' }, { s: 'qidiruv', t: 'Qidiruv' }],
-  [{ s: 'top', t: 'Top' }, { s: 'saqla', t: 'Saqlanganlar' }],
-];
-// Faqat tugmaning aynan oʻz matni: "Kinolar" yoki "🎬 Kinolar" (@kinolar emas)
-const MENU_KEYS = new Map(MENU.flat().flatMap((b) => [[b.t, b.s], [`${EMOJI_SLOTS[b.s][0]} ${b.t}`, b.s]]));
-export const menuKey = (text) => MENU_KEYS.get(text) || null;
+// Pastki menyu. Tugma yonidagi son /start bosilganda yangilanadi.
+const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['mult', 'top'], ['saqla']];
+const MENU_TEXT = { kino: 'Kinolar', serial: 'Seriallar', mult: 'Multfilmlar', qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar' };
 
-export const home = (chatId) => send(chatId,
-  `${em('salom')} <b>Xush kelibsiz!</b>\n\nBoʻlimni tanlang yoki media nomini, kodini yozib yuboring.`, { rk: MENU });
+// "🎬 Kinolar (289)", "Kinolar (289)" yoki "Kinolar" -> 'kino' (@kinolar emas)
+const MENU_KEYS = new Map(Object.entries(MENU_TEXT).flatMap(([s, t]) => [[t, s], [`${EMOJI_SLOTS[s][0]} ${t}`, s]]));
+export const menuKey = (text) => MENU_KEYS.get(String(text).replace(/\s*\(\d[\d\s]*\)$/, '')) || null;
+
+async function counts(userId) {
+  const types = await db.all('SELECT type, count(*) AS n FROM titles GROUP BY type');
+  const n = Object.fromEntries(types.map((r) => [r.type, r.n]));
+  const eps = await db.get('SELECT count(*) AS n FROM episodes');
+  const fav = await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId });
+  return { kino: n.kino || 0, serial: n.serial || 0, mult: n.mult || 0, eps: eps.n, saqla: fav.n };
+}
+
+export async function menuKeyboard(userId, c = null) {
+  const n = c || await counts(userId);
+  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s] })));
+}
+
+export const DEFAULT_START = 'Bu bot orqali kino, serial va multfilmlarni bepul koʻrishingiz mumkin. Nomini yoki kodini yozing, yoki pastdagi boʻlimni tanlang.';
+
+// /start ekrani: salom, katalog, yangi qoʻshilganlar. Rasmi va matnini admin Sozlamalardan oʻzgartiradi.
+export async function home(chatId, from) {
+  const userId = from?.id ?? chatId;
+  const c = await counts(userId);
+  const fresh = await db.all('SELECT id, name, info FROM titles ORDER BY id DESC LIMIT 3');
+  const look = await getSetting('start') || {};
+  const name = esc(cut(from?.first_name || 'doʻstim', 40));
+  let text = `<blockquote>${em('salom')} Assalomu alaykum, <b>${name}</b>!</blockquote>\n`
+    + `<blockquote>${esc(look.text || DEFAULT_START)}</blockquote>\n`
+    + `<blockquote>${em('kino')} Kinolar: <b>${fmt(c.kino)}</b> ta\n`
+    + `${em('serial')} Seriallar: <b>${fmt(c.serial)}</b> ta${c.eps ? `, ${em('qism')} ${fmt(c.eps)} qism` : ''}\n`
+    + `${em('mult')} Multfilmlar: <b>${fmt(c.mult)}</b> ta\n`
+    + `${em('saqla')} Saqlanganlarim: <b>${fmt(c.saqla)}</b> ta</blockquote>`;
+  const base = text;
+  if (fresh.length) {
+    text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `<code>${codeOf(t.id)}</code> ${label(t)}`).join('\n')}\n<i>Kodini yozing, darhol ochiladi.</i>`;
+  }
+  const view = { rk: await menuKeyboard(userId, c) };
+  if (look.photo) {
+    const caption = text.length <= 1024 ? text : base;
+    try { return await sendPhoto(chatId, look.photo, caption, view); } catch (e) { if (isGone(e)) throw e; }
+  }
+  return send(chatId, text, view);
+}
 
 // Xabar boʻlsa tahrirlaydi, boʻlmasa yangisini yuboradi
 const show = (chatId, msgId, html, kb) => (msgId ? edit(chatId, msgId, html, { kb }) : send(chatId, html, { kb }));

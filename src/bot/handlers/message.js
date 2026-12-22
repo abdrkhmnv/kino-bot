@@ -9,7 +9,7 @@ import * as manage from '../lib/admin/manage.js';
 import { confirmBroadcast } from '../lib/admin/broadcast.js';
 import { restoreBackup } from '../lib/backup.js';
 
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore']);
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -54,6 +54,20 @@ async function adminStep(message, text, session) {
     case 'emoji': await manage.gotEmoji(chatId, userId, message, data.slot); return true;
     case 'admin_add': await needText(() => manage.gotAdmin(chatId, userId, text)); return true;
     case 'set_channel': await manage.gotSettingChannel(chatId, userId, message, data.key); return true;
+    case 'start_photo':
+      if (!message.photo) { await send(chatId, 'Rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
+      await manage.setStartLook({ photo: message.photo[message.photo.length - 1].file_id });
+      await clearSession(userId);
+      await send(chatId, 'Start rasmi saqlandi ✅ Foydalanuvchilar shunday koʻradi:');
+      await home(chatId, message.from);
+      return true;
+    case 'start_text':
+      if (!text) { await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); return true; }
+      await manage.setStartLook({ text: cut(text, 400) });
+      await clearSession(userId);
+      await send(chatId, 'Start matni saqlandi ✅ Foydalanuvchilar shunday koʻradi:');
+      await home(chatId, message.from);
+      return true;
     case 'restore': {
       if (!message.document) { await send(chatId, 'Zaxira kanaldagi .json faylni yuboring.', { kb: [CANCEL] }); return true; }
       try {
@@ -102,7 +116,7 @@ export default async function (message) {
     if (session) await clearSession(userId);
 
     if (cmd === '/start') {
-      await home(chatId);
+      await home(chatId, message.from);
       if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
       return;
     }
@@ -110,7 +124,7 @@ export default async function (message) {
     if (key === 'top') return await showTop(chatId);
     if (key === 'saqla') return await showFavorites(chatId, userId);
     if (key) return await showCatalog(chatId, key);
-    if (!text || text.startsWith('/')) return await home(chatId);
+    if (!text || text.startsWith('/')) return await home(chatId, message.from);
 
     if (await search(chatId, userId, text)) return;
     const q = cut(text.replace(/\s+/g, ' '), 80);

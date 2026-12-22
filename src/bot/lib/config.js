@@ -25,6 +25,8 @@ export const EMOJI_SLOTS = {
   top: ['🔥', 'Top'],
   saqla: ['❤️', 'Saqlanganlar'],
   salom: ['👋', 'Salomlashish'],
+  yangi: ['🆕', 'Yangi qoʻshilganlar'],
+  qism: ['🎞', 'Qismlar soni'],
   kanal: ['📢', 'Kanal tugmasi'],
   ok: ['✅', 'Tasdiq'],
   ulash: ['↗️', 'Ulashish'],

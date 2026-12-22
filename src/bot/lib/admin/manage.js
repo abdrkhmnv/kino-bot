@@ -3,7 +3,7 @@ import { EMOJI_SLOTS } from '../config.js';
 import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { customId, edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
-import { MENU } from '../catalog.js';
+import { menuKeyboard } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
 
 // ---------- Kanalni aniqlash: @username yoki kanaldan forward ----------
@@ -82,7 +82,7 @@ export async function gotEmoji(chatId, userId, message, slot) {
   await db.run('INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': slot, ':i': id });
   await clearSession(userId);
   await loadEmojis();
-  await send(chatId, `${em(slot)} Almashtirildi. Menyu yangilandi, foydalanuvchilarda keyingi /start da chiqadi.`, { rk: MENU });
+  await send(chatId, `${em(slot)} Almashtirildi. Menyu yangilandi, foydalanuvchilarda keyingi /start da chiqadi.`, { rk: await menuKeyboard(userId) });
   return showEmojis(chatId);
 }
 export async function resetEmoji(slot = null) {
@@ -125,14 +125,29 @@ export async function removeAdmin(id) {
 export async function showSettings(chatId, msgId) {
   const st = await getSetting('storage');
   const post = await getSetting('post');
-  const text = `⚙️ <b>Sozlamalar</b>\n\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : 'belgilanmagan'}\nYopiq kanal. Har bir fayl nusxasi va har kuni katalog roʻyxati shu yerga tushadi.\n\n📢 Post kanali: ${post ? `<b>${esc(post.title)}</b>` : 'belgilanmagan'}\n“Botda koʻrish” tugmali postlar shu yerga chiqadi.`;
+  const look = await startLook();
+  const text = `⚙️ <b>Sozlamalar</b>\n\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : 'belgilanmagan'}\nYopiq kanal. Har bir fayl nusxasi va har kuni katalog roʻyxati shu yerga tushadi.\n\n📢 Post kanali: ${post ? `<b>${esc(post.title)}</b>` : 'belgilanmagan'}\n“Botda koʻrish” tugmali postlar shu yerga chiqadi.\n\n🖼 Start: ${look.photo ? 'rasm bor' : 'rasmsiz'}, ${look.text ? 'oʻz matningiz' : 'asl matn'}.`;
   const kb = [
     [{ t: '🗄 Zaxira kanalni belgilash', d: 'a:setc:storage' }],
     [{ t: '📢 Post kanalini belgilash', d: 'a:setc:post' }],
+    [{ t: '🖼 Start rasmi', d: 'a:sp' }, { t: '✏️ Start matni', d: 'a:st' }],
+    look.photo || look.text ? [
+      ...(look.photo ? [{ t: '🗑 Rasmni olib tashlash', d: 'a:spx' }] : []),
+      ...(look.text ? [{ t: '↩️ Asl matn', d: 'a:stx' }] : []),
+    ] : [],
+    [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
     [{ t: '💾 Hozir zaxiralash', d: 'a:bkp' }, { t: '♻️ Tiklash', d: 'a:rst' }], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
+// /start ekranining rasmi va matni
+export const startLook = async () => (await getSetting('start')) || {};
+export async function setStartLook(patch) {
+  const next = { ...(await startLook()), ...patch };
+  for (const k of Object.keys(next)) if (next[k] == null) delete next[k];
+  return setSetting('start', Object.keys(next).length ? next : null);
+}
+
 export async function askSettingChannel(chatId, userId, key, msgId) {
   if (!['storage', 'post'].includes(key)) return null;
   await setSession(userId, 'set_channel', { key });

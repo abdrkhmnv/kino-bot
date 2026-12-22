@@ -28,7 +28,7 @@ check(calls().some((c) => /Saqlandi ✅[\s\S]*101/.test(c.p.text || '')), 'kino 
 
 await say(USER, '/start');
 const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id === USER).at(-1);
-check(menu?.p.reply_markup?.keyboard?.[0]?.[0]?.text === '🎬 Kinolar', 'foydalanuvchiga menyu');
+check(menu?.p.reply_markup?.keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
 await say(USER, '101');
 check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.p.chat_id === USER), 'kod boʻyicha video yuborildi');
 await say(USER, 'тунги');
