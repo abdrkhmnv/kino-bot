@@ -17,7 +17,7 @@ export async function askBroadcast(chatId, userId, msgId) {
 export async function confirmBroadcast(chatId, userId, message) {
   await setSession(userId, 'bc_ready', { msg: message.message_id });
   await api.copyMessage({ chat_id: chatId, from_chat_id: chatId, message_id: message.message_id });
-  return send(chatId, `👆 Odamlarga shu koʻrinishda boradi.\n\n<b>${fmt(await alive())}</b> kishiga yuborilsinmi?`, {
+  return send(chatId, `👆 Odamlarga shu koʻrinishda boradi.\n\n<b>${fmt(await alive())}</b> kishiga yuborilsinmi?\n\n<i>Yuborish tugaguncha yuqoridagi xabarni oʻchirmang.</i>`, {
     kb: [[{ t: '✅ Yuborish', d: 'a:bsend', style: 'success' }, { t: '❌ Bekor', d: 'a:cancel', style: 'danger' }]],
   });
 }

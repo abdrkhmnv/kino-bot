@@ -45,14 +45,14 @@ export async function gotChannel(chatId, userId, message) {
   if (error) return send(chatId, error, { kb: [CANCEL] });
   let url = chat.username ? `https://t.me/${chat.username}` : null;
   if (!url) {
-    try { url = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Kino-bot' })).invite_link; } catch (e) {
+    try { url = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Kino-bot', creates_join_request: true })).invite_link; } catch (e) {
       return send(chatId, 'Kanal yopiq, havola yaratib boʻlmadi. Botga “Odam qoʻshish” huquqini bering va qayta yuboring.', { kb: [CANCEL] });
     }
   }
   await db.run(`INSERT INTO channels (chat_id, title, url, active, created_at) VALUES (:c, :t, :u, 1, :now)
     ON CONFLICT(chat_id) DO UPDATE SET title = :t, url = :u, active = 1`, { ':c': chat.id, ':t': chat.title, ':u': url, ':now': nowSec() });
   await clearSession(userId);
-  await send(chatId, `<b>${esc(chat.title)}</b> qoʻshildi ✅`);
+  await send(chatId, `<b>${esc(chat.title)}</b> qoʻshildi ✅${chat.username ? '' : '\nKanal yopiq: odam zayavka yuborishi bilan bot uni obuna boʻlgan deb hisoblaydi.'}`);
   return showChannels(chatId);
 }
 export const toggleChannel = (id) => db.run('UPDATE channels SET active = 1 - active WHERE id = :id', { ':id': id });

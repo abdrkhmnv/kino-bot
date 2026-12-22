@@ -38,6 +38,8 @@ function markup({ kb, rk }, plain) {
   return undefined;
 }
 
+const stripEmoji = (s) => s.replace(/<tg-emoji [^>]*>([^<]*)<\/tg-emoji>/g, '$1');
+
 const desc = (e) => String(e?.description || e?.message || '').toLowerCase();
 export const notModified = (e) => desc(e).includes('message is not modified');
 
@@ -54,8 +56,11 @@ async function call(method, params, view) {
   } catch (e) {
     if (e?.code !== 400 || notModified(e) || isGone(e)) throw e;
     const plain = markup(view, true);
-    if (!rich || JSON.stringify(rich) === JSON.stringify(plain)) throw e;
-    return api[method]({ ...params, reply_markup: plain });
+    const p2 = { ...params };
+    for (const k of ['text', 'caption']) if (p2[k]) p2[k] = stripEmoji(p2[k]);
+    const same = JSON.stringify(rich) === JSON.stringify(plain) && p2.text === params.text && p2.caption === params.caption;
+    if (same) throw e;
+    return api[method]({ ...p2, ...(plain ? { reply_markup: plain } : {}) });
   }
 }
 

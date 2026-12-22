@@ -16,7 +16,7 @@ Keyin `main` ga har push boʻlganda bot oʻzi yangilanadi. Tokenni hech qayerga,
 
 1. **Sozlamalar → Zaxira kanal:** yangi yopiq kanal oching, botni admin qiling, kanaldan bitta post forward qiling. Buni media yuklashdan **oldin** qiling, aks holda oldingi fayllar nusxasi tushmaydi.
 2. **Sozlamalar → Post kanali:** kino kanalingiz.
-3. **Majburiy obuna → Kanal qoʻshish:** bot har bir kanalda admin boʻlishi shart.
+3. **Majburiy obuna → Kanal qoʻshish:** bot har bir kanalda admin boʻlishi shart. Yopiq kanal uchun bot zayavkali havola yaratadi: odam soʻrov yuborishi bilan oʻtadi, soʻrovni qabul qilish shart emas.
 
 ## Foydalanuvchi
 
@@ -67,7 +67,7 @@ tgcloud/
   lib/tg.js                 xabar yuborish, premium emoji
   lib/backup.js             zaxira va tiklash
   lib/admin/                admin panel boʻlimlari
-  handlers/                 xabarlar, tugmalar, bloklash
+  handlers/                 xabarlar, tugmalar, bloklash, kanal zayavkalari
   tasks/                    broadcast, uning nazorati, tungi zaxira
 test/                       npm test (Telegramsiz ishlaydi)
 ```

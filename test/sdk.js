@@ -48,6 +48,7 @@ const store = (m) => ({
   async set(k, v) { m.set(k, v); return true; },
   async add(k, v) { if (m.has(k)) return false; m.set(k, v); return true; },
   async delete(k) { return m.delete(k); },
+  async getMany(ks) { return ks.map((k) => m.get(k) ?? null); },
 });
 export const cache = store(stores.cache);
 export const kv = store(stores.kv);
@@ -63,6 +64,7 @@ export const calls = []; // [{ method, params }]
 export const world = { members: new Set(), gone: new Set(), fail: null, files: new Map(), chats: {} };
 let mid = 1000;
 const special = {
+  createChatInviteLink: () => ({ invite_link: 'https://t.me/+abc' }),
   getMe: () => ({ id: 1, username: 'kinotest_bot' }),
   getChat: ({ chat_id }) => { const c = world.chats[chat_id]; if (!c) throw new BotApiError(400, 'Bad Request: chat not found'); return c; },
   getChatMember: ({ chat_id, user_id }) => (user_id === 1 ? { status: 'administrator', can_post_messages: true }

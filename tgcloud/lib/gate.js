@@ -1,4 +1,4 @@
-import { api, db, cache } from 'sdk';
+import { api, db, cache, kv } from 'sdk';
 import { OWNER_ID, SUB_CACHE_SEC } from './config.js';
 import { esc, nowSec, cut } from './util.js';
 import { em, send, isGone } from './tg.js';
@@ -28,7 +28,7 @@ export async function missingChannels(userId, fresh = false) {
       // Bot kanalda admin emas yoki Telegram xatosi: odamni ushlab qolmaymiz, adminni ogohlantiramiz.
       unsure = true;
       await warnOwner(c, res[i].reason);
-    } else if (isMember(res[i].value)) {
+    } else if (isMember(res[i].value) || await kv.get(`req:${c.chat_id}:${userId}`)) {
       await db.run(
         'UPDATE channel_joins SET joined_at = :now WHERE chat_id = :c AND user_id = :u AND joined_at IS NULL',
         { ':now': nowSec(), ':c': c.chat_id, ':u': userId },

@@ -4,6 +4,7 @@ import { api, BotApiError, calls, db, queue, reset, world } from './sdk.js';
 import onMessage from '../tgcloud/handlers/message.js';
 import onCallback from '../tgcloud/handlers/callback_query.js';
 import onChatMember from '../tgcloud/handlers/my_chat_member.js';
+import onJoinRequest from '../tgcloud/handlers/chat_join_request.js';
 import broadcastTask from '../tgcloud/tasks/broadcast.js';
 import watchdog from '../tgcloud/tasks/watchdog.js';
 import { OWNER_ID as OWNER } from '../tgcloud/lib/config.js';
@@ -256,6 +257,25 @@ test('tahrirlash, oʻchirish, guruhda jim turish', async () => {
   await say(USER, '/start 101'); assert.match(texts(), /topilmadi/);
   await addFilm('Ikkinchi'); assert.match(texts(), /102/, 'oʻchirilgan kod qayta ishlatilmaydi');
   await say(USER, { chat: { id: -3, type: 'group' }, text: '/start' }); assert.equal(calls.length, 0);
+  clean();
+});
+
+test('yopiq kanalga zayavka yuborgan odam oʻtadi', async () => {
+  await addFilm('Bir');
+  world.chats['-77'] = { id: -77, type: 'channel', title: 'Yopiq' };
+  await tap(OWNER, 'a:cha'); await say(OWNER, { forward_origin: { type: 'channel', chat: { id: -77 } } });
+  assert.equal(of('createChatInviteLink')[0].creates_join_request, true);
+  await say(USER, '/start 101'); assert.equal(of('sendVideo').length, 0);
+  await onJoinRequest({ chat: { id: -77 }, from: { id: USER } });
+  await tap(USER, 'sub'); assert.equal(of('sendVideo').length, 1);
+  clean();
+});
+
+test('Premium tugasa, matndagi premium emoji ham oddiyga almashadi', async () => {
+  await db.run("INSERT INTO emojis VALUES ('salom', '9')");
+  world.fail = (m, p) => (JSON.stringify(p).includes('tg-emoji') || JSON.stringify(p).includes('icon_custom') ? new BotApiError(400, 'Bad Request: ENTITY_TEXT_INVALID') : null);
+  await say(USER, '/start');
+  assert.match(of('sendMessage').at(-1).text, /^👋 <b>Xush/);
   clean();
 });
 
