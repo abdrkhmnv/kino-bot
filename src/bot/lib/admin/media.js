@@ -226,17 +226,23 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
-  const text = `${prefix}<b>${esc(t.name)}</b>\nTuri: ${TYPES[t.type].one}${t.multi ? `, ${n} qism` : ''}\nYili, janri: ${t.info ? esc(t.info) : 'yozilmagan'}\nKod: <code>${codeOf(id)}</code>\nKoʻrilgan: ${t.views}`;
+  const text = `${prefix}<b>${esc(t.name)}</b>\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nTuri: ${TYPES[t.type].one}${t.multi ? `, ${n} qism` : ''}\nYili, janri: ${t.info ? esc(t.info) : 'yozilmagan'}\nKod: <code>${codeOf(id)}</code>\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📅 Yili, janri', d: `a:info:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
+      [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
       [{ t: '👁 Koʻrish', d: `t:${id}` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
       BACK,
     ],
   };
   return msgId ? edit(chatId, msgId, text, view) : send(chatId, text, view);
+}
+
+export async function setPoster(id, photo) {
+  const r = await db.run('UPDATE titles SET poster = :p WHERE id = :id', { ':p': photo, ':id': id });
+  return r.rowsAffected > 0;
 }
 
 export async function renameTitle(chatId, id, name) {
@@ -269,7 +275,10 @@ export async function askPost(chatId, userId, id) {
     return send(chatId, 'Avval post kanalini belgilang: Panel → Sozlamalar → Post kanali. Buni asosiy admin qiladi.', { kb: [BACK] });
   }
   await setSession(userId, 'post_photo', { id });
-  return send(chatId, 'Post uchun rasm (afisha) yuboring. Rasm ostiga yozgan matningiz post matni boʻladi.', { kb: [[{ t: 'Rasmsiz davom etish', d: `a:nophoto:${id}` }], CANCEL] });
+  const t = await getTitle(id);
+  return send(chatId, 'Post uchun rasm yuboring. Rasm ostiga yozgan matningiz post matni boʻladi.', {
+    kb: [...(t?.poster ? [[{ t: '🖼 Afishadan foydalanish', d: `a:pposter:${id}` }]] : []), [{ t: 'Rasmsiz davom etish', d: `a:nophoto:${id}` }], CANCEL],
+  });
 }
 
 async function postParts(data) {

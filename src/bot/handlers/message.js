@@ -2,14 +2,16 @@ import { loadEmojis, em, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { home, menuKey, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
+import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
 import { confirmBroadcast } from '../lib/admin/broadcast.js';
 import { restoreBackup } from '../lib/backup.js';
 
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text']);
+const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
+
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -54,9 +56,21 @@ async function adminStep(message, text, session) {
     case 'emoji': await manage.gotEmoji(chatId, userId, message, data.slot); return true;
     case 'admin_add': await needText(() => manage.gotAdmin(chatId, userId, text)); return true;
     case 'set_channel': await manage.gotSettingChannel(chatId, userId, message, data.key); return true;
+    case 'poster':
+      if (!message.photo) { await send(chatId, 'Afisha uchun rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
+      await media.setPoster(data.id, bestPhoto(message));
+      await clearSession(userId);
+      await media.showManage(chatId, data.id, null, 'Afisha saqlandi ✅\n\n');
+      return true;
+    case 'banner':
+      if (!message.photo) { await send(chatId, 'Rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
+      await manage.setBanner(data.slot, bestPhoto(message));
+      await clearSession(userId);
+      await manage.showBanners(chatId, null, 'Saqlandi ✅\n\n');
+      return true;
     case 'start_photo':
       if (!message.photo) { await send(chatId, 'Rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
-      await manage.setStartLook({ photo: message.photo[message.photo.length - 1].file_id });
+      await manage.setStartLook({ photo: bestPhoto(message) });
       await clearSession(userId);
       await send(chatId, 'Start rasmi saqlandi ✅ Foydalanuvchilar shunday koʻradi:');
       await home(chatId, message.from);
@@ -79,6 +93,13 @@ async function adminStep(message, text, session) {
       return true;
     }
     default:
+  }
+  // Rasm ostiga media kodi yozilgan boʻlsa, oʻsha mediaga afisha boʻladi
+  if (message.photo && /^\d{1,7}$/.test((message.caption || '').trim())) {
+    const id = idOf(message.caption.trim());
+    if (await media.setPoster(id, bestPhoto(message))) await media.showManage(chatId, id, null, 'Afisha saqlandi ✅\n\n');
+    else await send(chatId, 'Bunday kodli media yoʻq.');
+    return true;
   }
   if (!mediaOf(message)) return false;
   await media.gotMedia(chatId, userId, message, session);
@@ -120,7 +141,7 @@ export default async function (message) {
       if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
       return;
     }
-    if (key === 'qidiruv') return await send(chatId, `${em('qidiruv')} Nomini yoki kodini yozing. Masalan: <code>101</code>`);
+    if (key === 'qidiruv') return await showSearchPrompt(chatId);
     if (key === 'top') return await showTop(chatId);
     if (key === 'saqla') return await showFavorites(chatId, userId);
     if (key) return await showCatalog(chatId, key);

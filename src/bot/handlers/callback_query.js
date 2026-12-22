@@ -12,7 +12,7 @@ import * as manage from '../lib/admin/manage.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
 import { makeBackup } from '../lib/backup.js';
 
-const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv']);
+const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -66,6 +66,12 @@ async function adminAction(q, args, answer) {
     }
     case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [BACK] });
     case 'post': return media.askPost(chatId, userId, id);
+    case 'pst': await setSession(userId, 'poster', { id }); return send(chatId, '🖼 Afisha rasmini yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.', { kb: [CANCEL] });
+    case 'psx': await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
+    case 'pposter': {
+      const t = await getTitle(id);
+      return need('post_photo') && t?.poster ? media.previewPost(chatId, userId, { id, photo: t.poster }) : answer(OLD, true);
+    }
     case 'nophoto': return need('post_photo') ? media.previewPost(chatId, userId, { id }) : answer(OLD, true);
     case 'psend': { const d = need('post_ready'); return d ? media.publishPost(chatId, userId, d) : answer(OLD, true); }
 
@@ -97,6 +103,9 @@ async function adminAction(q, args, answer) {
     case 'st': await setSession(userId, 'start_text'); return edit(chatId, msgId, `✏️ <b>Start matni</b>\n\nSalomlashishdan keyin chiqadigan matnni yozing (400 belgigacha).\n\nHozirgisi:\n<i>${esc((await manage.startLook()).text || DEFAULT_START)}</i>`, { kb: [CANCEL] });
     case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showSettings(chatId, msgId);
     case 'sv': await clearSession(userId); return home(chatId, q.from);
+    case 'bn': await clearSession(userId); return manage.showBanners(chatId, msgId);
+    case 'bns': return manage.askBanner(chatId, userId, a, msgId);
+    case 'bnx': await manage.setBanner(a, null); await answer('Olib tashlandi'); return manage.showBanners(chatId, msgId);
     case 'bkp': {
       const n = await makeBackup();
       return answer(n == null ? 'Avval zaxira kanalni belgilang.' : 'Zaxira kanalga yuborildi ✅', n == null);

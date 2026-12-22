@@ -55,6 +55,11 @@ await say(OWNER, 'Katta serial'); await tap(OWNER, 'a:type:serial');
 check(calls().some((c) => /25 ta qism saqlandi \(1–25\)/.test(c.p.text || '')), '25 ta qism toʻliq, tartib bilan');
 await tap(OWNER, 'a:epdone');
 
+// afisha: rasm ostiga kod, keyin video muqova bilan ketadi
+await say(OWNER, { photo: [{ file_id: 'POSTER' }], caption: '101' });
+await say(USER, '101');
+check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.cover === 'POSTER', 'afisha video muqovasi boʻldi');
+
 // broadcast navbat orqali
 for (let i = 0; i < 45; i++) await say(1000 + i, '/start');
 await tap(OWNER, 'a:bc'); await say(OWNER, 'Yangi kino!'); await tap(OWNER, 'a:bsend');

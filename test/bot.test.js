@@ -358,6 +358,56 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   clean();
 });
 
+test('afisha: kino muqovasi, serial rasmi, kod bilan tez yuklash, kanal posti', async () => {
+  await addFilm('Tungi reys'); await addFilm('Eski mahalla', 'serial', 'E1'); await say(OWNER, video('E2')); await tap(OWNER, 'a:epdone');
+  await tap(OWNER, 'a:pst:1'); await say(OWNER, { photo: [{ file_id: 's' }, { file_id: 'POSTER1' }] });
+  assert.match(texts(), /Afisha saqlandi ✅[\s\S]*Afisha: bor ✅/);
+  // Tez usul: rasm ostiga kodini yozib yuborish
+  await say(OWNER, { photo: [{ file_id: 'POSTER2' }], caption: '102' });
+  assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, 'POSTER2');
+  await say(OWNER, { photo: [{ file_id: 'X' }], caption: '999' }); assert.match(texts(), /Bunday kodli media yoʻq/);
+
+  await say(USER, '101');
+  assert.equal(of('sendVideo')[0].cover, 'POSTER1');
+  await say(USER, '102');
+  const sp = of('sendPhoto')[0];
+  assert.equal(sp.photo, 'POSTER2'); assert.match(sp.caption, /Qaysi qism\?/);
+  await tap(USER, sp.reply_markup.inline_keyboard[0][1].callback_data);
+  assert.equal(of('sendVideo')[0].cover, 'POSTER2', 'serial qismida ham muqova');
+
+  // Telegram muqovani rad etsa, video muqovasiz ketadi
+  world.fail = (m, p) => (m === 'sendVideo' && p.cover ? new BotApiError(400, 'Bad Request: wrong cover') : null);
+  await say(USER, '101');
+  assert.equal(of('sendVideo').length, 2); assert.equal(of('sendVideo')[1].cover, undefined);
+  world.fail = null;
+
+  world.chats['@kinolar'] = { id: -8, type: 'channel', title: 'Kinolar', username: 'kinolar' };
+  await tap(OWNER, 'a:setc:post'); await say(OWNER, '@kinolar');
+  await tap(OWNER, 'a:post:1'); await tap(OWNER, btn('Afishadan'));
+  await tap(OWNER, 'a:psend');
+  assert.equal(of('sendPhoto').find((p) => p.chat_id === -8).photo, 'POSTER1');
+  await tap(OWNER, 'a:psx:1');
+  assert.equal((await db.get('SELECT poster FROM titles WHERE id = 1')).poster, null);
+  clean();
+});
+
+test('boʻlim rasmlari: katalog, varaqlash, qidiruv, top', async () => {
+  for (let i = 1; i <= 15; i++) await db.run("INSERT INTO titles (type, name, search, kind, file_id, created_at) VALUES ('kino', :n, :n, 'video', 'f', 0)", { ':n': `film ${i}` });
+  await tap(OWNER, 'a:bn'); await tap(OWNER, 'a:bns:kino'); await say(OWNER, { photo: [{ file_id: 'BK' }] });
+  assert.match(texts(), /Saqlandi ✅[\s\S]*Boʻlim rasmlari/); btn('✅ Kinolar');
+  await tap(OWNER, 'a:bns:qidiruv'); await say(OWNER, { photo: [{ file_id: 'BQ' }] });
+  await say(USER, 'Kinolar');
+  const p = of('sendPhoto')[0];
+  assert.equal(p.photo, 'BK'); assert.match(p.caption, /jami 15 ta/);
+  await tap(USER, 'c:kino:2', { photo: [{ file_id: 'BK' }] });
+  assert.match(of('editMessageCaption')[0].caption, /11\. film 5/);
+  await say(USER, 'Qidiruv'); assert.equal(of('sendPhoto')[0].photo, 'BQ');
+  await say(USER, 'Seriallar'); assert.equal(of('sendPhoto').length, 0, 'rasmi yoʻq boʻlim oddiy matn');
+  await tap(USER, 'a:bns:top'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  await tap(OWNER, 'a:bnx:kino'); await say(USER, 'Kinolar'); assert.equal(of('sendPhoto').length, 0);
+  clean();
+});
+
 test('yordamchilar', () => {
   assert.equal(norm("Oʻzbek o'g'il"), norm('Ўзбек ўғил'));
   assert.equal(episodeNumber('Eski mahalla 12-qism'), 12); assert.equal(episodeNumber('show.S01E07.mkv'), 7);

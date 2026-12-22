@@ -87,13 +87,30 @@ export async function remove(chatId, messageId) {
 
 export const sendPhoto = (chatId, photo, caption, view) => call('sendPhoto', { chat_id: chatId, photo, caption, parse_mode: 'HTML' }, view);
 
-// Video yoki fayl yuborish. file_id ishlamasa, zaxira kanaldagi nusxasi olinadi.
-export async function sendMedia(chatId, media, caption, view, storageId) {
-  const params = { chat_id: chatId, caption, parse_mode: 'HTML' };
+// Rasmli xabarning izohini tahrirlash (varaqlash). Boʻlmasa, yangi rasm yuboriladi.
+export async function editCaption(chatId, messageId, photo, html, view = {}) {
   try {
-    return media.kind === 'document'
-      ? await call('sendDocument', { ...params, document: media.file_id }, view)
-      : await call('sendVideo', { ...params, video: media.file_id, supports_streaming: true }, view);
+    return await call('editMessageCaption', { chat_id: chatId, message_id: messageId, caption: html, parse_mode: 'HTML' }, view);
+  } catch (e) {
+    if (notModified(e)) return null;
+    if (e?.code === 400) return sendPhoto(chatId, photo, html, view);
+    throw e;
+  }
+}
+
+// Video yoki fayl yuborish. file_id ishlamasa, zaxira kanaldagi nusxasi olinadi.
+// cover: video muqovasi sifatida afisha (faqat video uchun)
+export async function sendMedia(chatId, media, caption, view, storageId, cover = null) {
+  const params = { chat_id: chatId, caption, parse_mode: 'HTML' };
+  const video = (withCover) => call('sendVideo', {
+    ...params, video: media.file_id, supports_streaming: true, ...(withCover ? { cover } : {}),
+  }, view);
+  try {
+    if (media.kind === 'document') return await call('sendDocument', { ...params, document: media.file_id }, view);
+    try { return await video(!!cover); } catch (e) {
+      if (!cover || isGone(e) || e?.code !== 400) throw e;
+      return await video(false); // muqova qabul qilinmasa, muqovasiz
+    }
   } catch (e) {
     if (isGone(e) || !storageId || !media.storage_msg_id) throw e;
     return call('copyMessage', { ...params, from_chat_id: storageId, message_id: media.storage_msg_id }, view);

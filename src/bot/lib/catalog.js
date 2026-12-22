@@ -1,7 +1,7 @@
 import { db } from 'sdk';
 import { EMOJI_SLOTS, TYPES, PAGE_SIZE, EPISODES_PER_PAGE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, idOf, norm, nowSec } from './util.js';
-import { button, deepLink, edit, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
+import { button, deepLink, edit, editCaption, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 
 // Pastki menyu. Tugma yonidagi son /start bosilganda yangilanadi.
@@ -52,8 +52,24 @@ export async function home(chatId, from) {
   return send(chatId, text, view);
 }
 
-// Xabar boʻlsa tahrirlaydi, boʻlmasa yangisini yuboradi
-const show = (chatId, msgId, html, kb) => (msgId ? edit(chatId, msgId, html, { kb }) : send(chatId, html, { kb }));
+// Xabar boʻlsa tahrirlaydi, boʻlmasa yangisini yuboradi. photo boʻlsa, rasmli xabar.
+async function show(chatId, msgId, html, kb, photo = null) {
+  if (photo && html.length <= 1024) {
+    try {
+      return msgId ? await editCaption(chatId, msgId, photo, html, { kb }) : await sendPhoto(chatId, photo, html, { kb });
+    } catch (e) { if (isGone(e)) throw e; } // rasm yaroqsiz: matn bilan davom etadi
+  }
+  return msgId ? edit(chatId, msgId, html, { kb }) : send(chatId, html, { kb });
+}
+
+// Boʻlim rasmlari: admin → Sozlamalar → Boʻlim rasmlari
+export const BANNER_SLOTS = { kino: 'Kinolar', serial: 'Seriallar', mult: 'Multfilmlar', top: 'Top', saqla: 'Saqlanganlar', qidiruv: 'Qidiruv' };
+export const banners = async () => (await getSetting('banners')) || {};
+const banner = async (slot) => (await banners())[slot] || null;
+
+export async function showSearchPrompt(chatId) {
+  return show(chatId, null, `${em('qidiruv')} Nomini yoki kodini yozing. Masalan: <code>101</code>`, undefined, await banner('qidiruv'));
+}
 
 export const getTitle = (id) => (Number.isSafeInteger(id) && id > 0
   ? db.get('SELECT * FROM titles WHERE id = :id', { ':id': id }) : null);
@@ -75,7 +91,8 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
   const info = TYPES[type];
   if (!info) return null;
   const total = (await db.get('SELECT count(*) AS n FROM titles WHERE type = :t', { ':t': type })).n;
-  if (!total) return show(chatId, msgId, `${em(info.slot)} <b>${info.many}</b>\n\nHozircha boʻsh, tez orada qoʻshiladi.`);
+  const photo = await banner(type);
+  if (!total) return show(chatId, msgId, `${em(info.slot)} <b>${info.many}</b>\n\nHozircha boʻsh, tez orada qoʻshiladi.`, undefined, photo);
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
   const from = (p - 1) * PAGE_SIZE;
@@ -83,12 +100,13 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
     { ':t': type, ':l': PAGE_SIZE, ':o': from });
   return show(chatId, msgId,
     `${em(info.slot)} <b>${info.many}</b>, jami ${fmt(total)} ta\n\n${lines(rows, from)}\n\nKerakli raqamni bosing.`,
-    [...numbers(rows, from), pager(`c:${type}`, p, pages)]);
+    [...numbers(rows, from), pager(`c:${type}`, p, pages)], photo);
 }
 
 export async function showFavorites(chatId, userId, page = 1, msgId = null) {
   const total = (await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId })).n;
-  if (!total) return show(chatId, msgId, `${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Saqlash</b> tugmasini bosing.`);
+  const photo = await banner('saqla');
+  if (!total) return show(chatId, msgId, `${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Saqlash</b> tugmasini bosing.`, undefined, photo);
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
   const from = (p - 1) * PAGE_SIZE;
@@ -96,7 +114,7 @@ export async function showFavorites(chatId, userId, page = 1, msgId = null) {
     `SELECT t.id, t.name, t.info FROM favorites f JOIN titles t ON t.id = f.title_id
      WHERE f.user_id = :u ORDER BY f.created_at DESC, t.id DESC LIMIT :l OFFSET :o`, { ':u': userId, ':l': PAGE_SIZE, ':o': from });
   return show(chatId, msgId, `${em('saqla')} <b>Saqlanganlar</b>, ${fmt(total)} ta\n\n${lines(rows, from)}`,
-    [...numbers(rows, from), pager('fav', p, pages)]);
+    [...numbers(rows, from), pager('fav', p, pages)], photo);
 }
 
 export const weekTop = (limit) => db.all(
@@ -106,8 +124,9 @@ export const weekTop = (limit) => db.all(
 
 export async function showTop(chatId) {
   const rows = await weekTop(10);
-  if (!rows.length) return send(chatId, `${em('top')} <b>Top</b>\n\nBu hafta hali hech narsa koʻrilmadi.`);
-  return send(chatId, `${em('top')} <b>Hafta topi</b>\n\n${lines(rows)}`, { kb: numbers(rows) });
+  const photo = await banner('top');
+  if (!rows.length) return show(chatId, null, `${em('top')} <b>Top</b>\n\nBu hafta hali hech narsa koʻrilmadi.`, undefined, photo);
+  return show(chatId, null, `${em('top')} <b>Hafta topi</b>\n\n${lines(rows)}`, numbers(rows), photo);
 }
 
 // ---------- Media ----------
@@ -148,7 +167,7 @@ export async function openTitle(chatId, userId, id) {
   if (!t) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
   if (t.multi) return showSeason(chatId, userId, id);
   const caption = `<b>${esc(t.name)}</b>\n${t.info ? `${esc(t.info)}\n` : ''}Kod: <code>${codeOf(t.id)}</code>`;
-  await sendMedia(chatId, t, caption, { kb: await mediaKb(userId, t) }, await storageId());
+  await sendMedia(chatId, t, caption, { kb: await mediaKb(userId, t) }, await storageId(), t.poster);
   return logView(userId, t.id);
 }
 
@@ -156,7 +175,7 @@ export async function showSeason(chatId, userId, id, season = null, page = 1, ms
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Bu serial topilmadi yoki oʻchirilgan.');
   const seasons = (await db.all('SELECT season, count(*) AS n FROM episodes WHERE title_id = :t GROUP BY season ORDER BY season', { ':t': id }));
-  if (!seasons.length) return send(chatId, `<b>${esc(t.name)}</b>\n\nQismlari hali yuklanmagan.`, { kb: await mediaKb(userId, t) });
+  if (!seasons.length) return show(chatId, null, `<b>${esc(t.name)}</b>\n\nQismlari hali yuklanmagan.`, await mediaKb(userId, t), t.poster);
   const cur = seasons.find((s) => s.season === season) || seasons[0];
   const pages = Math.ceil(cur.n / EPISODES_PER_PAGE);
   const p = Math.min(Math.max(1, page), pages);
@@ -169,7 +188,7 @@ export async function showSeason(chatId, userId, id, season = null, page = 1, ms
     ...(await mediaKb(userId, t)),
   ];
   return show(chatId, msgId,
-    `${em(TYPES[t.type].slot)} <b>${esc(t.name)}</b>\n${t.info ? `${esc(t.info)}\n` : ''}${cur.season}-fasl, ${cur.n} qism. Kod: <code>${codeOf(id)}</code>\n\nQaysi qism?`, kb);
+    `${em(TYPES[t.type].slot)} <b>${esc(t.name)}</b>\n${t.info ? `${esc(t.info)}\n` : ''}${cur.season}-fasl, ${cur.n} qism. Kod: <code>${codeOf(id)}</code>\n\nQaysi qism?`, kb, t.poster);
 }
 
 export async function openEpisode(chatId, userId, epId) {
@@ -177,7 +196,7 @@ export async function openEpisode(chatId, userId, epId) {
   const t = ep && await getTitle(ep.title_id);
   if (!t) return send(chatId, 'Bu qism topilmadi yoki oʻchirilgan.');
   await sendMedia(chatId, ep, `<b>${esc(t.name)}</b>\n${ep.season}-fasl, ${ep.number}-qism\nKod: <code>${codeOf(t.id)}</code>`,
-    { kb: await mediaKb(userId, t, ep) }, await storageId());
+    { kb: await mediaKb(userId, t, ep) }, await storageId(), t.poster);
   return logView(userId, t.id);
 }
 

@@ -3,7 +3,7 @@ import { EMOJI_SLOTS } from '../config.js';
 import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { customId, edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
-import { menuKeyboard } from '../catalog.js';
+import { BANNER_SLOTS, banners, menuKeyboard } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
 
 // ---------- Kanalni aniqlash: @username yoki kanaldan forward ----------
@@ -136,10 +136,36 @@ export async function showSettings(chatId, msgId) {
       ...(look.text ? [{ t: '↩️ Asl matn', d: 'a:stx' }] : []),
     ] : [],
     [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
+    [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }],
     [{ t: '💾 Hozir zaxiralash', d: 'a:bkp' }, { t: '♻️ Tiklash', d: 'a:rst' }], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
+// ---------- Boʻlim rasmlari ----------
+export async function showBanners(chatId, msgId, prefix = '') {
+  const b = await banners();
+  const text = `${prefix}🖼 <b>Boʻlim rasmlari</b>\n\nBoʻlim ochilganda roʻyxat tepasida chiqadi. Rasmi bor boʻlimlarda ✅ turadi.`;
+  const kb = [
+    ...chunk(Object.entries(BANNER_SLOTS).map(([s, t]) => ({ s, t: `${b[s] ? '✅ ' : ''}${t}`, d: `a:bns:${s}` })), 2),
+    [{ t: '⬅️ Sozlamalar', d: 'a:set' }],
+  ];
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+export async function askBanner(chatId, userId, slot, msgId) {
+  if (!BANNER_SLOTS[slot]) return null;
+  await setSession(userId, 'banner', { slot });
+  const has = (await banners())[slot];
+  return edit(chatId, msgId, `🖼 <b>${BANNER_SLOTS[slot]}</b>\n\nRasm yuboring. Keng (gorizontal) banner chiroyli chiqadi.`, {
+    kb: [has ? [{ t: '🗑 Rasmni olib tashlash', d: `a:bnx:${slot}` }] : [], CANCEL],
+  });
+}
+export async function setBanner(slot, photo) {
+  if (!BANNER_SLOTS[slot]) return;
+  const b = await banners();
+  if (photo) b[slot] = photo; else delete b[slot];
+  await setSetting('banners', Object.keys(b).length ? b : null);
+}
+
 // /start ekranining rasmi va matni
 export const startLook = async () => (await getSetting('start')) || {};
 export async function setStartLook(patch) {
