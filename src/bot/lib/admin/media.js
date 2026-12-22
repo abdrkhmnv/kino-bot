@@ -130,8 +130,12 @@ export async function sortBatch(s) {
   const slots = rows.map((r) => r.number).sort((a, b) => a - b);
   const wrong = [...rows].sort((a, b) => a.src_msg_id - b.src_msg_id)
     .map((r, i) => ({ id: r.id, from: r.number, to: slots[i] })).filter((r) => r.from !== r.to);
-  for (const r of wrong) await db.run('UPDATE episodes SET number = :n WHERE id = :id', { ':n': -r.to, ':id': r.id });
-  for (const r of wrong) await db.run('UPDATE episodes SET number = :n WHERE id = :id', { ':n': r.to, ':id': r.id });
+  if (!wrong.length) return;
+  // Avval manfiy raqamga, keyin musbatga: oraliqda raqamlar toʻqnashmaydi
+  await db.batch([
+    ...wrong.map((r) => ['UPDATE episodes SET number = :n WHERE id = :id', { ':n': -r.to, ':id': r.id }]),
+    ...wrong.map((r) => ['UPDATE episodes SET number = :n WHERE id = :id', { ':n': r.to, ':id': r.id }]),
+  ]);
 }
 
 export async function finishEpisodes(chatId, userId, s) {
@@ -170,9 +174,8 @@ export async function setInfo(chatId, id, info) {
   return showManage(chatId, id, null, 'Saqlandi ✅\n\n');
 }
 export async function deleteTitle(id) {
-  for (const [tbl, col] of [['episodes', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]) {
-    await db.run(`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id });
-  }
+  await db.batch([['episodes', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]
+    .map(([tbl, col]) => [`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id }]));
 }
 // "2-fasl 5-qism", "2 5" yoki "5"
 export async function deleteEpisode(titleId, text) {

@@ -1,11 +1,11 @@
-# main ga push boʻlganda: test → baza → kod.
-# Kerak: Settings → Secrets and variables → Actions → TGCLOUD_TOKEN
+# main ga push boʻlganda: testlar → baza → kod → webhook.
+# Kerak (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, BOT_TOKEN
 name: Botni yuklash
 
 on:
   push:
     branches: [main]
-    paths: ['tgcloud/**', 'test/**', 'tgcloud.jsonc', 'package.json', 'package-lock.json', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
@@ -19,8 +19,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
-      TGCLOUD_NO_PAGER: '1'
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,18 +30,57 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
-      - name: Token borligini tekshirish
-        if: env.TGCLOUD_TOKEN == ''
-        run: echo "::warning::TGCLOUD_TOKEN hali qoʻshilmagan, bot yuklanmadi. README ga qarang."
-      # Avval baza: yangi jadval va ustunlar qoʻshiladi
+      - name: Testlar
+        run: npm test
+      - name: Cloudflare dvigatelida sinov
+        run: npm run e2e
+
+      - name: Secretlarni tekshirish
+        id: cfg
+        run: |
+          missing=""
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BOT_TOKEN; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Bot yuklanmadi. Qoʻshilmagan secretlar:$missing (README ga qarang)"
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Navbatni yaratish (bir marta)
+        if: steps.cfg.outputs.ready == '1'
+        run: npx wrangler queues create kino-bot-tasks > /dev/null 2>&1 || echo "Navbat bor"
+
       - name: Bazani yangilash
-        if: env.TGCLOUD_TOKEN != ''
-        run: npx tgcloud migrate --local --yes
+        if: steps.cfg.outputs.ready == '1'
+        run: npx wrangler d1 migrations apply kino-bot --remote
+
       - name: Kodni yuklash
-        if: env.TGCLOUD_TOKEN != ''
-        run: npx tgcloud push --force
-      - name: Webhook holati
-        if: env.TGCLOUD_TOKEN != ''
-        run: npx tgcloud webhook
-        continue-on-error: true
+        if: steps.cfg.outputs.ready == '1'
+        id: deploy
+        run: |
+          npx wrangler deploy | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::workers.dev manzili topilmadi. Cloudflare → Workers & Pages sahifasini bir marta ochib, subdomen tanlang."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Bot tokenini saqlash
+        if: steps.cfg.outputs.ready == '1'
+        run: printf '%s' "$BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
+
+      - name: Webhookni oʻrnatish
+        if: steps.cfg.outputs.ready == '1'
+        run: |
+          key=$(printf '%s' "$BOT_TOKEN" | sha256sum | cut -c1-40)
+          echo "::add-mask::$key"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "${{ steps.deploy.outputs.url }}/setup?key=$key"; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "::error::Webhook oʻrnatilmadi. BOT_TOKEN toʻgʻriligini tekshiring."
+          exit 1

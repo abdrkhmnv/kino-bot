@@ -1,14 +1,14 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, BotApiError, calls, db, queue, reset, world } from './sdk.js';
-import onMessage from '../tgcloud/handlers/message.js';
-import onCallback from '../tgcloud/handlers/callback_query.js';
-import onChatMember from '../tgcloud/handlers/my_chat_member.js';
-import onJoinRequest from '../tgcloud/handlers/chat_join_request.js';
-import broadcastTask from '../tgcloud/tasks/broadcast.js';
-import watchdog from '../tgcloud/tasks/watchdog.js';
-import { OWNER_ID as OWNER } from '../tgcloud/lib/config.js';
-import { episodeNumber, norm } from '../tgcloud/lib/util.js';
+import onMessage from '../src/bot/handlers/message.js';
+import onCallback from '../src/bot/handlers/callback_query.js';
+import onChatMember from '../src/bot/handlers/my_chat_member.js';
+import onJoinRequest from '../src/bot/handlers/chat_join_request.js';
+import broadcastTask from '../src/bot/tasks/broadcast.js';
+import watchdog from '../src/bot/tasks/watchdog.js';
+import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
+import { episodeNumber, norm } from '../src/bot/lib/util.js';
 
 const USER = 777;
 let msgId = 1;

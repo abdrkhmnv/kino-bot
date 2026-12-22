@@ -2,14 +2,16 @@
   "name": "kino-bot",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.15" },
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "test": "node --no-warnings --import ./test/setup.js --test test/*.test.js",
-    "deploy": "tgcloud push",
-    "migrate": "tgcloud migrate",
-    "status": "tgcloud status"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "e2e": "bash test/e2e.sh"
   },
   "devDependencies": {
-    "@tgcloud/cli": "^0.3.0"
+    "wrangler": "^4.176.2"
   }
 }

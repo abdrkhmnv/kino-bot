@@ -1,0 +1,74 @@
+import { api, bind, sweep, webhookSecret } from './platform.js';
+import message from './bot/handlers/message.js';
+import callbackQuery from './bot/handlers/callback_query.js';
+import myChatMember from './bot/handlers/my_chat_member.js';
+import chatJoinRequest from './bot/handlers/chat_join_request.js';
+import broadcast from './bot/tasks/broadcast.js';
+import watchdog from './bot/tasks/watchdog.js';
+import backup from './bot/tasks/backup.js';
+
+const HANDLERS = {
+  message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest,
+};
+const TASKS = { broadcast, watchdog, backup };
+
+// Cron vaqtlari wrangler.jsonc bilan bir xil boʻlsin
+const CRONS = { '*/5 * * * *': 'watchdog', '0 22 * * *': 'backup' };
+
+async function setup(origin) {
+  const hook = await api.setWebhook({
+    url: `${origin}/tg`,
+    secret_token: await webhookSecret(),
+    allowed_updates: Object.keys(HANDLERS),
+    max_connections: 40,
+  });
+  await api.setMyCommands({ commands: [{ command: 'start', description: 'Bosh menyu' }] });
+  const me = await api.getMe();
+  return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
+}
+
+export default {
+  async fetch(request, env) {
+    bind(env);
+    const url = new URL(request.url);
+    if (!env.BOT_TOKEN) return new Response('BOT_TOKEN sozlanmagan', { status: 503 });
+
+    if (request.method === 'POST' && url.pathname === '/tg') {
+      if (request.headers.get('x-telegram-bot-api-secret-token') !== await webhookSecret()) {
+        return new Response('forbidden', { status: 403 });
+      }
+      const update = await request.json();
+      const type = Object.keys(HANDLERS).find((k) => update[k]);
+      // Xato boʻlsa ham 200 qaytadi: aks holda Telegram shu xabarni qayta-qayta yuboraveradi
+      if (type) {
+        try { await HANDLERS[type](update[type], { update }); } catch (e) { console.error(type, e?.description || e?.stack || e); }
+      }
+      return new Response('ok');
+    }
+
+    // GitHub Actions har yuklashdan keyin shu manzilni chaqirib, webhookni oʻrnatadi
+    if (url.pathname === '/setup' && url.searchParams.get('key') === await webhookSecret()) {
+      try { return Response.json(await setup(url.origin)); } catch (e) {
+        return Response.json({ ok: false, error: e?.description || String(e) }, { status: 500 });
+      }
+    }
+    return new Response('Kino-bot ishlayapti');
+  },
+
+  async scheduled(controller, env) {
+    bind(env);
+    const name = CRONS[controller.cron];
+    if (name === 'watchdog') await sweep();
+    if (name) await TASKS[name]({}, { task: { name } });
+  },
+
+  // Platforma vazifani qayta urinmaydi: broadcast oʻzini oʻzi davom ettiradi, uzilsa watchdog tiklaydi
+  async queue(batch, env) {
+    bind(env);
+    for (const msg of batch.messages) {
+      const { name, input } = msg.body || {};
+      try { if (TASKS[name]) await TASKS[name](input || {}, { task: { name } }); } catch (e) { console.error('task', name, e?.description || e?.stack || e); }
+      msg.ack();
+    }
+  },
+};

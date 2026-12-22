@@ -53,17 +53,20 @@ export async function makeBackup() {
 export async function restoreBackup(fileId) {
   const data = fromBytes(await api.getFileContent(fileId));
   if (data?.app !== 'kino-bot' || !Array.isArray(data.titles)) throw new Error('Bu kino-bot zaxira fayli emas');
+  const list = [];
   for (const [t, cols] of Object.entries(TABLES)) {
+    const key = KEYS[t];
     for (const row of data[t] || []) {
       const args = Object.fromEntries(cols.map((c) => [`:${c}`, row[c] ?? null]));
-      const key = KEYS[t];
       if (t === 'episodes') { // boshqa id bilan yozilgan shu qism toʻqnashmasin
-        await db.run('DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n AND id <> :i',
-          { ':t': row.title_id, ':s': row.season, ':n': row.number, ':i': row.id });
+        list.push(['DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n AND id <> :i',
+          { ':t': row.title_id, ':s': row.season, ':n': row.number, ':i': row.id }]);
       }
-      await db.run(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map((c) => `:${c}`).join(', ')})
-        ON CONFLICT(${key}) DO UPDATE SET ${cols.filter((c) => c !== key).map((c) => `${c} = :${c}`).join(', ')}`, args);
+      list.push([`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map((c) => `:${c}`).join(', ')})
+        ON CONFLICT(${key}) DO UPDATE SET ${cols.filter((c) => c !== key).map((c) => `${c} = :${c}`).join(', ')}`, args]);
     }
   }
+  // 500 tadan: har biri bitta soʻrov hisoblanadi
+  for (let i = 0; i < list.length; i += 500) await db.batch(list.slice(i, i + 500));
   return { titles: data.titles.length, episodes: (data.episodes || []).length };
 }

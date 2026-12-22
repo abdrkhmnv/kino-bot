@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kino-bot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Bot kodi 'sdk' ni import qiladi: Cloudflare'da u shu fayl
+  "alias": { "sdk": "./src/platform.js" },
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "kino-bot", "database_id": "0fa8511e-12ed-431e-be92-387e37476ea8", "migrations_dir": "migrations" }
+  ],
+  "queues": {
+    "producers": [{ "binding": "TASKS", "queue": "kino-bot-tasks" }],
+    "consumers": [{ "queue": "kino-bot-tasks", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 0 }]
+  },
+  // UTC: 22:00 = Toshkentda 03:00. src/index.js dagi CRONS bilan bir xil boʻlsin
+  "triggers": { "crons": ["*/5 * * * *", "0 22 * * *"] }
+}

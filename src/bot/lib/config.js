@@ -8,7 +8,7 @@ export const EPISODES_PER_PAGE = 40;
 export const CODE_BASE = 100; // birinchi media kodi: 101
 
 export const SUB_CACHE_SEC = 300; // obuna tasdiqlangach, qayta tekshirishgacha
-export const BROADCAST_BATCH = 25; // Telegram chegarasi: sekundiga ~30 xabar
+export const BROADCAST_BATCH = 20; // Cloudflare bepul rejasi: bitta chaqiruvga 50 ta tashqi soʻrov
 
 export const TYPES = {
   kino: { slot: 'kino', one: 'Kino', many: 'Kinolar' },

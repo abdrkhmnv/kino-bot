@@ -1,16 +1,31 @@
 # Kino-bot
 
-Kino, serial va multfilmlar katalogi boʻlgan Telegram bot. **Telegram Serverless** da ishlaydi, alohida server kerak emas.
+Kino, serial va multfilmlar katalogi boʻlgan Telegram bot. **Cloudflare Workers** da bepul ishlaydi.
+
+## Qanday ishlaydi
+
+Bot **Cloudflare Workers** da ishlaydi, bepul reja yetadi, server kerak emas.
+
+- Telegram har bir xabarni botning manziliga (`…workers.dev/tg`) yuboradi. Cloudflare shu zahoti kodni ishga tushiradi, javob beradi va kod yana “uxlaydi”. Kutish yoʻq.
+- Kinolar roʻyxati, foydalanuvchilar va statistika **D1** bazasida saqlanadi.
+- Broadcast **Queues** navbati orqali 20 kishidan boʻlib yuboriladi.
+- Jadval: har 5 daqiqada broadcast nazorati, har kecha 03:00 da (Toshkent) zaxira.
+- Kod GitHub’dan avtomatik yuklanadi: `main` ga har push boʻlganda testlar oʻtadi, keyin bot yangilanadi.
 
 ## Ishga tushirish (bir marta)
 
-1. [@BotFather](https://t.me/BotFather) da bot oching. Botni Telegram Premium bor akkauntdan oching: premium emojilar shunga bogʻliq.
-2. BotFather → botingiz → **Serverless** ni yoqing → **CLI Access** → **Access token** ni nusxalang.
-3. Shu repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Nomi `TGCLOUD_TOKEN`, qiymati oʻsha token.
-4. **Actions** → **Botni yuklash** → **Run workflow**. Yashil boʻlsa, bot tayyor.
-5. Botga `/start`, keyin `/admin` yozing.
+1. **Bot.** [@BotFather](https://t.me/BotFather) da bot oching va tokenni oling. Premium bor akkauntdan oching: premium emojilar shunga bogʻliq.
+2. **Cloudflare subdomeni.** [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** sahifasini bir marta oching. Subdomen soʻralsa, istalgan nomni tanlang.
+3. **Account ID.** Shu sahifaning oʻng tomonida **Account ID** turadi, nusxalang.
+4. **API token.** Oʻng yuqorida profil → **My Profile** → **API Tokens** → **Create Token** → **Edit Cloudflare Workers** shablonini tanlang. **Permissions** ga yana ikki qator qoʻshing: *Account → D1 → Edit* va *Account → Queues → Edit*. Keyin **Continue** → **Create Token**, tokenni nusxalang.
+5. **GitHub secretlar.** Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Uchtasini qoʻshing:
+   - `CLOUDFLARE_API_TOKEN`: 4-qadamdagi token
+   - `CLOUDFLARE_ACCOUNT_ID`: 3-qadamdagi ID
+   - `BOT_TOKEN`: BotFather bergan token
+6. **Yuklash.** **Actions** → **Botni yuklash** → **Run workflow**. Hammasi yashil boʻlsa, bot tayyor.
+7. Botga `/start`, keyin `/admin` yozing.
 
-Keyin `main` ga har push boʻlganda bot oʻzi yangilanadi. Tokenni hech qayerga, chatga ham yozmang.
+Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida turadi.
 
 ## Birinchi sozlash (`/admin`)
 
@@ -36,7 +51,7 @@ Keyin `main` ga har push boʻlganda bot oʻzi yangilanadi. Tokenni hech qayerga,
 | Majburiy obuna | kanal qoʻshish, yoqish/oʻchirish, bot orqali kelganlar soni |
 | Emojilar | 10 ta emojini premium emojiga almashtirish |
 | Soʻrovlar | odamlar izlab topolmagan nomlar |
-| Adminlar, Sozlamalar | faqat asosiy admin (`tgcloud/lib/config.js` → `OWNER_ID`) |
+| Adminlar, Sozlamalar | faqat asosiy admin (`src/bot/lib/config.js` → `OWNER_ID`) |
 
 Mediani tahrirlash, oʻchirish yoki kanalga post qilish: uni botda toping → **Boshqarish**.
 
@@ -59,15 +74,21 @@ Faqat tarqatishga huquqingiz bor mediani yuklang. Ruxsatsiz filmga shikoyat tush
 ## Tuzilma
 
 ```
-tgcloud/
-  schema.js                 baza jadvallari
-  lib/config.js             asosiy admin va sozlamalar
-  lib/catalog.js            foydalanuvchi ekranlari va qidiruv
-  lib/gate.js               majburiy obuna
-  lib/tg.js                 xabar yuborish, premium emoji
-  lib/backup.js             zaxira va tiklash
-  lib/admin/                admin panel boʻlimlari
-  handlers/                 xabarlar, tugmalar, bloklash, kanal zayavkalari
-  tasks/                    broadcast, uning nazorati, tungi zaxira
-test/                       npm test (Telegramsiz ishlaydi)
+src/index.js                Cloudflare kirish nuqtasi: webhook, jadval, navbat
+src/platform.js             Telegram API, D1 baza, navbat bilan ishlash
+src/bot/lib/config.js       asosiy admin va sozlamalar
+src/bot/lib/catalog.js      foydalanuvchi ekranlari va qidiruv
+src/bot/lib/gate.js         majburiy obuna
+src/bot/lib/tg.js           xabar yuborish, premium emoji
+src/bot/lib/backup.js       zaxira va tiklash
+src/bot/lib/admin/          admin panel boʻlimlari
+src/bot/handlers/           xabarlar, tugmalar, bloklash, kanal zayavkalari
+src/bot/tasks/              broadcast, uning nazorati, tungi zaxira
+migrations/                 baza jadvallari (yangi oʻzgarish = yangi fayl)
+wrangler.jsonc              Cloudflare sozlamalari
+test/                       npm test (tezkor), npm run e2e (Cloudflare dvigatelida)
 ```
+
+## Bepul reja chegaralari
+
+Kuniga 100 000 ta Telegram xabari va tugma bosish, bazadan 5 mln qator oʻqish. Kino-bot uchun bu bir necha ming faol odamga yetadi. Chegaraga yetilsa, bot ertasi kuni 05:00 da (Toshkent) yana ishlaydi.

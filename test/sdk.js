@@ -1,31 +1,13 @@
-// Telegram Serverless SDK ning test uchun kichik nusxasi: haqiqiy SQLite, soxta Bot API.
+// Bot ishlatadigan "sdk" ning test nusxasi: haqiqiy SQLite (node:sqlite), soxta Bot API.
 import { DatabaseSync } from 'node:sqlite';
 
-// ---------- schema ----------
-const col = (type) => (name, opts = {}) => {
-  const c = { name, ddl: `${name} ${type}` };
-  c.primaryKey = (o = {}) => { c.ddl += ` PRIMARY KEY${o.autoIncrement ? ' AUTOINCREMENT' : ''}`; return c; };
-  c.notNull = () => { c.ddl += ' NOT NULL'; return c; };
-  c.unique = () => { c.ddl += ' UNIQUE'; return c; };
-  c.default = (v) => { c.ddl += ` DEFAULT ${typeof v === 'string' ? `'${v}'` : v}`; return c; };
-  return c;
-};
-export const integer = col('INTEGER');
-export const text = col('TEXT');
-const idx = (u) => (name) => ({ on: (...cs) => ({ index: (t) => `CREATE ${u}INDEX ${name} ON ${t} (${cs.map((c) => c.name).join(', ')})` }) });
-export const index = idx('');
-export const uniqueIndex = idx('UNIQUE ');
-export const primaryKey = ({ columns }) => ({ inline: `PRIMARY KEY (${columns.map((c) => c.name).join(', ')})` });
-export const table = (name, cols, extra) => ({ name, cols, extra: Object.values(extra?.(cols) || {}) });
+import { readFileSync, readdirSync } from 'node:fs';
 
 let sql;
 export async function reset() {
   sql = new DatabaseSync(':memory:');
-  for (const t of Object.values(await import('../tgcloud/schema.js'))) {
-    const defs = [...Object.values(t.cols).map((c) => c.ddl), ...t.extra.filter((e) => e.inline).map((e) => e.inline)];
-    sql.exec(`CREATE TABLE ${t.name} (${defs.join(', ')})`);
-    t.extra.filter((e) => e.index).forEach((e) => sql.exec(e.index(t.name)));
-  }
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
   world.fail = null; world.files.clear();
 }
@@ -39,6 +21,10 @@ export const db = {
   },
   async all(q, p = {}) { return sql.prepare(q).all(p).map(plain); },
   async get(q, p = {}) { return plain(sql.prepare(q).get(p)); },
+  async batch(list) {
+    sql.exec('BEGIN');
+    try { for (const [q, p] of list) sql.prepare(q).run(p ?? {}); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+  },
 };
 
 // ---------- cache, kv, tasks ----------
