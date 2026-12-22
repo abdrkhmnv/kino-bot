@@ -16,14 +16,16 @@ Bot **Cloudflare Workers** da ishlaydi, bepul reja yetadi, server kerak emas.
 
 1. **Bot.** [@BotFather](https://t.me/BotFather) da bot oching va tokenni oling. Premium bor akkauntdan oching: premium emojilar shunga bogʻliq.
 2. **Cloudflare subdomeni.** [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** sahifasini bir marta oching. Subdomen soʻralsa, istalgan nomni tanlang.
-3. **Account ID.** Shu sahifaning oʻng tomonida **Account ID** turadi, nusxalang.
-4. **API token.** Oʻng yuqorida profil → **My Profile** → **API Tokens** → **Create Token** → **Edit Cloudflare Workers** shablonini tanlang. **Permissions** ga yana ikki qator qoʻshing: *Account → D1 → Edit* va *Account → Queues → Edit*. Keyin **Continue** → **Create Token**, tokenni nusxalang.
-5. **GitHub secretlar.** Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Uchtasini qoʻshing:
-   - `CLOUDFLARE_API_TOKEN`: 4-qadamdagi token
-   - `CLOUDFLARE_ACCOUNT_ID`: 3-qadamdagi ID
+3. **API token.** Oʻng yuqorida profil → **My Profile** → **API Tokens** → **Create Token** → **Edit Cloudflare Workers** shablonini tanlang. **Permissions** ga yana ikki qator qoʻshing: *Account → D1 → Edit* va *Account → Queues → Edit*. Keyin **Continue** → **Create Token**, tokenni nusxalang.
+4. **GitHub secretlar.** Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Ikkitasini qoʻshing:
+   - `CLOUDFLARE_API_TOKEN`: 3-qadamdagi token
    - `BOT_TOKEN`: BotFather bergan token
-6. **Yuklash.** **Actions** → **Botni yuklash** → **Run workflow**. Hammasi yashil boʻlsa, bot tayyor.
-7. Botga `/start`, keyin `/admin` yozing.
+
+   Actions’da “account” haqida xato chiqsa, uchinchisini ham qoʻshing: `CLOUDFLARE_ACCOUNT_ID` (Workers & Pages sahifasining oʻng tomonida turadi).
+5. **Yuklash.** **Actions** → **Botni yuklash** → **Run workflow**. Hammasi yashil boʻlsa, bot tayyor.
+6. Botga `/start`, keyin `/admin` yozing.
+
+Hammasini telefonda brauzerdan qilsa boʻladi. GitHub’da Settings koʻrinmasa, Chrome menyusida **Kompyuter versiyasi** (Desktop site) ni yoqing.
 
 Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida turadi.
 
