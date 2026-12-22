@@ -7,6 +7,7 @@ import onChatMember from '../src/bot/handlers/my_chat_member.js';
 import onJoinRequest from '../src/bot/handlers/chat_join_request.js';
 import broadcastTask from '../src/bot/tasks/broadcast.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
+import backupEpisodesTask from '../src/bot/tasks/backupEpisodes.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
 import { episodeNumber, norm } from '../src/bot/lib/util.js';
 
@@ -276,6 +277,61 @@ test('Premium tugasa, matndagi premium emoji ham oddiyga almashadi', async () =>
   world.fail = (m, p) => (JSON.stringify(p).includes('tg-emoji') || JSON.stringify(p).includes('icon_custom') ? new BotApiError(400, 'Bad Request: ENTITY_TEXT_INVALID') : null);
   await say(USER, '/start');
   assert.match(of('sendMessage').at(-1).text, /^👋 <b>Xush/);
+  clean();
+});
+
+test('serialning hamma qismi birdaniga: bittasi ham tushib qolmaydi', async () => {
+  world.chats['@arxiv'] = { id: -9, type: 'channel', title: 'Arxiv' };
+  await tap(OWNER, 'a:setc:storage'); await say(OWNER, '@arxiv');
+  calls.length = 0;
+  // 12 ta video bir vaqtda, aralash tartibda keladi (Telegram shunday yuboradi)
+  const order = [7, 2, 12, 1, 5, 3, 9, 11, 4, 6, 10, 8];
+  await Promise.all(order.map((n) => onMessage({ message_id: 2000 + n, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, video: { file_id: `Q${n}` } })));
+  assert.equal(of('sendMessage').filter((p) => /Nomini yozing/.test(p.text)).length, 1, 'nom faqat bir marta soʻraladi');
+  await say(OWNER, 'Katta serial');
+  assert.match(texts(), /12 ta video/);
+  assert.ok(!buttons().some((b) => b.callback_data === 'a:type:kino'), 'koʻp video kino boʻla olmaydi');
+  await tap(OWNER, 'a:type:kino');
+  assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 0);
+  await tap(OWNER, 'a:type:serial');
+  assert.match(texts(), /12 ta qism saqlandi \(1–12\)/);
+  const eps = await db.all('SELECT number, file_id FROM episodes ORDER BY number');
+  assert.deepEqual(eps.map((e) => e.file_id), Array.from({ length: 12 }, (_, i) => `Q${i + 1}`));
+
+  // Yana 3 tasi + bittasi raqamli izoh bilan, keyin Tugatish
+  calls.length = 0;
+  await Promise.all([[2013, 'Q13'], [2015, 'Q15'], [2014, 'Q14']].map(([m, f]) => onMessage({ message_id: m, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, video: { file_id: f } })));
+  assert.equal(of('sendMessage').filter((p) => /qabul qilinmoqda/.test(p.text)).length, 1, 'har bir videoga alohida xabar yoʻq');
+  await say(OWNER, video('Q20', 'Katta serial 20-qism'));
+  assert.equal(of('sendMessage').length, 0, 'keyingi video ham jim qabul qilinadi');
+  await tap(OWNER, 'a:epdone');
+  assert.match(texts(), /4 ta qism saqlandi \(13–15, 20\)/);
+  assert.equal((await db.get('SELECT file_id FROM episodes WHERE number = 14')).file_id, 'Q14');
+
+  // Zaxira nusxalari fon vazifasida 10 tadan
+  const jobs = queue.filter((t) => t.name === 'backupEpisodes');
+  assert.ok(jobs.length >= 1);
+  calls.length = 0;
+  while (queue.length) { const t = queue.shift(); if (t.name === 'backupEpisodes') await backupEpisodesTask(t.input); }
+  assert.equal(of('copyMessage').filter((p) => p.chat_id === -9).length, 16);
+  assert.equal((await db.get('SELECT count(*) AS n FROM episodes WHERE storage_msg_id > 0')).n, 16);
+  clean();
+});
+
+test('Tugatish bosilmasa ham qismlar yoʻqolmaydi', async () => {
+  await addFilm('Serial', 'serial', 'E1');
+  await say(OWNER, video('E2'));
+  await db.run('UPDATE inbox SET created_at = 0');
+  calls.length = 0;
+  await watchdog({});
+  assert.match(texts(), /oʻzim joyladim[\s\S]*1 ta qism saqlandi \(2\)/);
+  clean();
+});
+
+test('Bekor qilinsa, qutidagi videolar keyingi yuklashga aralashmaydi', async () => {
+  await say(OWNER, video('A')); await say(OWNER, video('B')); await tap(OWNER, 'a:cancel');
+  await addFilm('Yangi kino', 'kino', 'C');
+  assert.equal((await db.get('SELECT file_id FROM titles')).file_id, 'C');
   clean();
 });
 

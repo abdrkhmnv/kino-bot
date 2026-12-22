@@ -45,6 +45,16 @@ const b3 = calls().filter((c) => c.p.chat_id === USER).at(-1).p.reply_markup.inl
 await tap(USER, b3);
 check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.video === 'S3', '3-qism = S3 (tartib toʻgʻri)');
 
+// butun serial birdaniga: 25 ta video parallel, aralash tartibda
+const asked = () => calls().filter((c) => /Nomini yozing/.test(c.p.text || '')).length;
+const before = asked();
+const nums = Array.from({ length: 25 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+await Promise.all(nums.map((n) => post({ message: { message_id: 3000 + n, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: `B${n}` } } })));
+check(asked() - before === 1, 'nom bir marta soʻraldi');
+await say(OWNER, 'Katta serial'); await tap(OWNER, 'a:type:serial');
+check(calls().some((c) => /25 ta qism saqlandi \(1–25\)/.test(c.p.text || '')), '25 ta qism toʻliq, tartib bilan');
+await tap(OWNER, 'a:epdone');
+
 // broadcast navbat orqali
 for (let i = 0; i < 45; i++) await say(1000 + i, '/start');
 await tap(OWNER, 'a:bc'); await say(OWNER, 'Yangi kino!'); await tap(OWNER, 'a:bsend');

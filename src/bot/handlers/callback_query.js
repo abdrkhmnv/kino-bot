@@ -30,6 +30,7 @@ async function adminAction(q, args, answer) {
     case 'home': await clearSession(userId); return showPanel(chatId, userId, msgId);
     case 'cancel':
       await clearSession(userId);
+      await media.clearInbox(userId);
       if (q.message.photo) { await remove(chatId, msgId); return showPanel(chatId, userId); }
       return showPanel(chatId, userId, msgId);
     case 'stat': await answer('Yangilandi'); return showStats(chatId, msgId);
@@ -40,14 +41,15 @@ async function adminAction(q, args, answer) {
     case 'type': { const d = need('add_type'); return d ? media.gotType(chatId, userId, a, d, msgId) : answer(OLD, true); }
     case 'ser': {
       const pending = need('pick_series');
+      if (!pending) await media.clearInbox(userId);
       const ep = await media.startEpisodes(chatId, userId, id, await media.lastSeason(id), !pending);
       if (!ep) return answer('Serial topilmadi.', true);
-      return pending ? media.addEpisode(chatId, pending, ep) : null;
+      return pending ? media.processInbox(chatId, userId, ep) : null;
     }
     case 'season': {
       const d = need('add_ep');
       if (!d) return answer(OLD, true);
-      await media.sortBatch(d);
+      await media.processInbox(chatId, userId, d);
       return media.startEpisodes(chatId, userId, d.titleId, id);
     }
     case 'epdone': { const d = need('add_ep'); return d ? media.finishEpisodes(chatId, userId, d) : answer(OLD, true); }

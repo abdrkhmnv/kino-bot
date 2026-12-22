@@ -1,4 +1,4 @@
-import { api, db } from 'sdk';
+import { api, db, kv, tasks } from 'sdk';
 import { TYPES } from '../config.js';
 import { codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
@@ -22,50 +22,88 @@ async function backup(chatId, messageId, caption) {
 }
 
 // ---------- Yangi media ----------
+// Admin yuborgan har bir video avval "qabul qutisi"ga (inbox) tushadi. Telegram birdaniga
+// tashlangan videolarni bir vaqtda, aralash tartibda yuboradi: ular keyin bir martada,
+// yuborilgan tartibi boʻyicha joylanadi.
+const NAMING = new Set(['add_name', 'add_type', 'pick_series']);
+const STALE_SEC = 1800;
+
+async function toInbox(userId, message) {
+  const m = mediaOf(message);
+  await db.run(`INSERT INTO inbox (admin_id, msg_id, kind, file_id, cap, created_at) VALUES (:a, :m, :k, :f, :c, :now)
+    ON CONFLICT(admin_id, msg_id) DO NOTHING`, {
+    ':a': userId, ':m': message.message_id, ':k': m.kind, ':f': m.file_id,
+    ':c': `${message.caption || ''} ${m.name || ''}`.trim().slice(0, 300), ':now': nowSec(),
+  });
+}
+const inboxRows = (userId) => db.all('SELECT * FROM inbox WHERE admin_id = :a ORDER BY msg_id', { ':a': userId });
+export const clearInbox = (userId) => db.run('DELETE FROM inbox WHERE admin_id = :a', { ':a': userId });
+
 export async function askMedia(chatId, userId, msgId) {
   await setSession(userId, 'add_media');
-  return edit(chatId, msgId, '➕ <b>Media qoʻshish</b>\n\nVideoni yuboring yoki boshqa joydan forward qiling.', { kb: [CANCEL] });
+  return edit(chatId, msgId, '➕ <b>Media qoʻshish</b>\n\nVideoni yuboring yoki forward qiling. Serial boʻlsa, hamma qismini birdaniga tashlang.', { kb: [CANCEL] });
 }
 
-export async function gotMedia(chatId, userId, message) {
-  const m = mediaOf(message);
-  if (!m) return send(chatId, 'Video kerak. Video yoki video fayl yuboring.', { kb: [CANCEL] });
+export async function gotMedia(chatId, userId, message, session) {
+  if (!mediaOf(message)) return send(chatId, 'Video kerak. Video yoki video fayl yuboring.', { kb: [CANCEL] });
+  const step = session?.step;
+  if (step === 'add_ep') {
+    await toInbox(userId, message);
+    return episodeNotice(chatId, userId, session.data);
+  }
+  if (!NAMING.has(step)) {
+    await db.run('DELETE FROM inbox WHERE admin_id = :a AND created_at < :t', { ':a': userId, ':t': nowSec() - STALE_SEC });
+  }
+  await toInbox(userId, message);
+  // Bir vaqtda kelgan videolardan faqat bittasi nom soʻraydi, qolganlari jim qoʻshiladi
   const guess = cut((message.caption || '').split('\n')[0].trim(), 60);
-  await setSession(userId, 'add_name', { ...m, msg: message.message_id, guess, cap: `${message.caption || ''} ${m.name || ''}`.slice(0, 300) });
-  return send(chatId, 'Nomini yozing.', {
-    kb: [...(guess ? [[{ t: `Shu nom: ${cut(guess, 35)}`, d: 'a:guess' }]] : []), [{ t: '📺 Mavjud serialga qism', d: 'a:toser' }], CANCEL],
+  const won = await db.run(`INSERT INTO sessions (user_id, step, data, updated_at) VALUES (:u, 'add_name', :d, :now)
+    ON CONFLICT(user_id) DO UPDATE SET step = 'add_name', data = :d, updated_at = :now
+    WHERE sessions.step NOT IN ('add_name', 'add_type', 'pick_series', 'add_ep')`,
+  { ':u': userId, ':d': JSON.stringify({ guess }), ':now': nowSec() });
+  if (!won.rowsAffected) return null;
+  return send(chatId, 'Video qabul qilindi. Bir nechta yuborsangiz, hammasi saqlanadi.\n\nNomini yozing.', {
+    kb: [...(guess ? [[{ t: `Shu nom: ${cut(guess, 35)}`, d: 'a:guess' }]] : []), [{ t: '📺 Mavjud serialga qoʻshish', d: 'a:toser' }], CANCEL],
   });
 }
+
+const typeKb = (many) => [
+  ...(many ? [] : [[{ s: 'kino', t: 'Kino', d: 'a:type:kino' }, { s: 'mult', t: 'Multfilm', d: 'a:type:mult' }]]),
+  [{ s: 'serial', t: 'Serial', d: 'a:type:serial' }, { s: 'mult', t: 'Qismli multfilm', d: 'a:type:multi' }], CANCEL];
 
 export async function gotName(chatId, userId, name, data) {
-  const clean = name.replace(/\s+/g, ' ').trim();
+  const clean = cut(name.replace(/\s+/g, ' ').trim(), TEXT_LIMIT);
   if (!norm(clean)) return send(chatId, 'Nomda kamida bitta harf yoki raqam boʻlsin.', { kb: [CANCEL] });
-  await setSession(userId, 'add_type', { ...data, title: cut(clean, TEXT_LIMIT) });
-  return send(chatId, `<b>${esc(cut(clean, TEXT_LIMIT))}</b>\n\nTuri qaysi?`, {
-    kb: [
-      [{ s: 'kino', t: 'Kino', d: 'a:type:kino' }, { s: 'serial', t: 'Serial', d: 'a:type:serial' }],
-      [{ s: 'mult', t: 'Multfilm', d: 'a:type:mult' }, { s: 'mult', t: 'Qismli multfilm', d: 'a:type:multi' }], CANCEL],
-  });
+  await setSession(userId, 'add_type', { ...data, title: clean });
+  const n = (await inboxRows(userId)).length;
+  return send(chatId, `<b>${esc(clean)}</b>\n${n > 1 ? `${n} ta video. ` : ''}Turi qaysi?`, { kb: typeKb(n > 1) });
 }
 
 export async function gotType(chatId, userId, choice, data, msgId) {
   const type = choice === 'multi' ? 'mult' : choice;
   if (!TYPES[type]) return null;
-  // Ikki marta bosilsa, ikkinchi nusxa yaratilmasin: sessiyani olgan soʻrov davom etadi.
+  // Ikki marta bosilsa, ikkinchi nusxa yaratilmasin: sessiyani olgan soʻrov davom etadi
   const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'add_type'", { ':u': userId });
   if (!own.rowsAffected) return null;
+  const rows = await inboxRows(userId);
+  if (!rows.length) return send(chatId, 'Videolar topilmadi. Qaytadan yuboring.', { kb: [BACK] });
   const multi = choice === 'serial' || choice === 'multi';
+  if (!multi && rows.length > 1) {
+    await setSession(userId, 'add_type', data);
+    return edit(chatId, msgId, `<b>${esc(data.title)}</b>\n${rows.length} ta video keldi. Bir nechta video faqat serial yoki qismli multfilm boʻla oladi.`, { kb: typeKb(true) });
+  }
+  const first = rows[0];
   const res = await db.run(
-    `INSERT INTO titles (type, multi, name, search, kind, file_id, created_at) VALUES (:t, :m, :n, :s, :k, :f, :now) RETURNING id`,
-    { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : data.kind, ':f': multi ? null : data.file_id, ':now': nowSec() });
+    'INSERT INTO titles (type, multi, name, search, kind, file_id, created_at) VALUES (:t, :m, :n, :s, :k, :f, :now) RETURNING id',
+    { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind, ':f': multi ? null : first.file_id, ':now': nowSec() });
   const { id } = res.rows[0];
 
   if (multi) {
-    await edit(chatId, msgId, `Saqlandi ✅ <b>${esc(data.title)}</b>\nKod: <code>${codeOf(id)}</code>`);
     const s = await startEpisodes(chatId, userId, id, 1, false);
-    return addEpisode(chatId, { msg: data.msg, kind: data.kind, file_id: data.file_id, cap: data.cap }, s);
+    return processInbox(chatId, userId, s, `Saqlandi ✅ <b>${esc(data.title)}</b>\nKod: <code>${codeOf(id)}</code>\n\n`);
   }
-  const copy = await backup(chatId, data.msg, `#${codeOf(id)} ${data.title}`);
+  await clearInbox(userId);
+  const copy = await backup(chatId, first.msg_id, `#${codeOf(id)} ${data.title}`);
   if (copy) await db.run('UPDATE titles SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': id });
   return showManage(chatId, id, msgId, 'Saqlandi ✅ Katalogda chiqdi.\n\n');
 }
@@ -90,58 +128,97 @@ export async function lastSeason(titleId) {
   return (await db.get('SELECT max(season) AS s FROM episodes WHERE title_id = :t', { ':t': titleId }))?.s || 1;
 }
 
+const epKb = (season) => [[{ t: `▶️ ${season + 1}-faslga oʻtish`, d: `a:season:${season + 1}` }], [{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]];
+
 export async function startEpisodes(chatId, userId, titleId, season, announce = true) {
   const t = await getTitle(titleId);
   if (!t) return null;
-  const data = { titleId, season, name: t.name, batch: `${userId}-${Date.now()}` };
+  const data = { titleId, season, name: t.name };
   await setSession(userId, 'add_ep', data);
-  if (announce) await send(chatId, `<b>${esc(t.name)}</b>, ${season}-fasl\n\nQismlarni yuboring, birdaniga bir nechtasini tashlasangiz ham boʻladi. Izohida “5-qism” deb yozilgan boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(season) });
+  if (announce) {
+    await send(chatId, `<b>${esc(t.name)}</b>, ${season}-fasl\n\nQismlarni yuboring, hammasini birdaniga tashlasangiz ham boʻladi. Yuborib boʻlgach <b>Tugatish</b> ni bosing.\n\nRaqamlar yuborilgan tartibda qoʻyiladi. Izohida yoki fayl nomida “5-qism” yoki “S01E05” boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(season) });
+  }
   return data;
 }
-const epKb = (season) => [[{ t: `▶️ ${season + 1}-faslga oʻtish`, d: `a:season:${season + 1}` }], [{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]];
 
-export async function addEpisode(chatId, m, s) {
-  const explicit = episodeNumber(m.cap);
-  const args = { ':t': s.titleId, ':s': s.season, ':k': m.kind, ':f': m.file_id, ':m': m.msg, ':b': s.batch };
-  let row;
-  if (explicit) {
-    // Raqami koʻrsatilgan qism allaqachon boʻlsa, fayli yangilanadi
-    row = (await db.run(
-      `INSERT INTO episodes (title_id, season, number, kind, file_id, src_msg_id, auto, batch) VALUES (:t, :s, :n, :k, :f, :m, 0, :b)
-       ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, src_msg_id = :m, auto = 0, storage_msg_id = NULL, batch = :b
-       RETURNING id, number`, { ...args, ':n': explicit })).rows[0];
-  } else {
-    row = (await db.run(
-      `INSERT INTO episodes (title_id, season, number, kind, file_id, src_msg_id, auto, batch)
-       SELECT :t, :s, coalesce(max(number), 0) + 1, :k, :f, :m, 1, :b FROM episodes WHERE title_id = :t AND season = :s
-       RETURNING id, number`, args)).rows[0];
-  }
-  const copy = await backup(chatId, m.msg, `#${codeOf(s.titleId)} ${s.name}, ${s.season}-fasl ${row.number}-qism`);
-  if (copy) await db.run('UPDATE episodes SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': row.id });
-  return send(chatId, `✅ ${s.season}-fasl, ${row.number}-qism saqlandi. Keyingisini yuboring.`, { kb: epKb(s.season) });
+// Qismlar kelayotganda adminga bitta xabar (har biriga emas)
+async function episodeNotice(chatId, userId, s) {
+  if (!(await kv.add(`epnote:${userId}`, 1, { ttl: 30 }))) return null;
+  return send(chatId, `📥 Qismlar qabul qilinmoqda. Hammasini yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s.season) });
 }
 
-// Birdaniga tashlangan videolar Telegramdan aralash kelishi mumkin.
-// Raqamini bot qoʻygan qismlar oxirida yuborilgan tartibi boʻyicha qayta raqamlanadi.
-export async function sortBatch(s) {
-  const rows = await db.all(
-    'SELECT id, number, src_msg_id FROM episodes WHERE title_id = :t AND season = :s AND batch = :b AND auto = 1',
-    { ':t': s.titleId, ':s': s.season, ':b': s.batch });
-  const slots = rows.map((r) => r.number).sort((a, b) => a - b);
-  const wrong = [...rows].sort((a, b) => a.src_msg_id - b.src_msg_id)
-    .map((r, i) => ({ id: r.id, from: r.number, to: slots[i] })).filter((r) => r.from !== r.to);
-  if (!wrong.length) return;
-  // Avval manfiy raqamga, keyin musbatga: oraliqda raqamlar toʻqnashmaydi
+// 1,2,3,4,7 -> "1–4, 7"
+function ranges(nums) {
+  const out = [];
+  for (const n of [...nums].sort((a, b) => a - b)) {
+    const last = out[out.length - 1];
+    if (last && n === last[1] + 1) last[1] = n; else out.push([n, n]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
+}
+
+// Qutidagi videolarni serialga qoʻshadi: hammasi bitta soʻrovda.
+export async function processInbox(chatId, userId, s, prefix = '') {
+  const rows = await inboxRows(userId);
+  await kv.delete(`epnote:${userId}`);
+  if (!rows.length) {
+    if (prefix) await send(chatId, `${prefix}Qismlarni yuboring. Yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s.season) });
+    return 0;
+  }
+  const args = { ':t': s.titleId, ':s': s.season };
+  const existing = (await db.all('SELECT number FROM episodes WHERE title_id = :t AND season = :s', args)).map((r) => r.number);
+  const plan = rows.map((r) => ({ r, n: episodeNumber(r.cap) }));
+  const explicit = new Set(plan.map((p) => p.n).filter(Boolean));
+  let next = Math.max(0, ...existing) + 1;
+  for (const p of plan) {
+    if (p.n) continue;
+    while (explicit.has(next)) next++;
+    p.n = next++;
+  }
   await db.batch([
-    ...wrong.map((r) => ['UPDATE episodes SET number = :n WHERE id = :id', { ':n': -r.to, ':id': r.id }]),
-    ...wrong.map((r) => ['UPDATE episodes SET number = :n WHERE id = :id', { ':n': r.to, ':id': r.id }]),
+    ...plan.map(({ r, n }) => [`INSERT INTO episodes (title_id, season, number, kind, file_id, src_msg_id, auto) VALUES (:t, :s, :n, :k, :f, :m, 0)
+      ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, src_msg_id = :m, storage_msg_id = NULL`,
+    { ...args, ':n': n, ':k': r.kind, ':f': r.file_id, ':m': r.msg_id }]),
+    ...rows.map((r) => ['DELETE FROM inbox WHERE id = :id', { ':id': r.id }]),
   ]);
+  // Zaxira kanalga nusxa fon vazifasida, 10 tadan
+  if (await storageId()) {
+    const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL ORDER BY number', args)).map((r) => r.id);
+    if (ids.length) await tasks.enqueue('backupEpisodes', { chat: chatId, ids });
+  }
+  await send(chatId, `${prefix}✅ ${s.season}-fasl: ${rows.length} ta qism saqlandi (${ranges(plan.map((p) => p.n))}).\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s.season) });
+  return rows.length;
+}
+
+export async function backupEpisodes({ chat, ids }) {
+  const to = await storageId();
+  if (!to || !ids?.length) return;
+  const now = ids.slice(0, 10);
+  for (const id of now) {
+    const ep = await db.get('SELECT e.*, t.name FROM episodes e JOIN titles t ON t.id = e.title_id WHERE e.id = :id AND e.storage_msg_id IS NULL', { ':id': id });
+    if (!ep) continue;
+    let copy = 0; // 0 = nusxa olinmadi, qayta urinilmaydi
+    try {
+      copy = (await api.copyMessage({ chat_id: to, from_chat_id: chat, message_id: ep.src_msg_id, caption: `#${codeOf(ep.title_id)} ${ep.name}, ${ep.season}-fasl ${ep.number}-qism` })).message_id;
+    } catch (e) {
+      console.warn('backupEpisodes', id, e?.description || e);
+    }
+    await db.run('UPDATE episodes SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': id });
+  }
+  if (ids.length > now.length) await tasks.enqueue('backupEpisodes', { chat, ids: ids.slice(now.length) }, { delay: 1 });
 }
 
 export async function finishEpisodes(chatId, userId, s) {
-  await sortBatch(s);
+  const n = await processInbox(chatId, userId, s);
   await clearSession(userId);
-  return showManage(chatId, s.titleId, null, 'Tayyor ✅\n\n');
+  return showManage(chatId, s.titleId, null, n ? '' : 'Tayyor ✅\n\n');
+}
+
+// Tugatish bosilmay qolsa: 10 daqiqadan eski qutilar oʻzi joylanadi
+export async function flushStaleInboxes() {
+  const rows = await db.all(`SELECT s.user_id, s.data FROM sessions s WHERE s.step = 'add_ep'
+    AND EXISTS (SELECT 1 FROM inbox i WHERE i.admin_id = s.user_id AND i.created_at < :t) LIMIT 3`, { ':t': nowSec() - 600 });
+  for (const r of rows) await processInbox(r.user_id, r.user_id, JSON.parse(r.data), '⏱ Tugatish bosilmagani uchun oʻzim joyladim.\n');
 }
 
 // ---------- Boshqarish ----------

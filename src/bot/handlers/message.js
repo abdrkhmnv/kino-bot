@@ -20,19 +20,19 @@ async function adminStep(message, text, session) {
 
   const needText = async (fn) => { if (text) await fn(); else await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); };
   switch (step) {
-    case 'add_media': await media.gotMedia(chatId, userId, message); return true;
+    case 'add_media': case 'add_ep': await media.gotMedia(chatId, userId, message, session); return true;
     case 'add_name':
-      if (mediaOf(message)) await send(chatId, 'Avval oldingi videoning nomini yozing. Bir nechta qism tashlash uchun serialni yarating yoki tanlang, keyin qismlarni yuboring.', { kb: [CANCEL] });
+      if (mediaOf(message)) await media.gotMedia(chatId, userId, message, session);
       else await needText(() => media.gotName(chatId, userId, text, data));
       return true;
-    case 'add_type': await send(chatId, 'Avval yuqoridagi tugmalardan turini tanlang.', { kb: [CANCEL] }); return true;
-    case 'pick_series': await needText(() => media.filterSeries(chatId, text)); return true;
-    case 'add_ep': {
-      const m = mediaOf(message);
-      if (m) await media.addEpisode(chatId, { ...m, msg: message.message_id, cap: `${message.caption || ''} ${m.name || ''}` }, data);
-      else await send(chatId, 'Keyingi qism videosini yuboring yoki tugating.', { kb: [[{ s: 'ok', t: 'Tugatish', d: 'a:epdone' }]] });
+    case 'add_type':
+      if (mediaOf(message)) await media.gotMedia(chatId, userId, message, session);
+      else await send(chatId, 'Avval yuqoridagi tugmalardan turini tanlang.', { kb: [CANCEL] });
       return true;
-    }
+    case 'pick_series':
+      if (mediaOf(message)) await media.gotMedia(chatId, userId, message, session);
+      else await needText(() => media.filterSeries(chatId, text));
+      return true;
     case 'name': await needText(async () => {
       if (await media.renameTitle(chatId, data.id, text)) await clearSession(userId);
       else await send(chatId, 'Nomda kamida bitta harf yoki raqam boʻlsin.', { kb: [CANCEL] });
@@ -67,7 +67,7 @@ async function adminStep(message, text, session) {
     default:
   }
   if (!mediaOf(message)) return false;
-  await media.gotMedia(chatId, userId, message);
+  await media.gotMedia(chatId, userId, message, session);
   return true;
 }
 
@@ -86,8 +86,8 @@ export default async function (message) {
     const session = await getSession(userId);
 
     if (admin) {
-      if (cmd === '/admin') { await clearSession(userId); return await showPanel(chatId, userId); }
-      if (cmd === '/cancel') { await clearSession(userId); return await send(chatId, 'Bekor qilindi.'); }
+      if (cmd === '/admin') { await clearSession(userId); await media.clearInbox(userId); return await showPanel(chatId, userId); }
+      if (cmd === '/cancel') { await clearSession(userId); await media.clearInbox(userId); return await send(chatId, 'Bekor qilindi.'); }
       // Menyu tugmasi va /start boshlangan amalni toʻxtatadi
       if (!key && cmd !== '/start' && await adminStep(message, text, session)) return;
     } else {

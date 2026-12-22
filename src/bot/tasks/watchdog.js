@@ -1,6 +1,8 @@
 import { resumeStuck } from '../lib/admin/broadcast.js';
+import { flushStaleInboxes } from '../lib/admin/media.js';
 
-// Har 5 daqiqada: uzilib qolgan broadcast davom ettiriladi
+// Har 5 daqiqada: uzilib qolgan broadcast davom ettiriladi, Tugatish bosilmay qolgan qismlar joylanadi
 export default async function () {
   await resumeStuck();
+  await flushStaleInboxes();
 }
