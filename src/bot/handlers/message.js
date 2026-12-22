@@ -2,7 +2,7 @@ import { loadEmojis, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
+import { home, menuKey, showSearchPrompt, stopWatching, watchInput, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
@@ -11,6 +11,7 @@ import { restoreBackup } from '../lib/backup.js';
 
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
+const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'add_ep', 'bc_msg', 'bc_ready']);
 const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
@@ -20,6 +21,12 @@ async function adminStep(message, text, session) {
   const { step, data } = session || {};
   if (OWNER_STEPS.has(step) && !isOwner(userId)) return false;
 
+  // Boshqa bosqichda turib video yuborilsa, bu yangi yuklash
+  if (mediaOf(message) && step && !MEDIA_STEPS.has(step)) {
+    await clearSession(userId);
+    await media.gotMedia(chatId, userId, message, null);
+    return true;
+  }
   const needText = async (fn) => { if (text) await fn(); else await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); };
   switch (step) {
     case 'add_media': case 'add_ep': await media.gotMedia(chatId, userId, message, session); return true;
@@ -39,7 +46,12 @@ async function adminStep(message, text, session) {
       if (await media.renameTitle(chatId, data.id, text)) await clearSession(userId);
       else await send(chatId, 'Nomda kamida bitta harf yoki raqam boʻlsin.', { kb: [CANCEL] });
     }); return true;
-    case 'info': await needText(async () => { await media.setInfo(chatId, data.id, text); await clearSession(userId); }); return true;
+    case 'info': case 'meta': await needText(async () => {
+      const done = await media.setMeta(data.id, text);
+      if (!done) return send(chatId, 'Hech bir maydon topilmadi. Har bir qator <code>Davlati: AQSH</code> koʻrinishida boʻlsin.', { kb: [CANCEL] });
+      await clearSession(userId);
+      return media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');
+    }); return true;
     case 'epdel': await needText(async () => {
       const done = await media.deleteEpisode(data.id, text);
       if (!done) return send(chatId, 'Bunday qism topilmadi. Masalan: 1-fasl 5-qism', { kb: [CANCEL] });
@@ -136,6 +148,7 @@ export default async function (message) {
     }
     if (session) await clearSession(userId);
 
+    if (cmd === '/start' || key) await stopWatching(userId);
     if (cmd === '/start') {
       await home(chatId, message.from);
       if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
@@ -147,6 +160,7 @@ export default async function (message) {
     if (key) return await showCatalog(chatId, key);
     if (!text || text.startsWith('/')) return await home(chatId, message.from);
 
+    if (await watchInput(chatId, userId, message.from, text)) return;
     if (await search(chatId, userId, text)) return;
     const q = cut(text.replace(/\s+/g, ' '), 80);
     await setSession(userId, 'miss', { q });

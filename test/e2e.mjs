@@ -39,10 +39,11 @@ await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla')
 for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });
 await tap(OWNER, 'a:epdone');
 await tap(USER, 't:2');
-const eps = calls().filter((c) => c.p.chat_id === USER).at(-1).p.reply_markup.inline_keyboard[0].map((b) => b.text).join(',');
-check(eps === '1,2,3,4', `serial qismlari: ${eps}`);
-const b3 = calls().filter((c) => c.p.chat_id === USER).at(-1).p.reply_markup.inline_keyboard[0].find((b) => b.text === '3').callback_data;
-await tap(USER, b3);
+const lastVideo = () => calls().filter((c) => c.method === 'sendVideo').at(-1).p;
+const eps = lastVideo().reply_markup.keyboard[0].map((b) => b.text).join(',');
+check(eps === '◆ 1,2,3,4' && lastVideo().video === 'S1', `serial ochilib 1-qism keldi, klaviatura: ${eps}`);
+await say(USER, '3');
+
 check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.video === 'S3', '3-qism = S3 (tartib toʻgʻri)');
 
 // butun serial birdaniga: 25 ta video parallel, aralash tartibda

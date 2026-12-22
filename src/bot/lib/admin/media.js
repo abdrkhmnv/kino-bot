@@ -4,6 +4,7 @@ import { codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { findTitles, getTitle } from '../catalog.js';
+import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 
 const TEXT_LIMIT = 120;
@@ -33,7 +34,7 @@ async function toInbox(userId, message) {
   await db.run(`INSERT INTO inbox (admin_id, msg_id, kind, file_id, cap, created_at) VALUES (:a, :m, :k, :f, :c, :now)
     ON CONFLICT(admin_id, msg_id) DO NOTHING`, {
     ':a': userId, ':m': message.message_id, ':k': m.kind, ':f': m.file_id,
-    ':c': `${message.caption || ''} ${m.name || ''}`.trim().slice(0, 300), ':now': nowSec(),
+    ':c': `${message.caption || ''}\n${m.name || ''}`.trim().slice(0, 1000), ':now': nowSec(),
   });
 }
 const inboxRows = (userId) => db.all('SELECT * FROM inbox WHERE admin_id = :a ORDER BY msg_id', { ':a': userId });
@@ -56,7 +57,8 @@ export async function gotMedia(chatId, userId, message, session) {
   }
   await toInbox(userId, message);
   // Bir vaqtda kelgan videolardan faqat bittasi nom soʻraydi, qolganlari jim qoʻshiladi
-  const guess = cut((message.caption || '').split('\n')[0].trim(), 60);
+  // Forward qilingan postda "Nomi: ..." boʻlsa, nom shundan; boʻlmasa izohning birinchi qatori
+  const guess = cut(parseMeta(message.caption).name || (message.caption || '').split('\n')[0].replace(/^[^\p{L}\p{N}]+/u, '').trim(), 60);
   const won = await db.run(`INSERT INTO sessions (user_id, step, data, updated_at) VALUES (:u, 'add_name', :d, :now)
     ON CONFLICT(user_id) DO UPDATE SET step = 'add_name', data = :d, updated_at = :now
     WHERE sessions.step NOT IN ('add_name', 'add_type', 'pick_series', 'add_ep')`,
@@ -97,6 +99,7 @@ export async function gotType(chatId, userId, choice, data, msgId) {
     'INSERT INTO titles (type, multi, name, search, kind, file_id, created_at) VALUES (:t, :m, :n, :s, :k, :f, :now) RETURNING id',
     { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind, ':f': multi ? null : first.file_id, ':now': nowSec() });
   const { id } = res.rows[0];
+  await applyMeta(id, parseMeta(first.cap));
 
   if (multi) {
     const s = await startEpisodes(chatId, userId, id, 1, false);
@@ -226,10 +229,10 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
-  const text = `${prefix}<b>${esc(t.name)}</b>\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nTuri: ${TYPES[t.type].one}${t.multi ? `, ${n} qism` : ''}\nYili, janri: ${t.info ? esc(t.info) : 'yozilmagan'}\nKod: <code>${codeOf(id)}</code>\nKoʻrilgan: ${t.views}`;
+  const text = `${prefix}${metaCard(t, codeOf(id))}\n\nTuri: ${TYPES[t.type].one}${t.multi ? `, ${n} qism` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
-      [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📅 Yili, janri', d: `a:info:${id}` }],
+      [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
@@ -252,10 +255,15 @@ export async function renameTitle(chatId, id, name) {
   await showManage(chatId, id, null, 'Nomi oʻzgardi ✅\n\n');
   return true;
 }
-export async function setInfo(chatId, id, info) {
-  await db.run('UPDATE titles SET info = :i WHERE id = :id', { ':i': cut(info.replace(/\s+/g, ' ').trim(), TEXT_LIMIT), ':id': id });
-  return showManage(chatId, id, null, 'Saqlandi ✅\n\n');
+// Davlati, Tarjima, Yili, Sifati, Janri. Faqat yozilgan maydonlar oʻzgaradi.
+async function applyMeta(id, meta) {
+  const cols = FIELDS.map((f) => f.col).filter((c) => c in meta);
+  if (!cols.length) return false;
+  await db.run(`UPDATE titles SET ${cols.map((c) => `${c} = :${c}`).join(', ')} WHERE id = :id`,
+    { ':id': id, ...Object.fromEntries(cols.map((c) => [`:${c}`, meta[c]])) });
+  return true;
 }
+export const setMeta = (id, text) => applyMeta(id, parseMeta(text));
 export async function deleteTitle(id) {
   await db.batch([['episodes', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]
     .map(([tbl, col]) => [`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id }]));
@@ -284,7 +292,7 @@ export async function askPost(chatId, userId, id) {
 async function postParts(data) {
   const t = await getTitle(data.id);
   if (!t) return null;
-  const text = data.text ? esc(data.text) : `<b>${esc(t.name)}</b>\n${t.info ? `${esc(t.info)}\n` : ''}Kod: <code>${codeOf(t.id)}</code>`;
+  const text = data.text ? esc(data.text) : metaCard(t, codeOf(t.id));
   return { text, watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
 }
 const sendPost = (chatId, data, p, extra = []) => (data.photo

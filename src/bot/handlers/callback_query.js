@@ -4,13 +4,14 @@ import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } fro
 import { gateView, missingChannels } from '../lib/gate.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  DEFAULT_START, favView, getTitle, home, openEpisode, openTitle, showCatalog, showFavorites, showSeason, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openTitle, showCatalog, showFavorites, toggleFavorite,
 } from '../lib/catalog.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
 import { makeBackup } from '../lib/backup.js';
+import { metaTemplate } from '../lib/meta.js';
 
 const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
@@ -55,7 +56,12 @@ async function adminAction(q, args, answer) {
     case 'epdone': { const d = need('add_ep'); return d ? media.finishEpisodes(chatId, userId, d) : answer(OLD, true); }
     case 'm': return media.showManage(chatId, id);
     case 'name': await setSession(userId, 'name', { id }); return send(chatId, 'Yangi nomini yozing.', { kb: [CANCEL] });
-    case 'info': await setSession(userId, 'info', { id }); return send(chatId, 'Yili va janrini yozing. Masalan: <code>2024, drama</code>', { kb: [CANCEL] });
+    case 'info': case 'meta': {
+      const t = await getTitle(id);
+      if (!t) return answer('Media topilmadi.', true);
+      await setSession(userId, 'meta', { id });
+      return send(chatId, `📝 <b>${esc(t.name)}</b>: maʼlumotlar\n\nQuyidagi andozani bosib nusxalang, toʻldiring va yuboring. Keraksiz qatorni oʻchirib tashlang, maydonni tozalash uchun <code>-</code> yozing.\n\n<pre>${esc(metaTemplate(t))}</pre>`, { kb: [CANCEL] });
+    }
     case 'epdel': await setSession(userId, 'epdel', { id }); return send(chatId, 'Qaysi qism oʻchirilsin? Masalan: <code>1-fasl 5-qism</code>', { kb: [CANCEL] });
     case 'del': {
       const t = await getTitle(id);
@@ -168,7 +174,8 @@ export default async function (q) {
     if (cmd === 'c') await showCatalog(chatId, args[0], n[1] || 1, msgId);
     else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, msgId);
     else if (cmd === 't') await openTitle(chatId, userId, n[0]);
-    else if (cmd === 's') await showSeason(chatId, userId, n[0], n[1], n[2] || 1, args[3] === 'n' ? null : msgId);
+    else if (cmd === 's') await openTitle(chatId, userId, n[0]); // eski tugmalar
+    else if (cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]);
     else if (cmd === 'e') await openEpisode(chatId, userId, n[0]);
     else if (cmd === 'f') {
       const t = await getTitle(n[0]);
