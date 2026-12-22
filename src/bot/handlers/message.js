@@ -1,4 +1,4 @@
-import { loadEmojis, em, mediaOf, send } from '../lib/tg.js';
+import { loadEmojis, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { cut, esc, idOf } from '../lib/util.js';
