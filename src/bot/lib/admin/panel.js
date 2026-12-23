@@ -3,6 +3,7 @@ import { TYPES } from '../config.js';
 import { esc, fmt, fmtDate, nowSec, todayStart } from '../util.js';
 import { edit, send } from '../tg.js';
 import { isOwner } from '../store.js';
+import { isClosed } from '../closed.js';
 import { weekTop } from '../catalog.js';
 
 export const BACK = [{ t: '⬅️ Panel', d: 'a:home' }];
@@ -10,14 +11,18 @@ export const CANCEL = [{ t: '✖️ Bekor qilish', d: 'a:cancel' }];
 
 export async function showPanel(chatId, userId, msgId = null) {
   const owner = isOwner(userId);
+  const closed = await isClosed();
   const kb = [
     [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: '📊 Statistika', d: 'a:stat' }],
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
     // Adminlar va sozlamalar faqat asosiy adminda
     owner ? [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }] : [],
+    owner ? [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }] : [],
   ];
-  const text = '🛠 <b>Admin panel</b>\n\nVideoni shunchaki shu chatga yuborsangiz ham qoʻshish boshlanadi. '
+  const text = '🛠 <b>Admin panel</b>\n\n'
+    + (closed ? '🔒 <b>Bot yopiq:</b> foydalanuvchilar “tez orada” xabarini koʻradi.\n\n' : '🟢 <b>Bot ochiq.</b>\n\n')
+    + 'Videoni shunchaki shu chatga yuborsangiz ham qoʻshish boshlanadi. '
     + 'Mediani tahrirlash uchun uni kodi yoki nomi bilan toping va <b>Boshqarish</b> tugmasini bosing.';
   if (msgId) return edit(chatId, msgId, text, { kb });
   // /admin buyrugʻi faqat adminning oʻz menyusida koʻrinadi

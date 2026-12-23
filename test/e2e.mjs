@@ -27,6 +27,9 @@ await tap(OWNER, 'a:type:kino');
 check(calls().some((c) => /Saqlandi ✅[\s\S]*101/.test(c.p.text || '')), 'kino qoʻshildi, kod 101');
 
 await say(USER, '/start');
+check(/Tez orada ochilamiz/.test(calls().at(-1).p.text || ''), 'yangi bazada bot yopiq: foydalanuvchiga “tez orada”');
+await tap(OWNER, 'a:open');
+await say(USER, '/start');
 const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id === USER).at(-1);
 check(menu?.p.reply_markup?.keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
 await say(USER, '101');

@@ -1,6 +1,7 @@
 import { loadEmojis, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
+import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
 import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
@@ -138,6 +139,7 @@ export default async function (message) {
       // Menyu tugmasi va /start boshlangan amalni toʻxtatadi
       if (!key && cmd !== '/start' && await adminStep(message, text, session)) return;
     } else {
+      if (await isClosed()) return await closedScreen(chatId, message.from);
       const missing = await missingChannels(userId);
       if (missing.length) {
         // Havola bilan kelgan boʻlsa, obunadan keyin aynan oʻsha media ochiladi

@@ -37,7 +37,8 @@ async function addFilm(name, type = 'kino', file = `f-${name}`) {
   await tap(OWNER, `a:type:${type}`);
 }
 
-beforeEach(async () => { await reset(); errors.length = 0; });
+// Bot yopiq holda boshlanadi (0006_closed.sql), qolgan testlar ochiq bot bilan ishlaydi
+beforeEach(async () => { await reset(); await db.run("DELETE FROM settings WHERE key = 'closed'"); errors.length = 0; });
 const clean = () => assert.deepEqual(errors, []);
 
 test('kino qoʻshiladi, katalog, kod va nom orqali ochiladi', async () => {
@@ -262,6 +263,7 @@ test('kanalga post va zaxiradan tiklash', async () => {
   await reset(); world.files.set('B', bytes);
   await tap(OWNER, 'a:rst'); await say(OWNER, { document: { file_id: 'B' } });
   assert.match(texts(), /Tiklandi ✅\nMedia: 1/);
+  await tap(OWNER, 'a:open'); // yangi baza yopiq holda boshlanadi
   // eski file_id yangi botda ishlamaydi: zaxira kanaldagi nusxa ketadi
   world.fail = (m) => (m === 'sendVideo' ? new BotApiError(400, 'Bad Request: wrong file identifier') : null);
   await say(USER, '101');
@@ -493,4 +495,26 @@ test('yordamchilar', () => {
   assert.equal(episodeNumber('Eski mahalla 12-qism'), 12); assert.equal(episodeNumber('show.S01E07.mkv'), 7);
   assert.equal(episodeNumber('Film 2024 1080p'), null);
   assert.ok(api);
+});
+
+test('yopiq bot: foydalanuvchi faqat “tez orada” koʻradi, admin ishlayveradi, ochilgach hammasi qaytadi', async () => {
+  await addFilm('Tungi reys');
+  await tap(OWNER, 'a:lock');
+  for (const text of ['/start 101', '101']) {
+    await say(USER, text);
+    assert.match(texts(), /Tez orada ochilamiz/);
+    assert.equal(of('sendVideo').length, 0);
+  }
+  await tap(USER, 't:1');
+  assert.equal(of('sendVideo').length, 0);
+  assert.ok(of('answerCallbackQuery')[0].show_alert);
+  await tap(USER, 'a:open'); // begona odam ocha olmaydi
+  await say(USER, '101');
+  assert.equal(of('sendVideo').length, 0);
+  await say(OWNER, '101');
+  assert.equal(of('sendVideo').length, 1);
+  await tap(OWNER, 'a:open');
+  await say(USER, '101');
+  assert.equal(of('sendVideo').length, 1);
+  assert.deepEqual(errors, []);
 });

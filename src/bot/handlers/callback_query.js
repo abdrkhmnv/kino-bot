@@ -1,7 +1,8 @@
 import { api, db } from 'sdk';
 import { edit, loadEmojis, remove, send } from '../lib/tg.js';
-import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
+import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
+import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
   DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openTitle, pageEpisodes, showCatalog, showFavorites, toggleFavorite,
@@ -13,7 +14,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -34,6 +35,8 @@ async function adminAction(q, args, answer) {
       await media.clearInbox(userId);
       if (q.message.photo) { await remove(chatId, msgId); return showPanel(chatId, userId); }
       return showPanel(chatId, userId, msgId);
+    case 'lock': await setSetting('closed', true); await answer('Bot yopildi'); return showPanel(chatId, userId, msgId);
+    case 'open': await setSetting('closed', null); await answer('Bot ochildi ✅'); return showPanel(chatId, userId, msgId);
     case 'stat': await answer('Yangilandi'); return showStats(chatId, msgId);
 
     case 'add': return media.askMedia(chatId, userId, msgId);
@@ -146,6 +149,8 @@ export default async function (q) {
       await adminAction(q, args, answer);
       return;
     }
+
+    if (!admin && await isClosed()) return void await answer(CLOSED_ALERT, true);
 
     if (!admin || cmd === 'sub') {
       const missing = await missingChannels(userId, cmd === 'sub');
