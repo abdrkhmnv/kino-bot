@@ -9,7 +9,8 @@ import broadcastTask from '../src/bot/tasks/broadcast.js';
 import scanTask from '../src/bot/tasks/scan.js';
 import importTask from '../src/bot/tasks/importRun.js';
 import onChannelPost from '../src/bot/handlers/channel_post.js';
-import { matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
+import nameTask from '../src/bot/tasks/nameList.js';
+import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
 import backupEpisodesTask from '../src/bot/tasks/backupEpisodes.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
@@ -600,7 +601,7 @@ test('kanal posti matnidan fasl, qism va nomni aniqlash', () => {
   assert.deepEqual(parseNames('1. Pingvin\n• Goblin = Гоблин\n\npingvin\n1917'), [['Pingvin'], ['Goblin', 'Гоблин'], ['1917']]);
 });
 
-const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); } };
+const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); if (t.name === 'nameList') await nameTask(t.input); } };
 const SRC = -1001234;
 const srcPost = (id, caption, extra = {}) => { world.posts[`${SRC}/${id}`] = { caption, video: { file_id: `V${id}`, width: 1920, height: 1080, file_size: 1000, ...extra } }; };
 
@@ -684,5 +685,28 @@ test('kanaldan yuklash: shubhalilarni olish, borini almashtirish, himoyalangan k
   world.fail = (mth) => (mth === 'forwardMessage' ? new BotApiError(400, "Bad Request: message can't be forwarded") : null);
   await db.run('DELETE FROM src_posts'); await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/manba/1 https://t.me/manba/5'); await runQueue();
   assert.match(texts(), /Kontentni saqlashni taqiqlash/);
+  clean();
+});
+
+test('kanaldagi nomlar roʻyxati: matndan nom ajratish, belgilash, hisobot', async () => {
+  for (const [cap, want] of [
+    ['🎬 Pingvin 2-fasl 5-qism', 'Pingvin'], ['5-qism Pingvin', 'Pingvin'], ['Pingvin | 1-fasl 3-qism | Oʻzbek tilida', 'Pingvin'], ['Nomi: Pingvin\nJanri: drama\nFasl: 1\nQism: 2', 'Pingvin'],
+    ['Pingvin seriali oʻzbek tilida 1-fasl 5-qism', 'Pingvin'], ['Eski mahalla\n1-fasl 5-qism\nJanri: drama\n@kanal', 'Eski mahalla'], ['Naruto Shippuden 1-fasl 5-6-qism', 'Naruto Shippuden'],
+    ['Pingvin 2 1-fasl 5-qism', 'Pingvin 2'], ['The.Penguin.S01E02.1080p.mkv', 'The Penguin'], ['Пингвин 3 сезон 4 серия', 'Пингвин'], ["#O'gay_ona 12-qism", "O'gay ona"], ['Boruto: Naruto Next Generations 5-qism', 'Boruto: Naruto Next Generations'],
+    ['1-fasl 5-qism', ''], ['Yangi hayot 5-qism', 'Yangi hayot'], ['Yangi hayot seriali 5-qism', 'Yangi hayot'], ['Yangi serial “Goblin” 5-qism 1080p', 'Goblin'], ['https://t.me/kanal', ''],
+  ]) assert.equal(guessName(cap), want, cap);
+
+  world.chats[SRC] = { id: SRC, type: 'channel', title: 'Manba' };
+  for (let i = 1; i <= 320; i++) srcPost(i, `Qissa${String.fromCharCode(97 + (i % 20))} 1-fasl ${Math.ceil(i / 20)}-qism`);
+  srcPost(321, 'PINGVIN 1-fasl 1-qism'); srcPost(322, 'Pingvin 1-fasl 2-qism'); srcPost(323, 'Pingvin 1-fasl 2-qism'); srcPost(324, 'Tungi reys kinosi');
+  await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/c/1234/324'); await runQueue(); btn('Seriallar roʻyxati');
+  await tap(OWNER, 'a:iml'); await runQueue();
+  assert.match(texts(), /Kanaldagi seriallar: 21 ta[\s\S]*1 ta videoda/); btn('▫️ Qissaa: 16'); btn('1 / 2');
+  await tap(OWNER, btn('➡️')); const pin = btn('PINGVIN: 2'); await tap(OWNER, pin); btn('✅ PINGVIN: 2');
+  await tap(OWNER, btn('Hisobot olish (1 ta)')); await runQueue();
+  assert.match(texts(), /1\. PINGVIN<\/b>\n1-fasl: 1–2\n♻️ 1 ta takror/); await tap(OWNER, btn('Saqlash: 1 serial, 2 qism')); await runQueue();
+  await tap(OWNER, 'a:iml'); await runQueue(); await tap(OWNER, 'a:imo:2'); btn('▫️ PINGVIN: 2 🟢');
+  await tap(OWNER, btn('Hammasini belgilash')); await tap(OWNER, btn('Hisobot olish (21 ta)')); await runQueue(); btn('Saqlash: 20 serial, 320 qism');
+  await tap(USER, 'a:img'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   clean();
 });

@@ -105,3 +105,33 @@ export function parseNames(text, max = 100) {
   }
   return out;
 }
+
+// ---------- Nomni taxmin qilish ----------
+const NAME_LINE = /^[^\p{L}\p{N}]*(?:serial(?:\s+nomi)?|nomi?|kino|film|anime|drama|multfilm|multserial|название|сериал|name|title)\s*[:：]\s*(.+)$/iu;
+const META_LINE = /^[^\p{L}\p{N}]*[\p{L}ʻʼ'’‘`]+(?:\s+[\p{L}ʻʼ'’‘`]+)?\s*[:：]/u;
+const LBL = `(?:\\d{1,4}(?:[ \\t]*[-–—,&+][ \\t]*\\d{1,4})?${GAP}(?:${S}|${E})\\p{L}*|(?:${S}|${E})\\p{L}*[ \\t]*[-–—#№:=.]?[ \\t]*\\d{1,4}|(?<![\\p{L}\\p{N}])s\\d{1,2}[ ._-]*e\\d{1,4}|(?<![\\p{L}\\p{N}])\\d{1,2}x\\d{2,3}(?![\\p{L}\\p{N}]))`;
+const HAS = new RegExp(LBL, 'iu');
+const LEAD = new RegExp(`^(?:[^\\p{L}\\p{N}]*${LBL})+`, 'iu');
+const STOP = new RegExp(`${LBL}|(?<!\\d)(?:1080|720|480|360|2160)\\s*p|(?<![\\p{L}\\p{N}])(?:full\\s*hd|hd|4k)(?![\\p{L}\\p{N}])|[|•(\\[【/]|(?<![\\p{L}\\p{N}])(?:19|20)\\d\\d(?![\\p{L}\\p{N}])`, 'iu');
+const EDGE = /^(?:(?:serial|kino|film|anime|drama|dorama|multfilm|multserial)(?:i|si|lar|lari|larni)?|premyera(?:si)?|uz|uzb|(?:uzbek|ozbek)(?:cha|chasi)?|rus|rus(?:cha|tili|tilida)|til(?:i|ida|idagi)|tarjima(?:si|da)?|barcha|hamma|qism(?:lar|lari)?|fasl(?:lar|lari)?|toliq|online|onlayn|nomli|tre[yi]ler\p{L}*)$/u;
+
+function tidy(s) {
+  let words = s.replace(LEAD, '').split(STOP)[0].replace(/[_]+/g, ' ').split(/\s+/).filter((w) => norm(w));
+  const edge = (w) => EDGE.test(norm(w).replace(/ /g, ''));
+  while (words.length && edge(words[words.length - 1])) words = words.slice(0, -1);
+  // "Yangi serial X" dagi yangi tashlanadi, "Yangi hayot" dagi esa nomning oʻzi
+  while (words.length && (edge(words[0]) || (norm(words[0]) === 'yangi' && words[1] && edge(words[1])))) words = words.slice(1);
+  const out = words.join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}!?)]+$/gu, '');
+  return /\p{L}{2}|^\d{3,4}$/u.test(out) && out.length <= 60 ? out : '';
+}
+
+// Post matnidan serial nomi. Topilmasa boʻsh matn
+export function guessName(cap) {
+  const lines = String(cap ?? '').split('\n')
+    .map((l) => l.replace(/(?:https?:\/\/|t\.me\/)\S+|@\w+/gi, ' ').replace(/#/g, ' ').trim()).filter(Boolean)
+    .map((l) => (/\.(?:mkv|mp4|avi|mov|webm|m4v|ts)$/i.test(l) ? l.replace(/\.\w+$/, '').replace(/[._]+/g, ' ') : l));
+  for (const l of lines) { const m = l.match(NAME_LINE); const t = m && tidy(m[1]); if (t) return t; }
+  for (const l of lines) { const t = HAS.test(l) && tidy(l); if (t) return t; }
+  for (const l of lines) { const t = !META_LINE.test(l) && tidy(l); if (t) return t; }
+  return '';
+}

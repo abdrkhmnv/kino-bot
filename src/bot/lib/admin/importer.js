@@ -3,7 +3,7 @@ import { TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, mediaOf, send } from '../tg.js';
 import { clearSession, setSession } from '../store.js';
-import { bestOf, matchName, parseEpisode, parseNames } from '../names.js';
+import { bestOf, guessName, matchName, parseEpisode, parseNames } from '../names.js';
 import { FIELDS, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 import { checkChannel } from './manage.js';
@@ -29,7 +29,8 @@ export async function showImport(chatId, msgId = null) {
       + '\n\n🔔 yoqilgan kanalda chiqqan yangi qism botdagi serialga oʻzi qoʻshiladi.'
     : 'Avval kanal postlari koʻrib chiqiladi, keyin serial nomlarini yozasiz. Bot nomlarni topib, fasl va qismlarga ajratadi.');
   const kb = [
-    ready ? [{ t: '📝 Serial nomlarini yozish', d: 'a:imn', style: 'success' }] : [],
+    ready ? [{ t: '📃 Kanaldagi seriallar roʻyxati', d: 'a:iml', style: 'success' }] : [],
+    ready ? [{ t: '📝 Nomlarni oʻzim yozaman', d: 'a:imn' }] : [],
     ...rows.map((c) => [{ t: `${c.auto ? '🔔' : '🔕'} ${cut(c.title, 30)}`, d: `a:ima:${c.chat_id}` },
       ...(c.status === 'scan' ? [{ t: '⏹ Toʻxtatish', d: `a:imstop:${c.chat_id}` }] : [])]),
     [{ t: rows.length ? '🔄 Kanal qoʻshish yoki davom ettirish' : '➕ Kanalni koʻrib chiqish', d: 'a:imc' }],
@@ -139,7 +140,7 @@ export async function scan({ chat, next }) {
   const locks = ch.locked + locked;
   if (stop) await send(ch.admin_id, `⚠️ <b>${esc(ch.title)}</b>: bot kanalga kira olmadi. Uni kanalga admin qilib, qaytadan davom ettiring. Koʻrilganlari saqlandi (${fmt(n)} ta video).`, { kb: [MENU] });
   else if (!n && locks) await send(ch.admin_id, `⚠️ <b>${esc(ch.title)}</b>: videolarni olib boʻlmadi. Kanal sozlamalarida “Kontentni saqlashni taqiqlash” ni oʻchiring, keyin birinchi va oxirgi post havolasini qayta yuboring.`, { kb: [MENU] });
-  else await send(ch.admin_id, `✅ <b>${esc(ch.title)}</b> koʻrib chiqildi: <b>${fmt(n)}</b> ta video topildi.\n\nEndi serial nomlarini yozing.`, { kb: [n ? [{ t: '📝 Serial nomlarini yozish', d: 'a:imn', style: 'success' }] : [], MENU] });
+  else await send(ch.admin_id, `✅ <b>${esc(ch.title)}</b> koʻrib chiqildi: <b>${fmt(n)}</b> ta video topildi.\n\nEndi roʻyxatdan seriallarni tanlang yoki nomlarini oʻzingiz yozing.`, { kb: [n ? [{ t: '📃 Seriallar roʻyxati', d: 'a:iml', style: 'success' }, { t: '📝 Oʻzim yozaman', d: 'a:imn' }] : [], MENU] });
 }
 
 // ---------- 2-bosqich: nomlar -> hisobot ----------
@@ -158,6 +159,10 @@ export async function gotNames(chatId, userId, text) {
   const names = parseNames(text);
   if (!names.length) return send(chatId, 'Nomlarni yozing, har qatorda bittadan.', { kb: [CANCEL] });
   await clearSession(userId);
+  return createImport(chatId, userId, names);
+}
+
+async function createImport(chatId, userId, names) {
   // Tasdiqlanmay qolgan eski hisobotlar kerak emas
   await db.batch([
     ["UPDATE imports SET status = 'cancel' WHERE admin_id = :a AND status IN ('match', 'preview')", { ':a': userId }],
@@ -168,6 +173,66 @@ export async function gotNames(chatId, userId, text) {
   await db.run("INSERT INTO import_names (import_id, pos, names) SELECT :i, key, value FROM json_each(:j)", { ':i': id, ':j': JSON.stringify(names.map((n) => JSON.stringify(n))) });
   await start(id);
   return send(chatId, `🔎 ${names.length} ta nom qidirilmoqda. Hisobot shu yerga keladi.`);
+}
+
+// ---------- Kanaldagi nomlar roʻyxati ----------
+const GUESS = 150; // bitta chaqiruvda nomi aniqlanadigan post
+const PER = 15;
+
+export async function openNames(chatId, userId) {
+  const { n } = await db.get('SELECT count(*) AS n FROM src_posts WHERE guess IS NULL');
+  if (n > GUESS) await send(chatId, `📃 Roʻyxat tuzilmoqda (${fmt(n)} ta video). Tayyor boʻlgach shu yerga keladi.`);
+  await tasks.enqueue('nameList', { chat: chatId });
+}
+
+export async function buildNames({ chat }) {
+  const rows = await db.all('SELECT chat_id, msg_id, cap FROM src_posts WHERE guess IS NULL LIMIT :l', { ':l': GUESS });
+  if (rows.length) {
+    const j = JSON.stringify(rows.map((r) => { const g = guessName(r.cap); return [r.chat_id, r.msg_id, g, norm(g)]; }));
+    await db.run(`UPDATE src_posts SET guess = j.g, gkey = j.k FROM (SELECT json_extract(value, '$[0]') AS c, json_extract(value, '$[1]') AS m,
+      json_extract(value, '$[2]') AS g, json_extract(value, '$[3]') AS k FROM json_each(:j)) AS j WHERE src_posts.chat_id = j.c AND src_posts.msg_id = j.m`, { ':j': j });
+  }
+  if (rows.length === GUESS) { await tasks.enqueue('nameList', { chat }); return; }
+  // Raqamli qismi bor nomlar. Belgilanganlari va tartib raqami saqlanib qoladi
+  await db.batch([
+    ['UPDATE src_names SET n = 0', {}],
+    [`INSERT INTO src_names (key, name, n, eps)
+      SELECT gkey, min(guess), count(*), count(DISTINCT coalesce(season, 1) || ':' || num) FROM src_posts WHERE gkey <> '' AND num IS NOT NULL GROUP BY gkey
+      ON CONFLICT(key) DO UPDATE SET name = excluded.name, n = excluded.n, eps = excluded.eps`, {}],
+    ['DELETE FROM src_names WHERE n = 0', {}],
+  ]);
+  await showNames(chat, 1);
+}
+
+export async function showNames(chatId, page = 1, msgId = null) {
+  const c = await db.get('SELECT count(*) AS n, coalesce(sum(picked), 0) AS k FROM src_names');
+  if (!c.n) return send(chatId, 'Post matnlaridan serial nomi topilmadi. Nomlarni oʻzingiz yozib koʻring.', { kb: [[{ t: '📝 Nomlarni yozish', d: 'a:imn' }], MENU] });
+  const pages = Math.ceil(c.n / PER);
+  const p = Math.min(Math.max(1, page || 1), pages);
+  const rows = await db.all(`SELECT s.*, EXISTS (SELECT 1 FROM titles t WHERE t.multi = 1 AND t.search = s.key) AS have
+    FROM src_names s ORDER BY s.eps DESC, s.name LIMIT :l OFFSET :o`, { ':l': PER, ':o': (p - 1) * PER });
+  const { m } = await db.get("SELECT count(*) AS m FROM src_posts WHERE guess IS NOT NULL AND (num IS NULL OR gkey = '')");
+  const text = `📃 <b>Kanaldagi seriallar: ${fmt(c.n)} ta</b>\n\nKeraklilarini belgilang, keyin <b>Hisobot olish</b> ni bosing. Yonidagi son: nechta qism bor. 🟢 botda bor.`
+    + (m ? `\n\n<i>${fmt(m)} ta videoda nom yoki qism raqami aniqlanmadi (kino, treyler va hokazo).</i>` : '');
+  const kb = [
+    ...rows.map((r) => [{ t: `${r.picked ? '✅' : '▫️'} ${cut(r.name, 34)}: ${r.eps}${r.have ? ' 🟢' : ''}`, d: `a:imp:${r.id}:${p}` }]),
+    pages > 1 ? [{ t: '⬅️', d: `a:imo:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:imo:${p < pages ? p + 1 : 1}` }] : [],
+    [{ t: '☑️ Hammasini belgilash', d: `a:imk:1:${p}` }, ...(c.k ? [{ t: '✖️ Tozalash', d: `a:imk:0:${p}` }] : [])],
+    c.k ? [{ t: `📋 Hisobot olish (${fmt(c.k)} ta)`, d: 'a:img', style: 'success' }] : [], MENU,
+  ];
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+export const pickName = (id) => db.run('UPDATE src_names SET picked = 1 - picked WHERE id = :i', { ':i': id });
+export const pickAll = (on) => db.run('UPDATE src_names SET picked = :v', { ':v': on ? 1 : 0 });
+
+export async function reportPicked(chatId, userId) {
+  const rows = await db.all('SELECT id, name FROM src_names WHERE picked = 1 ORDER BY eps DESC, name LIMIT 100');
+  if (!rows.length) return null;
+  await db.run('UPDATE src_names SET picked = 0 WHERE id IN (SELECT value FROM json_each(:j))', { ':j': JSON.stringify(rows.map((r) => r.id)) });
+  const { n } = await db.get('SELECT count(*) AS n FROM src_names WHERE picked = 1');
+  await createImport(chatId, userId, rows.map((r) => [r.name]));
+  if (n) await send(chatId, `Bir hisobotga 100 ta serial sigʻadi. Qolgan ${fmt(n)} tasi belgilangan holda turibdi: buni saqlagach, roʻyxatdan yana <b>Hisobot olish</b> ni bosing.`);
+  return true;
 }
 
 async function matchOne(imp, row, all) {

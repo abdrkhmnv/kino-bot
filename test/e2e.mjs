@@ -69,6 +69,8 @@ check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.cover === 'POSTER
 const until = async (re) => { for (let i = 0; i < 80; i++) { const c = calls().filter((x) => re.test(x.p.text || '')).at(-1); if (c) return c; await sleep(500); } return null; };
 await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/testkanal/1 https://t.me/testkanal/45');
 check(await until(/45<\/b> ta video topildi/), 'kanal koʻrib chiqildi: 45 ta video');
+await tap(OWNER, 'a:iml');
+check((await until(/Kanaldagi seriallar: 3 ta/))?.p.reply_markup.inline_keyboard.flat().some((b) => /Import1: 15/.test(b.text)), 'kanaldagi seriallar roʻyxati');
 await tap(OWNER, 'a:imn'); await say(OWNER, 'Import0\nImport1\nImport2\nYoqserial');
 const rep = await until(/qism qoʻshiladi/);
 const saveBtn = rep?.p.reply_markup.inline_keyboard.flat().find((b) => /Saqlash: 3 serial, 45 qism/.test(b.text));

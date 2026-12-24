@@ -15,7 +15,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -76,6 +76,11 @@ async function adminAction(q, args, answer) {
     case 'imstop': await im.stopScan(id); await answer('Toʻxtatildi'); return im.showImport(chatId, msgId);
     case 'ima': await im.toggleAuto(id); return im.showImport(chatId, msgId);
     case 'imn': return im.askNames(chatId, userId, msgId);
+    case 'iml': await im.openNames(chatId, userId); return answer('Roʻyxat tayyorlanmoqda…');
+    case 'imo': return im.showNames(chatId, id, msgId);
+    case 'imp': await im.pickName(id); return im.showNames(chatId, Number(args[2]), msgId);
+    case 'imk': await im.pickAll(a === '1'); return im.showNames(chatId, Number(args[2]), msgId);
+    case 'img': return (await im.reportPicked(chatId, userId)) || answer('Avval seriallarni belgilang.', true);
     case 'imd': return (await im.showDetail(chatId, id, Number(args[2]))) || answer('Bu hisobot eskirgan.', true);
     case 'imt': if (!(await im.toggleOption(id, args[2]))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '🔎 Qayta hisoblanmoqda…');
     case 'ims': if (!(await im.confirmImport(id))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '💾 Saqlanmoqda. Tugagach xabar beraman.');
