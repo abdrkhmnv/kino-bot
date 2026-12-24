@@ -38,7 +38,7 @@ async function addFilm(name, type = 'kino', file = `f-${name}`) {
 }
 
 // Bot yopiq holda boshlanadi (0006_closed.sql), qolgan testlar ochiq bot bilan ishlaydi
-beforeEach(async () => { await reset(); await db.run("DELETE FROM settings WHERE key = 'closed'"); errors.length = 0; });
+beforeEach(async () => { await reset(); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; });
 const clean = () => assert.deepEqual(errors, []);
 
 test('kino qoʻshiladi, katalog, kod va nom orqali ochiladi', async () => {
@@ -54,7 +54,7 @@ test('kino qoʻshiladi, katalog, kod va nom orqali ochiladi', async () => {
   assert.equal(of('sendVideo')[0].video, 'F1');
   assert.ok(!buttons().some((b) => b.text.includes('Boshqarish')), 'oddiy odamga admin tugmasi chiqmasin');
 
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo').length, 1);
   await say(USER, 'ТУНГИ');
   assert.match(texts(), /Topildi: 1 ta/);
@@ -140,7 +140,7 @@ test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinad
   assert.deepEqual(names(s2).slice(0, 2), [['1-fasl', '• 2-fasl •'], ['1']], 'fasl kartaning oʻzida almashadi');
   assert.match(names(s2)[2].join(), /Saqlash/);
   await tap(USER, press(s2, '1')); assert.equal(of('sendVideo')[0].video, 'S2E1');
-  await say(USER, '9'); assert.equal(of('sendVideo').length, 0, 'raqam yozish qism emas, kod qidiruvi');
+  await say(USER, '9'); assert.equal(of('sendVideo').length, 0, 'raqam yozish hech narsa ochmaydi');
   await tap(OWNER, 'a:epdel:1'); await say(OWNER, '1-fasl 9-qism');
   assert.match(texts(), /9-qism oʻchirildi/);
   clean();
@@ -266,7 +266,7 @@ test('kanalga post va zaxiradan tiklash', async () => {
   await tap(OWNER, 'a:open'); // yangi baza yopiq holda boshlanadi
   // eski file_id yangi botda ishlamaydi: zaxira kanaldagi nusxa ketadi
   world.fail = (m) => (m === 'sendVideo' ? new BotApiError(400, 'Bad Request: wrong file identifier') : null);
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('copyMessage')[0].from_chat_id, -9); assert.match(of('copyMessage')[0].caption, /Oʻgʻri/);
   clean();
 });
@@ -361,10 +361,10 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   await say(USER, { text: '/start', from: { id: USER, first_name: 'Ali <3' } });
   const m = of('sendMessage')[0];
   assert.match(m.text, /Assalomu alaykum, <b>Ali &lt;3<\/b>/);
-  assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta, 🎞 1 qism/);
-  assert.match(m.text, /<code>102<\/code> Eski mahalla\n<code>101<\/code> Tungi reys/);
+  assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta\n🧸 Multfilmlar: <b>0<\/b> ta\n🌸 Animelar: <b>0<\/b> ta\n💞 Dramalar: <b>0<\/b> ta\n🎞 Jami qismlar: <b>1<\/b> ta/);
+  assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.keyboard.map((r) => r.map((b) => b.text));
-  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🧸 Multfilmlar (0)', '🔥 Top'], ['❤️ Saqlanganlar (0)']]);
+  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['💞 Dramalar (0)', '🌸 Animelar (0)'], ['🧸 Multfilmlar (0)', '🔥 Top'], ['❤️ Saqlanganlar (0)']]);
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /jami 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
@@ -388,9 +388,9 @@ test('afisha: kino muqovasi, serial rasmi, kod bilan tez yuklash, kanal posti', 
   assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, 'POSTER2');
   await say(OWNER, { photo: [{ file_id: 'X' }], caption: '999' }); assert.match(texts(), /Bunday kodli media yoʻq/);
 
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo')[0].cover, 'POSTER1');
-  await say(USER, '102');
+  await tap(USER, 't:2');
   const sp = of('sendPhoto')[0];
   assert.equal(sp.photo, 'POSTER2'); assert.match(sp.caption, /Nomi:<\/b> Eski mahalla[\s\S]*2 qism/);
   await tap(USER, sp.reply_markup.inline_keyboard[0][0].callback_data);
@@ -398,7 +398,7 @@ test('afisha: kino muqovasi, serial rasmi, kod bilan tez yuklash, kanal posti', 
 
   // Telegram muqovani rad etsa, video muqovasiz ketadi
   world.fail = (m, p) => (m === 'sendVideo' && p.cover ? new BotApiError(400, 'Bad Request: wrong cover') : null);
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo').length, 2); assert.equal(of('sendVideo')[1].cover, undefined);
   world.fail = null;
 
@@ -437,9 +437,9 @@ test('maʼlumot kartasi: forward qilingan izohdan oʻqiladi, admin andoza bilan 
   const t = await db.get('SELECT * FROM titles');
   assert.deepEqual([t.name, t.country, t.lang, t.year, t.quality, t.genre], ['Pingvin', 'AQSH', 'Uzb, Eng, Rus', '2024', '1080p', 'Kriminal, drama, triller']);
 
-  await say(USER, '101');
+  await tap(USER, 't:1');
   const card = of('sendMessage').find((p) => /Nomi:/.test(p.text)).text;
-  assert.match(card, /<blockquote>📝 <b>Nomi:<\/b> Pingvin\n🌍 <b>Davlati:<\/b> AQSH\n🗣 <b>Tarjima:<\/b> Uzb, Eng, Rus\n📅 <b>Yili:<\/b> 2024 \| 1080p\n🎭 <b>Janri:<\/b> Kriminal, drama, triller<\/blockquote>\n🔢 Kod: <code>101<\/code>/);
+  assert.match(card, /<blockquote>📝 <b>Nomi:<\/b> Pingvin\n🌍 <b>Davlati:<\/b> AQSH\n🗣 <b>Tarjima:<\/b> Uzb, Eng, Rus\n📅 <b>Yili:<\/b> 2024 \| 1080p\n🎭 <b>Janri:<\/b> Kriminal, drama, triller<\/blockquote>/); assert.doesNotMatch(card, /Kod/);
 
   await tap(OWNER, 'a:meta:1');
   assert.match(texts(), /<pre>Davlati: AQSH\nTarjima: Uzb, Eng, Rus\nYili: 2024\nSifati: 1080p\nJanri: Kriminal, drama, triller<\/pre>/);
@@ -452,7 +452,7 @@ test('maʼlumot kartasi: forward qilingan izohdan oʻqiladi, admin andoza bilan 
   // kino ham shu kartani oladi (video izohida)
   await say(OWNER, { video: { file_id: 'K1' }, caption: 'Nomi: Uzoq yoʻl\nYili: 2023\nJanri: drama' });
   await tap(OWNER, 'a:guess'); await tap(OWNER, 'a:type:kino');
-  await say(USER, '102');
+  await tap(USER, 't:2');
   assert.match(of('sendVideo')[0].caption, /Nomi:<\/b> Uzoq yoʻl\n📅 <b>Yili:<\/b> 2023\n🎭 <b>Janri:<\/b> drama/);
   await say(USER, 'Kinolar'); assert.match(texts(), /1\. Uzoq yoʻl \(2023\)/);
   clean();
@@ -461,7 +461,7 @@ test('maʼlumot kartasi: forward qilingan izohdan oʻqiladi, admin andoza bilan 
 test('uzun serial: tugmalar 40 tadan, varaqlanadi', async () => {
   await db.run("INSERT INTO titles (type, multi, name, search, created_at) VALUES ('serial', 1, 'Uzun', 'uzun', 0)");
   for (let n = 1; n <= 95; n++) await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (1, 1, :n, 'video', :f)", { ':n': n, ':f': `U${n}` });
-  await say(USER, '101');
+  await tap(USER, 't:1');
   const m = of('sendMessage')[0];
   let kb = m.reply_markup.inline_keyboard.flat();
   assert.ok(kb.some((b) => b.text === '1') && kb.some((b) => b.text === '40') && !kb.some((b) => b.text === '41'));
@@ -477,12 +477,12 @@ test('uzun serial: tugmalar 40 tadan, varaqlanadi', async () => {
 test('yuklangan videoning oʻz muqovasi saqlanadi', async () => {
   const v = (id, cover, extra = {}) => ({ video: { file_id: id, cover: [{ file_id: `${cover}-s` }, { file_id: cover }] }, ...extra });
   await say(OWNER, v('K1', 'KCOVER')); await say(OWNER, 'Kino'); await tap(OWNER, 'a:type:kino');
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo')[0].cover, 'KCOVER', 'kinoning oʻz muqovasi');
   await Promise.all([1, 2].map((n) => onMessage({ message_id: 900 + n, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, ...v(`S${n}`, `C${n}`) })));
   await say(OWNER, 'Serial'); await tap(OWNER, 'a:type:serial'); await tap(OWNER, 'a:epdone');
   assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, 'C1', 'afisha boʻlmasa, birinchi muqova afisha');
-  await say(USER, '102');
+  await tap(USER, 't:2');
   assert.equal(of('sendPhoto')[0].photo, 'C1');
   const eps = of('sendPhoto')[0].reply_markup.inline_keyboard[0].map((b) => b.callback_data);
   await tap(USER, eps[0]); assert.equal(of('sendVideo')[0].cover, 'C1');
@@ -509,12 +509,36 @@ test('yopiq bot: foydalanuvchi faqat “tez orada” koʻradi, admin ishlayverad
   assert.equal(of('sendVideo').length, 0);
   assert.ok(of('answerCallbackQuery')[0].show_alert);
   await tap(USER, 'a:open'); // begona odam ocha olmaydi
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo').length, 0);
-  await say(OWNER, '101');
+  await tap(OWNER, 't:1');
   assert.equal(of('sendVideo').length, 1);
   await tap(OWNER, 'a:open');
-  await say(USER, '101');
+  await tap(USER, 't:1');
   assert.equal(of('sendVideo').length, 1);
   assert.deepEqual(errors, []);
+});
+
+test('kod bilan qidiruv yoʻq, anime va drama boʻlimlari, “tez orada” boʻlimi, boʻlim almashtirish', async () => {
+  await addFilm('Tungi reys');
+  await say(USER, '101'); assert.equal(of('sendVideo').length, 0); assert.match(texts(), /topilmadi/);
+  await say(OWNER, video('A1')); await say(OWNER, 'Naruto'); btn('Anime film'); await tap(OWNER, 'a:type:animes'); await tap(OWNER, 'a:epdone');
+  await addFilm('Goblin', 'drama', 'D1'); await tap(OWNER, 'a:epdone');
+  assert.deepEqual((await db.all('SELECT type, multi FROM titles ORDER BY id')).map((r) => `${r.type}${r.multi}`), ['kino0', 'anime1', 'drama1']);
+  await say(USER, '🌸 Animelar (1)'); assert.match(texts(), /Animelar<\/b>, jami 1 ta[\s\S]*Naruto/);
+  await say(USER, 'Dramalar'); assert.match(texts(), /Goblin/);
+
+  await tap(OWNER, 'a:snt:kino'); assert.ok(buttons().some((b) => /Kinolar: ⏳ tez orada/.test(b.text)));
+  await say(USER, 'Kinolar'); assert.match(texts(), /Tez orada qoʻshiladi!/); assert.doesNotMatch(texts(), /Tungi reys/);
+  await say(USER, '/start');
+  assert.match(texts(), /Kinolar: <i>tez orada<\/i>/); assert.doesNotMatch(texts(), /Tungi reys/);
+  assert.equal(of('sendMessage')[0].reply_markup.keyboard[1][0].text, '🎬 Kinolar');
+  await addFilm('Yangi kino'); assert.match(texts(), /“tez orada” holatida/);
+  await tap(USER, 'a:snt:kino'); await say(USER, 'Kinolar'); assert.match(texts(), /Tez orada/, 'begona odam ocholmaydi');
+  await tap(OWNER, 'a:snt:kino'); await say(USER, 'Kinolar'); assert.match(texts(), /Tungi reys/);
+
+  await tap(OWNER, 'a:mt:3'); await tap(OWNER, btn('Seriallar'));
+  assert.equal((await db.get('SELECT type FROM titles WHERE id = 3')).type, 'serial');
+  assert.match(texts(), /Boʻlimi: Seriallar/);
+  clean();
 });

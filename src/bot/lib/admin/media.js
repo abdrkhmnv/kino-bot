@@ -1,9 +1,9 @@
 import { api, db, kv, tasks } from 'sdk';
 import { TYPES } from '../config.js';
-import { codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
+import { chunk, codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
-import { findTitles, getTitle } from '../catalog.js';
+import { findTitles, getTitle, soonSections } from '../catalog.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 
@@ -69,9 +69,15 @@ export async function gotMedia(chatId, userId, message, session) {
   });
 }
 
-const typeKb = (many) => [
-  ...(many ? [] : [[{ s: 'kino', t: 'Kino', d: 'a:type:kino' }, { s: 'mult', t: 'Multfilm', d: 'a:type:mult' }]]),
-  [{ s: 'serial', t: 'Serial', d: 'a:type:serial' }, { s: 'mult', t: 'Qismli multfilm', d: 'a:type:multi' }], CANCEL];
+// Tanlov -> boʻlim va qismli-qismsizligi
+const CHOICES = {
+  kino: ['kino', 0, 'Kino'], mult: ['mult', 0, 'Multfilm'], anime: ['anime', 0, 'Anime film'],
+  serial: ['serial', 1, 'Serial'], drama: ['drama', 1, 'Drama'], animes: ['anime', 1, 'Qismli anime'], multi: ['mult', 1, 'Qismli multfilm'],
+};
+const typeKb = (many) => {
+  const b = (k) => ({ s: CHOICES[k][0], t: CHOICES[k][2], d: `a:type:${k}` });
+  return [...(many ? [] : [[b('kino'), b('mult'), b('anime')]]), [b('serial'), b('drama')], [b('animes'), b('multi')], CANCEL];
+};
 
 export async function gotName(chatId, userId, name, data) {
   const clean = cut(name.replace(/\s+/g, ' ').trim(), TEXT_LIMIT);
@@ -82,17 +88,16 @@ export async function gotName(chatId, userId, name, data) {
 }
 
 export async function gotType(chatId, userId, choice, data, msgId) {
-  const type = choice === 'multi' ? 'mult' : choice;
-  if (!TYPES[type]) return null;
+  if (!Object.hasOwn(CHOICES, choice)) return null;
+  const [type, multi] = CHOICES[choice];
   // Ikki marta bosilsa, ikkinchi nusxa yaratilmasin: sessiyani olgan soʻrov davom etadi
   const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'add_type'", { ':u': userId });
   if (!own.rowsAffected) return null;
   const rows = await inboxRows(userId);
   if (!rows.length) return send(chatId, 'Videolar topilmadi. Qaytadan yuboring.', { kb: [BACK] });
-  const multi = choice === 'serial' || choice === 'multi';
   if (!multi && rows.length > 1) {
     await setSession(userId, 'add_type', data);
-    return edit(chatId, msgId, `<b>${esc(data.title)}</b>\n${rows.length} ta video keldi. Bir nechta video faqat serial yoki qismli multfilm boʻla oladi.`, { kb: typeKb(true) });
+    return edit(chatId, msgId, `<b>${esc(data.title)}</b>\n${rows.length} ta video keldi. Bir nechta video faqat qismli turda boʻla oladi.`, { kb: typeKb(true) });
   }
   const first = rows[0];
   const res = await db.run(
@@ -105,14 +110,15 @@ export async function gotType(chatId, userId, choice, data, msgId) {
   const { id } = res.rows[0];
   await applyMeta(id, parseMeta(first.cap));
 
+  const soon = (await soonSections())[type] ? `⏳ ${TYPES[type].many} boʻlimi hozir “tez orada” holatida: Sozlamalardan ochasiz.\n` : '';
   if (multi) {
     const s = await startEpisodes(chatId, userId, id, 1, false);
-    return processInbox(chatId, userId, s, `Saqlandi ✅ <b>${esc(data.title)}</b>\nKod: <code>${codeOf(id)}</code>\n\n`);
+    return processInbox(chatId, userId, s, `Saqlandi ✅ <b>${esc(data.title)}</b>\n${soon}\n`);
   }
   await clearInbox(userId);
   const copy = await backup(chatId, first.msg_id, `#${codeOf(id)} ${data.title}`);
   if (copy) await db.run('UPDATE titles SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': id });
-  return showManage(chatId, id, msgId, 'Saqlandi ✅ Katalogda chiqdi.\n\n');
+  return showManage(chatId, id, msgId, `Saqlandi ✅${soon ? '' : ' Katalogda chiqdi.'}\n${soon}\n`);
 }
 
 // ---------- Qismlar ----------
@@ -235,18 +241,30 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
-  const text = `${prefix}${metaCard(t, codeOf(id))}\n\nTuri: ${TYPES[t.type].one}${t.multi ? `, ${n} qism` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
+  const text = `${prefix}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
+      [{ t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
       [{ t: '👁 Koʻrish', d: `t:${id}` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
       BACK,
     ],
   };
   return msgId ? edit(chatId, msgId, text, view) : send(chatId, text, view);
+}
+
+export async function askSection(chatId, id, msgId) {
+  const t = await getTitle(id);
+  if (!t) return send(chatId, 'Media topilmadi.');
+  return edit(chatId, msgId, `🗂 <b>${esc(t.name)}</b>\n\nHozir: ${TYPES[t.type].many}. Qaysi boʻlimga oʻtkazamiz?`, {
+    kb: [...chunk(Object.entries(TYPES).filter(([k]) => k !== t.type).map(([k, v]) => ({ s: v.slot, t: v.many, d: `a:mts:${id}:${k}` })), 2), [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]],
+  });
+}
+export async function setSection(id, type) {
+  if (Object.hasOwn(TYPES, type)) await db.run('UPDATE titles SET type = :t WHERE id = :id', { ':t': type, ':id': id });
 }
 
 export async function setPoster(id, photo) {
@@ -298,7 +316,7 @@ export async function askPost(chatId, userId, id) {
 async function postParts(data) {
   const t = await getTitle(data.id);
   if (!t) return null;
-  const text = data.text ? esc(data.text) : metaCard(t, codeOf(t.id));
+  const text = data.text ? esc(data.text) : metaCard(t);
   return { text, watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
 }
 const sendPost = (chatId, data, p, extra = []) => (data.photo

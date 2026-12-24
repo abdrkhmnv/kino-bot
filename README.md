@@ -39,7 +39,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
 - Serial: rasm va maʼlumot kartasi, tagida fasl va qism tugmalari; har bir qism alohida xabar boʻlib keladi
-- Nomi (lotin yoki kirill) yoki kodi bilan qidirish
+- Nomi bilan qidirish (lotin yoki kirill)
 - Hafta topi, saqlanganlar, ulashish havolasi
 - Topilmagan nomga soʻrov qoldirish
 

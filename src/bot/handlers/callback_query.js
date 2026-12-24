@@ -14,7 +14,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -74,6 +74,8 @@ async function adminAction(q, args, answer) {
       });
     }
     case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [BACK] });
+    case 'mt': return media.askSection(chatId, id, msgId);
+    case 'mts': await media.setSection(id, args[2]); await answer('Oʻtkazildi ✅'); return media.showManage(chatId, id, msgId);
     case 'post': return media.askPost(chatId, userId, id);
     case 'pst': await setSession(userId, 'poster', { id }); return send(chatId, '🖼 Afisha rasmini yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.', { kb: [CANCEL] });
     case 'psx': await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
@@ -112,6 +114,8 @@ async function adminAction(q, args, answer) {
     case 'st': await setSession(userId, 'start_text'); return edit(chatId, msgId, `✏️ <b>Start matni</b>\n\nSalomlashishdan keyin chiqadigan matnni yozing (400 belgigacha).\n\nHozirgisi:\n<i>${esc((await manage.startLook()).text || DEFAULT_START)}</i>`, { kb: [CANCEL] });
     case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showSettings(chatId, msgId);
     case 'sv': await clearSession(userId); return home(chatId, q.from);
+    case 'sn': return manage.showSoon(chatId, msgId);
+    case 'snt': await manage.toggleSoon(a); return manage.showSoon(chatId, msgId);
     case 'bn': await clearSession(userId); return manage.showBanners(chatId, msgId);
     case 'bns': return manage.askBanner(chatId, userId, a, msgId);
     case 'bnx': await manage.setBanner(a, null); await answer('Olib tashlandi'); return manage.showBanners(chatId, msgId);

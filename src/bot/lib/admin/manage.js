@@ -1,9 +1,9 @@
 import { api, db } from 'sdk';
-import { EMOJI_SLOTS } from '../config.js';
+import { EMOJI_SLOTS, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { customId, edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
-import { BANNER_SLOTS, banners, menuKeyboard } from '../catalog.js';
+import { BANNER_SLOTS, banners, menuKeyboard, soonSections } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
 
 // ---------- Kanalni aniqlash: @username yoki kanaldan forward ----------
@@ -136,11 +136,27 @@ export async function showSettings(chatId, msgId) {
       ...(look.text ? [{ t: '↩️ Asl matn', d: 'a:stx' }] : []),
     ] : [],
     [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
-    [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }],
+    [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }, { t: '⏳ “Tez orada” boʻlimlari', d: 'a:sn' }],
     [{ t: '💾 Hozir zaxiralash', d: 'a:bkp' }, { t: '♻️ Tiklash', d: 'a:rst' }], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
+// ---------- “Tez orada” boʻlimlari ----------
+export async function showSoon(chatId, msgId) {
+  const soon = await soonSections();
+  const kb = [
+    ...chunk(Object.entries(TYPES).map(([k, v]) => ({ s: v.slot, t: `${v.many}: ${soon[k] ? '⏳ tez orada' : 'ochiq'}`, d: `a:snt:${k}` })), 1),
+    [{ t: '⬅️ Sozlamalar', d: 'a:set' }],
+  ];
+  return edit(chatId, msgId, '⏳ <b>“Tez orada” boʻlimlari</b>\n\nBelgilangan boʻlim ochilsa, roʻyxat oʻrniga “Tez orada qoʻshiladi!” xabari chiqadi. Almashtirish uchun ustiga bosing.', { kb });
+}
+export async function toggleSoon(type) {
+  if (!Object.hasOwn(TYPES, type)) return;
+  const soon = await soonSections();
+  if (soon[type]) delete soon[type]; else soon[type] = true;
+  await setSetting('soon', soon);
+}
+
 // ---------- Boʻlim rasmlari ----------
 export async function showBanners(chatId, msgId, prefix = '') {
   const b = await banners();

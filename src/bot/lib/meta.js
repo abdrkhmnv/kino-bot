@@ -37,7 +37,7 @@ export const hasMeta = (t) => FIELDS.some((f) => t[f.col]);
 export const yearOf = (t) => t.year || (t.info ? t.info.split(',')[0].trim() : '');
 
 // Maʼlumot kartasi (blockquote ichida)
-export function metaCard(t, code) {
+export function metaCard(t) {
   const rows = [`${em('nomi')} <b>Nomi:</b> ${esc(t.name)}`];
   for (const f of FIELDS) {
     if (f.col === 'quality') continue;
@@ -46,7 +46,7 @@ export function metaCard(t, code) {
     if (v) rows.push(`${em(f.slot)} <b>${f.label}:</b> ${esc(v)}`);
   }
   if (!hasMeta(t) && t.info) rows.push(`${em('yil')} ${esc(t.info)}`);
-  return `<blockquote>${rows.join('\n')}</blockquote>\n${em('kod')} Kod: <code>${code}</code>`;
+  return `<blockquote>${rows.join('\n')}</blockquote>`;
 }
 
 // Admin toʻldiradigan andoza

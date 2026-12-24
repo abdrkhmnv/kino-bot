@@ -1,13 +1,14 @@
 import { db } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EMOJI_SLOTS, TYPES, PAGE_SIZE } from './config.js';
-import { chunk, codeOf, cut, esc, fmt, idOf, norm, nowSec } from './util.js';
+import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
 import { button, deepLink, edit, editCaption, editKb, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 
 // Pastki menyu. Tugma yonidagi son /start bosilganda yangilanadi.
-const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['mult', 'top'], ['saqla']];
-const MENU_TEXT = { kino: 'Kinolar', serial: 'Seriallar', mult: 'Multfilmlar', qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar' };
+const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['drama', 'anime'], ['mult', 'top'], ['saqla']];
+const SECTIONS = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.many]));
+const MENU_TEXT = { ...SECTIONS, qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar' };
 
 // "🎬 Kinolar (289)", "Kinolar (289)" yoki "Kinolar" -> 'kino' (@kinolar emas)
 const MENU_KEYS = new Map(Object.entries(MENU_TEXT).flatMap(([s, t]) => [[t, s], [`${EMOJI_SLOTS[s][0]} ${t}`, s]]));
@@ -18,32 +19,37 @@ async function counts(userId) {
   const n = Object.fromEntries(types.map((r) => [r.type, r.n]));
   const eps = await db.get('SELECT count(*) AS n FROM episodes');
   const fav = await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId });
-  return { kino: n.kino || 0, serial: n.serial || 0, mult: n.mult || 0, eps: eps.n, saqla: fav.n };
+  const soon = await soonSections();
+  // “Tez orada” boʻlimlarda son oʻrniga null
+  return { ...Object.fromEntries(Object.keys(TYPES).map((k) => [k, soon[k] ? null : n[k] || 0])), eps: eps.n, saqla: fav.n };
 }
+
+// Hali ochilmagan boʻlimlar: admin → Sozlamalar → “Tez orada” boʻlimlari
+export const soonSections = async () => (await getSetting('soon')) || {};
 
 export async function menuKeyboard(userId, c = null) {
   const n = c || await counts(userId);
   return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s] })));
 }
 
-export const DEFAULT_START = 'Bu bot orqali kino, serial va multfilmlarni bepul koʻrishingiz mumkin. Nomini yoki kodini yozing, yoki pastdagi boʻlimni tanlang.';
+export const DEFAULT_START = 'Bu bot orqali kino, serial, drama, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki pastdagi boʻlimni tanlang.';
 
 // /start ekrani: salom, katalog, yangi qoʻshilganlar. Rasmi va matnini admin Sozlamalardan oʻzgartiradi.
 export async function home(chatId, from) {
   const userId = from?.id ?? chatId;
   const c = await counts(userId);
-  const fresh = await db.all('SELECT id, name, info, year FROM titles ORDER BY id DESC LIMIT 3');
+  const open = Object.keys(TYPES).filter((k) => c[k] != null);
+  const fresh = await db.all(`SELECT name FROM titles WHERE type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY id DESC LIMIT 3`);
   const look = await getSetting('start') || {};
   const name = esc(cut(from?.first_name || 'doʻstim', 40));
   let text = `<blockquote>${em('salom')} Assalomu alaykum, <b>${name}</b>!</blockquote>\n`
     + `<blockquote>${esc(look.text || DEFAULT_START)}</blockquote>\n`
-    + `<blockquote>${em('kino')} Kinolar: <b>${fmt(c.kino)}</b> ta\n`
-    + `${em('serial')} Seriallar: <b>${fmt(c.serial)}</b> ta${c.eps ? `, ${em('qism')} ${fmt(c.eps)} qism` : ''}\n`
-    + `${em('mult')} Multfilmlar: <b>${fmt(c.mult)}</b> ta\n`
+    + `<blockquote>${Object.entries(TYPES).map(([k, v]) => `${em(v.slot)} ${v.many}: ${c[k] == null ? '<i>tez orada</i>' : `<b>${fmt(c[k])}</b> ta`}`).join('\n')}\n`
+    + (c.eps ? `${em('qism')} Jami qismlar: <b>${fmt(c.eps)}</b> ta\n` : '')
     + `${em('saqla')} Saqlanganlarim: <b>${fmt(c.saqla)}</b> ta</blockquote>`;
   const base = text;
   if (fresh.length) {
-    text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `<code>${codeOf(t.id)}</code> ${label(t)}`).join('\n')}\n<i>Kodini yozing, darhol ochiladi.</i>`;
+    text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
   const view = { rk: await menuKeyboard(userId, c) };
   if (look.photo) {
@@ -64,12 +70,12 @@ async function show(chatId, msgId, html, kb, photo = null) {
 }
 
 // Boʻlim rasmlari: admin → Sozlamalar → Boʻlim rasmlari
-export const BANNER_SLOTS = { kino: 'Kinolar', serial: 'Seriallar', mult: 'Multfilmlar', top: 'Top', saqla: 'Saqlanganlar', qidiruv: 'Qidiruv' };
+export const BANNER_SLOTS = { ...SECTIONS, top: 'Top', saqla: 'Saqlanganlar', qidiruv: 'Qidiruv' };
 export const banners = async () => (await getSetting('banners')) || {};
 const banner = async (slot) => (await banners())[slot] || null;
 
 export async function showSearchPrompt(chatId) {
-  return show(chatId, null, `${em('qidiruv')} Nomini yoki kodini yozing. Masalan: <code>101</code>`, undefined, await banner('qidiruv'));
+  return show(chatId, null, `${em('qidiruv')} Kino, serial, drama, anime yoki multfilm nomini yozing.`, undefined, await banner('qidiruv'));
 }
 
 export const getTitle = (id) => (Number.isSafeInteger(id) && id > 0
@@ -93,6 +99,9 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
   if (!info) return null;
   const total = (await db.get('SELECT count(*) AS n FROM titles WHERE type = :t', { ':t': type })).n;
   const photo = await banner(type);
+  if ((await soonSections())[type]) {
+    return show(chatId, msgId, `${em(info.slot)} <b>${info.many}</b>\n\n<blockquote>⏳ <b>Tez orada qoʻshiladi!</b>\nBu boʻlim ustida ishlayapmiz. Hozircha boshqa boʻlimlarni tomosha qilib turing.</blockquote>`, undefined, photo);
+  }
   if (!total) return show(chatId, msgId, `${em(info.slot)} <b>${info.many}</b>\n\nHozircha boʻsh, tez orada qoʻshiladi.`, undefined, photo);
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
@@ -154,7 +163,7 @@ export async function openTitle(chatId, userId, id) {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
   if (t.multi) return openSeries(chatId, userId, t);
-  await sendMedia(chatId, t, metaCard(t, codeOf(t.id)), { kb: await mediaKb(userId, t) }, await storageId(), t.cover || t.poster);
+  await sendMedia(chatId, t, metaCard(t), { kb: await mediaKb(userId, t) }, await storageId(), t.cover || t.poster);
   return logView(userId, t.id);
 }
 
@@ -194,7 +203,7 @@ async function openSeries(chatId, userId, t) {
     ? `\n${em('qism')} ${seasons.length > 1 ? `${seasons.length} fasl, ` : ''}${fmt(total)} qism\n\n<i>Koʻrmoqchi boʻlgan qism raqamini bosing.</i>`
     : '\n\nQismlari hali yuklanmagan.';
   const kb = seasons.length ? await seriesKb(userId, t, seasons, seasons[0].season) : await mediaKb(userId, t);
-  return show(chatId, null, metaCard(t, codeOf(t.id)) + info, kb, t.poster);
+  return show(chatId, null, metaCard(t) + info, kb, t.poster);
 }
 
 // Fasl yoki ⏪ / ⏩ bosilganda kartaning faqat tugmalari almashadi
@@ -246,10 +255,6 @@ export async function findTitles(query, { multiOnly = false, limit = 10 } = {}) 
 
 // true: natija berildi, false: topilmadi
 export async function search(chatId, userId, text) {
-  if (/^\d{1,7}$/.test(text)) {
-    const t = await getTitle(idOf(text));
-    if (t) { await openTitle(chatId, userId, t.id); return true; }
-  }
   const rows = await findTitles(text);
   if (!rows.length) return false;
   await send(chatId, `${em('qidiruv')} Topildi: ${rows.length === 10 ? 'eng mos 10 ta' : `${rows.length} ta`}`, {

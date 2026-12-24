@@ -23,7 +23,7 @@ export async function showPanel(chatId, userId, msgId = null) {
   const text = '🛠 <b>Admin panel</b>\n\n'
     + (closed ? '🔒 <b>Bot yopiq:</b> foydalanuvchilar “tez orada” xabarini koʻradi.\n\n' : '🟢 <b>Bot ochiq.</b>\n\n')
     + 'Videoni shunchaki shu chatga yuborsangiz ham qoʻshish boshlanadi. '
-    + 'Mediani tahrirlash uchun uni kodi yoki nomi bilan toping va <b>Boshqarish</b> tugmasini bosing.';
+    + 'Mediani tahrirlash uchun uni nomi bilan toping va <b>Boshqarish</b> tugmasini bosing.';
   if (msgId) return edit(chatId, msgId, text, { kb });
   // /admin buyrugʻi faqat adminning oʻz menyusida koʻrinadi
   if (await kv.add(`cmds:${userId}`, 1)) {

@@ -29,11 +29,13 @@ check(calls().some((c) => /Saqlandi ✅[\s\S]*101/.test(c.p.text || '')), 'kino 
 await say(USER, '/start');
 check(/Tez orada ochilamiz/.test(calls().at(-1).p.text || ''), 'yangi bazada bot yopiq: foydalanuvchiga “tez orada”');
 await tap(OWNER, 'a:open');
+await say(USER, 'Kinolar'); check(/Tez orada qoʻshiladi/.test(calls().at(-1).p.text || ''), 'Kinolar boʻlimi: tez orada');
+await tap(OWNER, 'a:snt:kino');
 await say(USER, '/start');
 const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id === USER).at(-1);
 check(menu?.p.reply_markup?.keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
-await say(USER, '101');
-check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.p.chat_id === USER), 'kod boʻyicha video yuborildi');
+await tap(USER, 't:1');
+check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.p.chat_id === USER), 'video yuborildi');
 await say(USER, 'тунги');
 check(calls().some((c) => /Topildi: 1 ta/.test(c.p.text || '')), 'kirillcha qidiruv');
 
@@ -60,7 +62,7 @@ await tap(OWNER, 'a:epdone');
 
 // afisha: rasm ostiga kod, keyin video muqova bilan ketadi
 await say(OWNER, { photo: [{ file_id: 'POSTER' }], caption: '101' });
-await say(USER, '101');
+await tap(USER, 't:1');
 check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.cover === 'POSTER', 'afisha video muqovasi boʻldi');
 
 // broadcast navbat orqali
