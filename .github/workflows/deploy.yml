@@ -101,7 +101,10 @@ jobs:
           key=$(printf '%s' "$BOT_TOKEN" | sha256sum | cut -c1-40)
           echo "::add-mask::$key"
           for i in 1 2 3 4 5 6; do
-            if curl -fsS "${{ steps.deploy.outputs.url }}/setup?key=$key"; then echo; exit 0; fi
+            # Token yangi almashgan boʻlsa, eski nusxa hali javob berishi mumkin: faqat "ok":true qabul qilinadi
+            r=$(curl -fsS "${{ steps.deploy.outputs.url }}/setup?key=$key" || true)
+            echo "$r"
+            case "$r" in *'"ok":true'*) exit 0 ;; esac
             sleep 10
           done
           echo "::error::Webhook oʻrnatilmadi. BOT_TOKEN toʻgʻriligini tekshiring."
