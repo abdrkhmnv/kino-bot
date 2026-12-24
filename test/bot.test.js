@@ -365,6 +365,7 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.keyboard.map((r) => r.map((b) => b.text));
   assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['💞 Dramalar (0)', '🌸 Animelar (0)'], ['🧸 Multfilmlar (0)', '🔥 Top'], ['❤️ Saqlanganlar (0)']]);
+  assert.ok(!m.reply_markup.is_persistent && m.reply_markup.one_time_keyboard, 'pastki menyu yopiladi');
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /jami 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
