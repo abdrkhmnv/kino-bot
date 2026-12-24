@@ -5,7 +5,7 @@ import { gateView, missingChannels } from '../lib/gate.js';
 import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openTitle, pageEpisodes, showCatalog, showFavorites, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openTitle, showCatalog, showFavorites, toggleFavorite,
 } from '../lib/catalog.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
@@ -176,15 +176,12 @@ export default async function (q) {
     }
 
     const n = args.map(Number);
-    // Tugma video xabarida boʻlsa, qism oʻsha xabarning oʻzida almashadi
-    const videoMsg = q.message.video || q.message.document ? msgId : null;
     if (cmd === 'c') await showCatalog(chatId, args[0], n[1] || 1, msgId);
     else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, msgId);
     else if (cmd === 't') await openTitle(chatId, userId, n[0]);
     else if (cmd === 's') await openTitle(chatId, userId, n[0]); // eski tugmalar
-    else if (cmd === 'ss') await openSeason(chatId, userId, n[0], n[1], videoMsg);
-    else if (cmd === 'e') await openEpisode(chatId, userId, n[0], videoMsg);
-    else if (cmd === 'eb') await pageEpisodes(chatId, msgId, n[0], n[1]);
+    else if (cmd === 'ss') await openSeason(chatId, userId, msgId, n[0], n[1], n[2] || 0);
+    else if (cmd === 'e') await openEpisode(chatId, userId, n[0]);
     else if (cmd === 'f') {
       const t = await getTitle(n[0]);
       if (!t) return void await answer('Bu media oʻchirilgan.', true);

@@ -127,17 +127,11 @@ export function mediaOf(message) {
   return null;
 }
 
-// Serialda qismni almashtirish: oʻsha xabardagi videoni yangisiga almashtiradi
-export async function editMedia(chatId, messageId, media, caption, view, cover = null) {
-  const item = (withCover) => ({
-    type: media.kind === 'document' ? 'document' : 'video', media: media.file_id, caption, parse_mode: 'HTML',
-    ...(media.kind === 'document' ? {} : { supports_streaming: true, ...(withCover && cover ? { cover } : {}) }),
-  });
-  const run = (withCover) => call('editMessageMedia', { chat_id: chatId, message_id: messageId, media: item(withCover) }, view);
-  try { return await run(true); } catch (e) {
-    if (!cover || isGone(e) || e?.code !== 400 || notModified(e)) throw e;
-    return run(false);
-  }
+// Xabarning faqat tugmalarini almashtiradi
+export async function editKb(chatId, messageId, view) {
+  try {
+    return await call('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId }, view);
+  } catch (e) { if (notModified(e)) return null; throw e; }
 }
 
 let me = null;

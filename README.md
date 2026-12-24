@@ -38,7 +38,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 ## Foydalanuvchi
 
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
-- Serial: fasl, qism, oldingi/keyingi qism tugmalari
+- Serial: rasm va maʼlumot kartasi, tagida fasl va qism tugmalari; har bir qism alohida xabar boʻlib keladi
 - Nomi (lotin yoki kirill) yoki kodi bilan qidirish
 - Hafta topi, saqlanganlar, ulashish havolasi
 - Topilmagan nomga soʻrov qoldirish
