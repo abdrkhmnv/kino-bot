@@ -26,7 +26,7 @@ async function backup(chatId, messageId, caption) {
 // Admin yuborgan har bir video avval "qabul qutisi"ga (inbox) tushadi. Telegram birdaniga
 // tashlangan videolarni bir vaqtda, aralash tartibda yuboradi: ular keyin bir martada,
 // yuborilgan tartibi boʻyicha joylanadi.
-const NAMING = new Set(['add_name', 'add_type', 'pick_series']);
+const NAMING = new Set(['add_name', 'add_type', 'pick_series', 'pick_season']);
 const STALE_SEC = 1800;
 
 async function toInbox(userId, message) {
@@ -61,7 +61,7 @@ export async function gotMedia(chatId, userId, message, session) {
   const guess = cut(parseMeta(message.caption).name || (message.caption || '').split('\n')[0].replace(/^[^\p{L}\p{N}]+/u, '').trim(), 60);
   const won = await db.run(`INSERT INTO sessions (user_id, step, data, updated_at) VALUES (:u, 'add_name', :d, :now)
     ON CONFLICT(user_id) DO UPDATE SET step = 'add_name', data = :d, updated_at = :now
-    WHERE sessions.step NOT IN ('add_name', 'add_type', 'pick_series', 'add_ep')`,
+    WHERE sessions.step NOT IN ('add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep')`,
   { ':u': userId, ':d': JSON.stringify({ guess }), ':now': nowSec() });
   if (!won.rowsAffected) return null;
   return send(chatId, 'Video qabul qilindi. Bir nechta yuborsangiz, hammasi saqlanadi.\n\nNomini yozing.', {
@@ -137,11 +137,48 @@ export async function filterSeries(chatId, text) {
   return send(chatId, rows.length ? 'Tanlang:' : 'Bunday serial topilmadi, boshqacha yozib koʻring.', { kb: [...rows.map((r) => [{ t: cut(r.name, 50), d: `a:ser:${r.id}` }]), CANCEL] });
 }
 
-export async function lastSeason(titleId) {
-  return (await db.get('SELECT max(season) AS s FROM episodes WHERE title_id = :t', { ':t': titleId }))?.s || 1;
+const seasonRows = (titleId) => db.all('SELECT season, count(*) AS n FROM episodes WHERE title_id = :t GROUP BY season ORDER BY season', { ':t': titleId });
+const nextSeason = (rows) => (rows.length ? rows[rows.length - 1].season + 1 : 1);
+
+// Yangi serial yoki fasl tanlashdan oldin: boshlangan yuklash boʻlsa, kelgan qismlari joylanadi
+async function settle(chatId, userId, session) {
+  if (session?.step === 'add_ep') await processInbox(chatId, userId, session.data);
+  else if (!['pick_series', 'pick_season'].includes(session?.step)) await clearInbox(userId);
 }
 
-const epKb = (season) => [[{ t: `▶️ ${season + 1}-faslga oʻtish`, d: `a:season:${season + 1}` }], [{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]];
+// Qism qaysi faslga qoʻshilsin?
+export async function askSeason(chatId, userId, titleId, session) {
+  const t = await getTitle(titleId);
+  if (!t) return null;
+  await settle(chatId, userId, session);
+  await setSession(userId, 'pick_season', { titleId });
+  const rows = await seasonRows(titleId);
+  const n = nextSeason(rows);
+  await send(chatId, `<b>${esc(t.name)}</b>\n\nQaysi faslga qoʻshamiz? Tugmani bosing yoki fasl raqamini yozing.`, {
+    kb: [...chunk(rows.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:se:${titleId}:${r.season}` })), 2),
+      [{ t: `➕ Yangi fasl: ${n}-fasl`, d: `a:se:${titleId}:${n}`, style: 'success' }], CANCEL],
+  });
+  return t;
+}
+
+export async function pickSeason(chatId, userId, titleId, season, session) {
+  if (!Number.isInteger(season) || season < 1 || season > 99) return null;
+  if (!(await getTitle(titleId))) return null;
+  await settle(chatId, userId, session);
+  const waiting = (await inboxRows(userId)).length > 0; // fasl tanlanguncha kelgan videolar
+  const s = await startEpisodes(chatId, userId, titleId, season, !waiting);
+  if (waiting) await processInbox(chatId, userId, s);
+  return s;
+}
+
+export async function addSeason(chatId, userId, titleId, session) {
+  await settle(chatId, userId, session);
+  return pickSeason(chatId, userId, titleId, nextSeason(await seasonRows(titleId)), { step: 'pick_season' });
+}
+
+const epKb = (s) => [
+  [{ t: `▶️ ${s.season + 1}-faslga oʻtish`, d: `a:season:${s.season + 1}` }, { t: '🗂 Boshqa fasl', d: `a:ser:${s.titleId}` }],
+  [{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]];
 
 export async function startEpisodes(chatId, userId, titleId, season, announce = true) {
   const t = await getTitle(titleId);
@@ -149,7 +186,7 @@ export async function startEpisodes(chatId, userId, titleId, season, announce = 
   const data = { titleId, season, name: t.name };
   await setSession(userId, 'add_ep', data);
   if (announce) {
-    await send(chatId, `<b>${esc(t.name)}</b>, ${season}-fasl\n\nQismlarni yuboring, hammasini birdaniga tashlasangiz ham boʻladi. Yuborib boʻlgach <b>Tugatish</b> ni bosing.\n\nRaqamlar yuborilgan tartibda qoʻyiladi. Izohida yoki fayl nomida “5-qism” yoki “S01E05” boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(season) });
+    await send(chatId, `<b>${esc(t.name)}</b>, ${season}-fasl\n\nQismlarni yuboring, hammasini birdaniga tashlasangiz ham boʻladi. Yuborib boʻlgach <b>Tugatish</b> ni bosing.\n\nRaqamlar yuborilgan tartibda qoʻyiladi. Izohida yoki fayl nomida “5-qism” yoki “S01E05” boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(data) });
   }
   return data;
 }
@@ -157,7 +194,7 @@ export async function startEpisodes(chatId, userId, titleId, season, announce = 
 // Qismlar kelayotganda adminga bitta xabar (har biriga emas)
 async function episodeNotice(chatId, userId, s) {
   if (!(await kv.add(`epnote:${userId}`, 1, { ttl: 30 }))) return null;
-  return send(chatId, `📥 Qismlar qabul qilinmoqda. Hammasini yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s.season) });
+  return send(chatId, `📥 Qismlar qabul qilinmoqda. Hammasini yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s) });
 }
 
 // 1,2,3,4,7 -> "1–4, 7"
@@ -175,7 +212,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
   const rows = await inboxRows(userId);
   await kv.delete(`epnote:${userId}`);
   if (!rows.length) {
-    if (prefix) await send(chatId, `${prefix}Qismlarni yuboring. Yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s.season) });
+    if (prefix) await send(chatId, `${prefix}Qismlarni yuboring. Yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s) });
     return 0;
   }
   const args = { ':t': s.titleId, ':s': s.season };
@@ -201,7 +238,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL ORDER BY number', args)).map((r) => r.id);
     if (ids.length) await tasks.enqueue('backupEpisodes', { chat: chatId, ids });
   }
-  await send(chatId, `${prefix}✅ ${s.season}-fasl: ${rows.length} ta qism saqlandi (${ranges(plan.map((p) => p.n))}).\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s.season) });
+  await send(chatId, `${prefix}✅ ${s.season}-fasl: ${rows.length} ta qism saqlandi (${ranges(plan.map((p) => p.n))}).\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s) });
   return rows.length;
 }
 
@@ -245,7 +282,8 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const view = {
     kb: [
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }],
-      t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
+      t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [],
+      t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       [{ t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],

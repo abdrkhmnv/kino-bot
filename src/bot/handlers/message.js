@@ -12,7 +12,7 @@ import { restoreBackup } from '../lib/backup.js';
 
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
-const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'add_ep', 'bc_msg', 'bc_ready']);
+const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready']);
 const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
@@ -42,6 +42,12 @@ async function adminStep(message, text, session) {
     case 'pick_series':
       if (mediaOf(message)) await media.gotMedia(chatId, userId, message, session);
       else await needText(() => media.filterSeries(chatId, text));
+      return true;
+    case 'pick_season':
+      if (mediaOf(message)) await media.gotMedia(chatId, userId, message, session);
+      else if (!/^\d{1,2}(\s*-?\s*fasl)?$/i.test(text) || !(await media.pickSeason(chatId, userId, data.titleId, parseInt(text, 10), session))) {
+        await send(chatId, 'Faslni tugmadan tanlang yoki raqamini yozing. Masalan: <code>2</code>', { kb: [CANCEL] });
+      }
       return true;
     case 'name': await needText(async () => {
       if (await media.renameTitle(chatId, data.id, text)) await clearSession(userId);

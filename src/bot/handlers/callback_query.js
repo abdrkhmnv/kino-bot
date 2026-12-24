@@ -43,13 +43,9 @@ async function adminAction(q, args, answer) {
     case 'guess': { const d = need('add_name'); return d ? media.gotName(chatId, userId, d.guess, d) : answer(OLD, true); }
     case 'toser': { const d = need('add_name'); return d ? media.askSeries(chatId, userId, d, msgId) : answer(OLD, true); }
     case 'type': { const d = need('add_type'); return d ? media.gotType(chatId, userId, a, d, msgId) : answer(OLD, true); }
-    case 'ser': {
-      const pending = need('pick_series');
-      if (!pending) await media.clearInbox(userId);
-      const ep = await media.startEpisodes(chatId, userId, id, await media.lastSeason(id), !pending);
-      if (!ep) return answer('Serial topilmadi.', true);
-      return pending ? media.processInbox(chatId, userId, ep) : null;
-    }
+    case 'ser': return (await media.askSeason(chatId, userId, id, s)) || answer('Serial topilmadi.', true);
+    case 'se': return (await media.pickSeason(chatId, userId, id, Number(args[2]), s)) || answer('Serial topilmadi.', true);
+    case 'sadd': return (await media.addSeason(chatId, userId, id, s)) || answer('Serial topilmadi.', true);
     case 'season': {
       const d = need('add_ep');
       if (!d) return answer(OLD, true);

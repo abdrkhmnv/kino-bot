@@ -33,8 +33,8 @@ export function button(b, plain = false) {
 }
 
 function markup({ kb, rk }, plain) {
-  // Menyu tugma bosilgach yigʻiladi va qoʻlda ham yopiladi; yozish maydoni yonidagi belgi bilan qayta ochiladi
-  if (rk) return { keyboard: rk.map((r) => r.map((b) => button(b, plain))), resize_keyboard: true, one_time_keyboard: true };
+  // Menyu faqat qoʻlda yopiladi va ochiladi (yozish maydoni yonidagi belgi)
+  if (rk) return { keyboard: rk.map((r) => r.map((b) => button(b, plain))), resize_keyboard: true };
   if (kb) return { inline_keyboard: kb.filter((r) => r.length).map((r) => r.map((b) => button(b, plain))) };
   return undefined;
 }

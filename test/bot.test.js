@@ -115,7 +115,7 @@ test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinad
   await tap(OWNER, 'a:epdone');
   assert.deepEqual((await db.all('SELECT number, file_id FROM episodes ORDER BY number')).map((r) => `${r.number}${r.file_id}`), ['1E1', '2E2', '3E3', '4E4', '9E9']);
 
-  await tap(OWNER, 'a:ser:1'); await tap(OWNER, 'a:season:2'); await say(OWNER, video('S2E1')); await tap(OWNER, 'a:epdone');
+  await tap(OWNER, 'a:ser:1'); btn('1-fasl (5 qism)'); await tap(OWNER, btn('Yangi fasl: 2-fasl')); await say(OWNER, video('S2E1')); await tap(OWNER, 'a:epdone');
   await say(USER, 'Seriallar'); await tap(USER, 't:1');
   assert.match(texts(), /2 fasl, 6 qism/);
   assert.equal(of('sendVideo').length, 0, 'serial tanlanganda faqat karta chiqadi');
@@ -149,6 +149,7 @@ test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinad
 test('mavjud serialga qism qoʻshish', async () => {
   await addFilm('Serial', 'serial', 'E1'); await tap(OWNER, 'a:epdone');
   await say(OWNER, video('E2')); await tap(OWNER, 'a:toser'); await tap(OWNER, btn('Serial'));
+  assert.match(texts(), /Qaysi faslga/); await tap(OWNER, btn('1-fasl (1 qism)'));
   assert.equal((await db.get('SELECT file_id FROM episodes WHERE number = 2')).file_id, 'E2');
   clean();
 });
@@ -365,7 +366,7 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.keyboard.map((r) => r.map((b) => b.text));
   assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['💞 Dramalar (0)', '🌸 Animelar (0)'], ['🧸 Multfilmlar (0)', '🔥 Top'], ['❤️ Saqlanganlar (0)']]);
-  assert.ok(!m.reply_markup.is_persistent && m.reply_markup.one_time_keyboard, 'pastki menyu yopiladi');
+  assert.ok(!m.reply_markup.is_persistent && !m.reply_markup.one_time_keyboard, 'pastki menyu faqat qoʻlda yopiladi');
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /jami 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
@@ -541,5 +542,25 @@ test('kod bilan qidiruv yoʻq, anime va drama boʻlimlari, “tez orada” boʻl
   await tap(OWNER, 'a:mt:3'); await tap(OWNER, btn('Seriallar'));
   assert.equal((await db.get('SELECT type FROM titles WHERE id = 3')).type, 'serial');
   assert.match(texts(), /Boʻlimi: Seriallar/);
+  clean();
+});
+
+test('qism qoʻshishda fasl soʻraladi, yangi fasl qoʻshish', async () => {
+  const eps = async () => (await db.all('SELECT season, number, file_id FROM episodes ORDER BY season, number')).map((r) => `${r.season}.${r.number}${r.file_id}`);
+  await addFilm('Serial', 'serial', 'E1'); await tap(OWNER, 'a:epdone');
+  // Boshqarishdan yangi fasl
+  await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Fasl qoʻshish')); assert.match(texts(), /Serial<\/b>, 2-fasl/);
+  await say(OWNER, video('F1')); await tap(OWNER, 'a:epdone');
+  // Fasl tanlanguncha kelgan videolar yoʻqolmaydi
+  await tap(OWNER, 'a:ser:1'); await say(OWNER, video('E2')); await say(OWNER, video('E3')); await tap(OWNER, 'a:se:1:1');
+  assert.match(texts(), /1-fasl: 2 ta qism saqlandi \(2–3\)/);
+  // Yuklash oʻrtasida boshqa faslga oʻtish: kelganlari joyida qoladi
+  await say(OWNER, video('E4')); await tap(OWNER, 'a:ser:1'); btn('1-fasl (4 qism)'); await tap(OWNER, btn('2-fasl (1 qism)'));
+  await say(OWNER, video('F2')); await tap(OWNER, 'a:sadd:1'); assert.match(texts(), /3-fasl/);
+  // Raqam yozib tanlash
+  await tap(OWNER, 'a:ser:1'); await say(OWNER, 'salom'); assert.match(texts(), /raqamini yozing/);
+  await say(OWNER, '5'); assert.match(texts(), /5-fasl/);
+  await say(OWNER, video('G1')); await tap(OWNER, 'a:epdone');
+  assert.deepEqual(await eps(), ['1.1E1', '1.2E2', '1.3E3', '1.4E4', '2.1F1', '2.2F2', '5.1G1']);
   clean();
 });
