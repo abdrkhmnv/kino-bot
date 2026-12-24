@@ -1,4 +1,5 @@
 import { api, db } from 'sdk';
+import { getSetting } from './store.js';
 import { EMOJI_SLOTS } from './config.js';
 
 // ---------- Premium emoji ----------
@@ -102,7 +103,8 @@ export async function editCaption(chatId, messageId, photo, html, view = {}) {
 // Video yoki fayl yuborish. file_id ishlamasa, zaxira kanaldagi nusxasi olinadi.
 // cover: video muqovasi sifatida afisha (faqat video uchun)
 export async function sendMedia(chatId, media, caption, view, storageId, cover = null) {
-  const params = { chat_id: chatId, caption, parse_mode: 'HTML' };
+  // Himoya yoqilgan boʻlsa, Telegram uzatish va saqlashni oʻzi bloklaydi
+  const params = { chat_id: chatId, caption, parse_mode: 'HTML', ...(await getSetting('protect') ? { protect_content: true } : {}) };
   const video = (withCover) => call('sendVideo', {
     ...params, video: media.file_id, supports_streaming: true, ...(withCover ? { cover } : {}),
   }, view);

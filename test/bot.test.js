@@ -564,3 +564,19 @@ test('qism qoʻshishda fasl soʻraladi, yangi fasl qoʻshish', async () => {
   assert.deepEqual(await eps(), ['1.1E1', '1.2E2', '1.3E3', '1.4E4', '2.1F1', '2.2F2', '5.1G1']);
   clean();
 });
+
+test('himoya: video uzatilmaydi va saqlanmaydi, admin oʻchirib-yoqadi', async () => {
+  await addFilm('Tungi reys'); await addFilm('Serial', 'serial', 'E1'); await tap(OWNER, 'a:epdone');
+  await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].protect_content, true, 'boshidan yoqilgan');
+  await tap(USER, 'e:1'); assert.equal(of('sendVideo')[0].protect_content, true);
+  await tap(USER, 'a:prot:0'); await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].protect_content, true, 'begona odam oʻchira olmaydi');
+  // zaxira kanaldagi nusxa ham himoyalangan holda ketadi
+  await db.run("INSERT INTO settings (key, value) VALUES ('storage', '{\"id\":-9,\"title\":\"A\"}')"); await db.run('UPDATE titles SET storage_msg_id = 5 WHERE id = 1');
+  world.fail = (m) => (m === 'sendVideo' ? new BotApiError(400, 'Bad Request: wrong file identifier') : null);
+  await tap(USER, 't:1'); assert.equal(of('copyMessage')[0].protect_content, true);
+  world.fail = null;
+  await tap(OWNER, 'a:set'); await tap(OWNER, btn('ruxsat berish')); assert.match(texts(), /Himoya oʻchiq/);
+  await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].protect_content, undefined);
+  await tap(OWNER, 'a:prot:1'); assert.match(texts(), /Himoya yoqilgan/);
+  clean();
+});

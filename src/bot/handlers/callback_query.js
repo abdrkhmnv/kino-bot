@@ -14,7 +14,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -110,6 +110,7 @@ async function adminAction(q, args, answer) {
     case 'st': await setSession(userId, 'start_text'); return edit(chatId, msgId, `✏️ <b>Start matni</b>\n\nSalomlashishdan keyin chiqadigan matnni yozing (400 belgigacha).\n\nHozirgisi:\n<i>${esc((await manage.startLook()).text || DEFAULT_START)}</i>`, { kb: [CANCEL] });
     case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showSettings(chatId, msgId);
     case 'sv': await clearSession(userId); return home(chatId, q.from);
+    case 'prot': await setSetting('protect', a === '1' || null); await answer(a === '1' ? 'Himoya yoqildi 🔒' : 'Himoya oʻchirildi'); return manage.showSettings(chatId, msgId);
     case 'sn': return manage.showSoon(chatId, msgId);
     case 'snt': await manage.toggleSoon(a); return manage.showSoon(chatId, msgId);
     case 'bn': await clearSession(userId); return manage.showBanners(chatId, msgId);

@@ -126,8 +126,10 @@ export async function showSettings(chatId, msgId) {
   const st = await getSetting('storage');
   const post = await getSetting('post');
   const look = await startLook();
-  const text = `⚙️ <b>Sozlamalar</b>\n\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : 'belgilanmagan'}\nYopiq kanal. Har bir fayl nusxasi va har kuni katalog roʻyxati shu yerga tushadi.\n\n📢 Post kanali: ${post ? `<b>${esc(post.title)}</b>` : 'belgilanmagan'}\n“Botda koʻrish” tugmali postlar shu yerga chiqadi.\n\n🖼 Start: ${look.photo ? 'rasm bor' : 'rasmsiz'}, ${look.text ? 'oʻz matningiz' : 'asl matn'}.`;
+  const protect = await getSetting('protect');
+  const text = `⚙️ <b>Sozlamalar</b>\n\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : 'belgilanmagan'}\nYopiq kanal. Har bir fayl nusxasi va har kuni katalog roʻyxati shu yerga tushadi.\n\n📢 Post kanali: ${post ? `<b>${esc(post.title)}</b>` : 'belgilanmagan'}\n“Botda koʻrish” tugmali postlar shu yerga chiqadi.\n\n🖼 Start: ${look.photo ? 'rasm bor' : 'rasmsiz'}, ${look.text ? 'oʻz matningiz' : 'asl matn'}.\n\n${protect ? '🔒 Himoya yoqilgan: videolarni uzatib ham, saqlab ham boʻlmaydi.' : '🔓 Himoya oʻchiq: videolarni uzatish va saqlash mumkin.'}`;
   const kb = [
+    [protect ? { t: '🔓 Uzatish va saqlashga ruxsat berish', d: 'a:prot:0' } : { t: '🔒 Uzatish va saqlashni taqiqlash', d: 'a:prot:1' }],
     [{ t: '🗄 Zaxira kanalni belgilash', d: 'a:setc:storage' }],
     [{ t: '📢 Post kanalini belgilash', d: 'a:setc:post' }],
     [{ t: '🖼 Start rasmi', d: 'a:sp' }, { t: '✏️ Start matni', d: 'a:st' }],
