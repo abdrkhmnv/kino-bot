@@ -710,3 +710,19 @@ test('kanaldagi nomlar roʻyxati: matndan nom ajratish, belgilash, hisobot', asy
   await tap(USER, 'a:img'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   clean();
 });
+
+test('kanalni koʻrish: Telegram kuttirsa xabar chiqadi, buzuq post jarayonni toʻxtatib qoʻymaydi', async () => {
+  world.chats[SRC] = { id: SRC, type: 'channel', title: 'Manba' };
+  for (let i = 1; i <= 60; i++) srcPost(i, `Pingvin ${i}-qism`);
+  await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/c/1234/60');
+  let hit = 0;
+  world.fail = (m, p) => {
+    if (m === 'forwardMessage' && p.message_id === 30 && !hit++) return new BotApiError(429, 'Too Many Requests', { retry_after: 400 });
+    if (m === 'forwardMessage' && p.message_id === 45) return new BotApiError(500, 'Internal Server Error');
+    return null;
+  };
+  await runQueue(); world.fail = null;
+  assert.ok(of('editMessageText').some((p) => /29 \/ 60[\s\S]*Taxminan 7 daqiqadan keyin oʻzi davom etadi/.test(p.text)));
+  assert.match(texts(), /59<\/b> ta video topildi/);
+  clean();
+});

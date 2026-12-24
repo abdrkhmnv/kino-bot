@@ -1,4 +1,4 @@
-import { api, db, tasks } from 'sdk';
+import { api, db, kv, tasks } from 'sdk';
 import { TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, mediaOf, send } from '../tg.js';
@@ -50,6 +50,9 @@ export async function askSource(chatId, userId, msgId) {
     + 'Kanalda “Kontentni saqlashni taqiqlash” yoqilgan boʻlsa, avval oʻchiring.', { kb: [CANCEL] });
 }
 
+// Telegram koʻp uzatishda kuttiradi: amalda daqiqasiga 40 ta post atrofida
+const eta = (n) => { const m = Math.max(1, Math.ceil(n / 40)); return m < 90 ? `taxminan ${m} daqiqa` : `taxminan ${Math.round(m / 60)} soat`; };
+
 function parseRange(message) {
   const links = [...(message.text || '').matchAll(/t\.me\/(?:c\/(\d+)|([A-Za-z]\w{3,31}))\/(\d+)/g)];
   if (links.length) {
@@ -73,7 +76,7 @@ export async function gotSource(chatId, userId, message) {
     await send(chatId, 'Bu postgacha hammasi koʻrib chiqilgan ✅');
     return showImport(chatId);
   }
-  const m = await send(chatId, `🔎 <b>${esc(chat.title)}</b>: ${fmt(r.to - from + 1)} ta post koʻriladi, taxminan ${Math.max(1, Math.ceil((r.to - from + 1) / 80))} daqiqa.\n\nBu vaqtda shu chatda postlar bir lahza koʻrinib, oʻchib turadi. Bu normal holat.`,
+  const m = await send(chatId, `🔎 <b>${esc(chat.title)}</b>: ${fmt(r.to - from + 1)} ta post koʻriladi, ${eta(r.to - from + 1)}.\n\nBu vaqtda shu chatda postlar bir lahza koʻrinib, oʻchib turadi. Bu normal holat.`,
     { kb: [[{ t: '⏹ Toʻxtatish', d: `a:imstop:${chat.id}`, style: 'danger' }]] });
   await db.run(`INSERT INTO src_channels (chat_id, title, username, next_id, last_id, status, admin_id, progress_msg_id, updated_at)
     VALUES (:c, :t, :u, :n, :l, 'scan', :a, :m, :now)
@@ -116,7 +119,11 @@ export async function scan({ chat, next }) {
       const d = String(e?.description || '').toLowerCase();
       if (e?.code === 429) { delay = (Number(e.parameters?.retry_after) || 15) + 1; break; }
       if (e?.code === 403 || /chat not found|not a member|not enough rights/.test(d)) { stop = d; break; }
-      if (e?.code !== 400) { delay = 30; break; } // tarmoq yoki server xatosi: shu postdan qayta
+      if (e?.code !== 400) { // tarmoq yoki server xatosi: shu postdan qayta, ikkinchi marta ham boʻlsa oʻtkazib yuboriladi
+        if (await kv.add(`scanerr:${chat}:${id}`, 1, { ttl: 86400 })) { delay = 30; break; }
+        locked++;
+        continue;
+      }
       if (/can't be forwarded|restricted|protected/.test(d)) locked++; // qolgani: oʻchirilgan post
     }
   }
@@ -127,10 +134,11 @@ export async function scan({ chat, next }) {
 
   if (!done) {
     await tasks.enqueue('scan', { chat, next: id }, { delay });
-    if (ch.progress_msg_id && Math.floor((next - 1) / SCAN) % 3 === 0) {
+    const wait = delay > 40; // Telegram kuttirgan: xabarda koʻrinsin
+    if (ch.progress_msg_id && (wait || Math.floor((next - 1) / SCAN) % 3 === 0)) {
       const { n } = await db.get('SELECT count(*) AS n FROM src_posts WHERE chat_id = :c', { ':c': chat });
       try {
-        await edit(ch.admin_id, ch.progress_msg_id, `🔎 <b>${esc(ch.title)}</b>: ${fmt(id - 1)} / ${fmt(ch.last_id)} post koʻrildi\nTopilgan video: <b>${fmt(n)}</b>`,
+        await edit(ch.admin_id, ch.progress_msg_id, `🔎 <b>${esc(ch.title)}</b>: ${fmt(id - 1)} / ${fmt(ch.last_id)} post koʻrildi\nTopilgan video: <b>${fmt(n)}</b>\nQoldi: ${eta(ch.last_id - id + 1)}${wait ? `\n\n⏳ Telegram tezlikni chekladi. Taxminan ${Math.ceil(delay / 60)} daqiqadan keyin oʻzi davom etadi, hech narsa bosish shart emas.` : ''}`,
           { kb: [[{ t: '⏹ Toʻxtatish', d: `a:imstop:${chat}`, style: 'danger' }]], strict: true });
       } catch (_) { /* keyingi safar */ }
     }
