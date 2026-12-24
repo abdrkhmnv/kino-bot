@@ -65,6 +65,20 @@ await say(OWNER, { photo: [{ file_id: 'POSTER' }], caption: '101' });
 await tap(USER, 't:1');
 check(calls().filter((c) => c.method === 'sendVideo').at(-1).p.cover === 'POSTER', 'afisha video muqovasi boʻldi');
 
+// kanaldan yuklash: navbat va haqiqiy D1 orqali
+const until = async (re) => { for (let i = 0; i < 80; i++) { const c = calls().filter((x) => re.test(x.p.text || '')).at(-1); if (c) return c; await sleep(500); } return null; };
+await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/testkanal/1 https://t.me/testkanal/45');
+check(await until(/45<\/b> ta video topildi/), 'kanal koʻrib chiqildi: 45 ta video');
+await tap(OWNER, 'a:imn'); await say(OWNER, 'Import0\nImport1\nImport2\nYoqserial');
+const rep = await until(/qism qoʻshiladi/);
+const saveBtn = rep?.p.reply_markup.inline_keyboard.flat().find((b) => /Saqlash: 3 serial, 45 qism/.test(b.text));
+check(saveBtn, 'hisobot: 3 serial, 45 qism');
+if (saveBtn) await tap(OWNER, saveBtn.callback_data);
+check(await until(/Saqlandi:<\/b> 3 ta serial, 45 ta qism/), 'import saqlandi');
+await post({ channel_post: { message_id: 60, date: 0, chat: { id: -100, type: 'channel' }, caption: 'Import1 1-fasl 60-qism', video: { file_id: 'CH60' } } });
+check(calls().some((c) => /60-qism kanaldan qoʻshildi/.test(c.p.text || '')), 'yangi post oʻzi qoʻshildi');
+await tap(OWNER, 'a:imuk:1');
+
 // broadcast navbat orqali
 for (let i = 0; i < 45; i++) await say(1000 + i, '/start');
 await tap(OWNER, 'a:bc'); await say(OWNER, 'Yangi kino!'); await tap(OWNER, 'a:bsend');

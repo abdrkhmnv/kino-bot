@@ -12,6 +12,10 @@ async function resolveChannel(message, needPost) {
   const m = (message.text || '').trim().match(/^(?:https?:\/\/t\.me\/|@)([A-Za-z]\w{3,31})\/?$/);
   const ref = origin?.type === 'channel' ? origin.chat.id : m ? `@${m[1]}` : null;
   if (!ref) return { error: 'Kanalning @username ini yozing yoki kanaldan bitta post forward qiling.' };
+  return checkChannel(ref, needPost);
+}
+// Kanal bormi va bot u yerda adminmi
+export async function checkChannel(ref, needPost = false) {
   try {
     const chat = await api.getChat({ chat_id: ref });
     if (chat.type !== 'channel') return { error: 'Bu kanal emas. Kanal yuboring.' };

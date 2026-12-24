@@ -115,8 +115,11 @@ export async function sendMedia(chatId, media, caption, view, storageId, cover =
       return await video(false); // muqova qabul qilinmasa, muqovasiz
     }
   } catch (e) {
-    if (isGone(e) || !storageId || !media.storage_msg_id) throw e;
-    return call('copyMessage', { ...params, from_chat_id: storageId, message_id: media.storage_msg_id }, view);
+    if (isGone(e)) throw e;
+    if (storageId && media.storage_msg_id) return call('copyMessage', { ...params, from_chat_id: storageId, message_id: media.storage_msg_id }, view);
+    // Kanaldan yuklangan qism: asl postdan nusxa
+    if (media.src_chat_id) return call('copyMessage', { ...params, from_chat_id: media.src_chat_id, message_id: media.src_msg_id }, view);
+    throw e;
   }
 }
 

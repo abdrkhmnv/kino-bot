@@ -10,11 +10,12 @@ import {
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
+import * as im from '../lib/admin/importer.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -70,6 +71,20 @@ async function adminAction(q, args, answer) {
       });
     }
     case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [BACK] });
+    case 'im': await clearSession(userId); return im.showImport(chatId, msgId);
+    case 'imc': return im.askSource(chatId, userId, msgId);
+    case 'imstop': await im.stopScan(id); await answer('Toʻxtatildi'); return im.showImport(chatId, msgId);
+    case 'ima': await im.toggleAuto(id); return im.showImport(chatId, msgId);
+    case 'imn': return im.askNames(chatId, userId, msgId);
+    case 'imd': return (await im.showDetail(chatId, id, Number(args[2]))) || answer('Bu hisobot eskirgan.', true);
+    case 'imt': if (!(await im.toggleOption(id, args[2]))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '🔎 Qayta hisoblanmoqda…');
+    case 'ims': if (!(await im.confirmImport(id))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '💾 Saqlanmoqda. Tugagach xabar beraman.');
+    case 'imq': await im.cancelImport(id); return edit(chatId, msgId, 'Bekor qilindi, hech narsa saqlanmadi.', { kb: [BACK] });
+    case 'imu': return (await im.askUndo(chatId, id, msgId)) || answer('Bekor qiladigan narsa yoʻq.', true);
+    case 'imuk': await im.undoImport(id); return edit(chatId, msgId, 'Yuklash bekor qilindi ✅', { kb: [BACK] });
+    case 'bm': return im.showMove(chatId, userId, msgId);
+    case 'bmt': return im.showMoveList(chatId, userId, a, Number(args[2]), msgId);
+    case 'bmm': await media.setSection(Number(args[2]), a); await answer('Oʻtkazildi ✅'); return im.showMoveList(chatId, userId, a, Number(args[3]), msgId);
     case 'mt': return media.askSection(chatId, id, msgId);
     case 'mts': await media.setSection(id, args[2]); await answer('Oʻtkazildi ✅'); return media.showManage(chatId, id, msgId);
     case 'post': return media.askPost(chatId, userId, id);

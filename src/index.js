@@ -3,15 +3,18 @@ import message from './bot/handlers/message.js';
 import callbackQuery from './bot/handlers/callback_query.js';
 import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
+import channelPost from './bot/handlers/channel_post.js';
+import scan from './bot/tasks/scan.js';
+import importRun from './bot/tasks/importRun.js';
 import broadcast from './bot/tasks/broadcast.js';
 import watchdog from './bot/tasks/watchdog.js';
 import backup from './bot/tasks/backup.js';
 import backupEpisodes from './bot/tasks/backupEpisodes.js';
 
 const HANDLERS = {
-  message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest,
+  message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest, channel_post: channelPost,
 };
-const TASKS = { broadcast, watchdog, backup, backupEpisodes };
+const TASKS = { broadcast, watchdog, backup, backupEpisodes, scan, importRun };
 
 // Cron vaqtlari wrangler.jsonc bilan bir xil boʻlsin
 const CRONS = { '*/5 * * * *': 'watchdog', '0 22 * * *': 'backup' };

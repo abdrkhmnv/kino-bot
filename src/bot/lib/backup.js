@@ -4,7 +4,7 @@ import { getSetting } from './store.js';
 
 const TABLES = {
   titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover'],
-  episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover'],
+  episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id'],
   channels: ['chat_id', 'title', 'url', 'active', 'created_at'],
   emojis: ['slot', 'custom_id'],
   settings: ['key', 'value'],
@@ -57,7 +57,7 @@ export async function restoreBackup(fileId) {
   for (const [t, cols] of Object.entries(TABLES)) {
     const key = KEYS[t];
     for (const row of data[t] || []) {
-      const args = Object.fromEntries(cols.map((c) => [`:${c}`, row[c] ?? null]));
+      const args = Object.fromEntries(cols.map((c) => [`:${c}`, row[c] ?? (c === 'src_msg_id' ? 0 : null)]));
       if (t === 'episodes') { // boshqa id bilan yozilgan shu qism toʻqnashmasin
         list.push(['DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n AND id <> :i',
           { ':t': row.title_id, ':s': row.season, ':n': row.number, ':i': row.id }]);

@@ -9,7 +9,7 @@ export async function reset() {
   const dir = new URL('../migrations/', import.meta.url);
   for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
-  world.fail = null; world.files.clear();
+  world.fail = null; world.files.clear(); world.posts = {};
 }
 const plain = (r) => (r ? { ...r } : null);
 export const db = {
@@ -56,7 +56,12 @@ const special = {
   getChatMember: ({ chat_id, user_id }) => (user_id === 1 ? { status: 'administrator', can_post_messages: true }
     : { status: world.members.has(`${chat_id}:${user_id}`) ? 'member' : 'left' }),
   getFileContent: (id) => world.files.get(id),
-  answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
+  forwardMessage: ({ from_chat_id, message_id }) => {
+    const p = world.posts?.[`${from_chat_id}/${message_id}`];
+    if (!p) throw new BotApiError(400, 'Bad Request: message to forward not found');
+    return { message_id: ++mid, ...p };
+  },
+  deleteMessages: () => true, answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
 };
 function validate(method, p) {
   const kb = p.reply_markup?.inline_keyboard;
@@ -68,13 +73,13 @@ function validate(method, p) {
   if (kb && (kb.some((r) => !r.length || r.length > 8) || kb.flat().length > 100)) throw new BotApiError(400, 'Bad Request: bad keyboard');
   const t = p.text ?? p.caption;
   if (method === 'sendMessage' && !t) throw new BotApiError(400, 'Bad Request: message text is empty');
-  if (t && t.length > (p.text ? 4096 : 1024)) throw new BotApiError(400, 'Bad Request: message is too long');
+  if (t && t.length > (p.text ? 4096 : 1024) && t.replace(/<[^>]*>/g, '').length > (p.text ? 4096 : 1024)) throw new BotApiError(400, 'Bad Request: message is too long');
   if (t && p.parse_mode === 'HTML') {
     const open = [];
     for (const [, end, tag] of t.matchAll(/<(\/?)([a-z-]+)[^>]*>/g)) {
       if (!end) open.push(tag); else if (open.pop() !== tag) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
     }
-    if (open.length || /<(?!\/?(b|i|code|pre|tg-emoji|blockquote)\b)/.test(t)) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
+    if (open.length || /<(?!\/?(b|i|code|pre|tg-emoji|blockquote|a)\b)/.test(t)) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
   }
 }
 export const api = new Proxy({}, {

@@ -198,7 +198,7 @@ async function episodeNotice(chatId, userId, s) {
 }
 
 // 1,2,3,4,7 -> "1–4, 7"
-function ranges(nums) {
+export function ranges(nums) {
   const out = [];
   for (const n of [...nums].sort((a, b) => a - b)) {
     const last = out[out.length - 1];
@@ -227,7 +227,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
   }
   await db.batch([
     ...plan.map(({ r, n }) => [`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, auto) VALUES (:t, :s, :n, :k, :f, :v, :m, 0)
-      ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, cover = :v, src_msg_id = :m, storage_msg_id = NULL`,
+      ON CONFLICT(title_id, season, number) DO UPDATE SET kind = :k, file_id = :f, cover = :v, src_msg_id = :m, storage_msg_id = NULL, src_chat_id = NULL, import_id = NULL`,
     { ...args, ':n': n, ':k': r.kind, ':f': r.file_id, ':v': r.cover || null, ':m': r.msg_id }]),
     // Serialning afishasi boʻlmasa, birinchi muqovali qism afisha boʻladi
     ...(rows.some((r) => r.cover) ? [['UPDATE titles SET poster = :p WHERE id = :t AND poster IS NULL', { ':t': s.titleId, ':p': rows.find((r) => r.cover).cover }]] : []),
@@ -235,7 +235,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
   ]);
   // Zaxira kanalga nusxa fon vazifasida, 10 tadan
   if (await storageId()) {
-    const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL ORDER BY number', args)).map((r) => r.id);
+    const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL AND src_chat_id IS NULL ORDER BY number', args)).map((r) => r.id);
     if (ids.length) await tasks.enqueue('backupEpisodes', { chat: chatId, ids });
   }
   await send(chatId, `${prefix}✅ ${s.season}-fasl: ${rows.length} ta qism saqlandi (${ranges(plan.map((p) => p.n))}).\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s) });

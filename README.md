@@ -38,6 +38,8 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 ## Foydalanuvchi
 
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
+- **Kanaldan yuklash**: bot admin boʻlgan kanaldagi aralash videolarni serial nomlari roʻyxati boʻyicha fasl va qismlarga yigʻadi (takrorlarsiz, eng yaxshi sifatlisi), yangi qismlarni oʻzi qoʻshadi
+- Koʻp medianing boʻlimini birdaniga almashtirish
 - Serial: rasm va maʼlumot kartasi, tagida fasl va qism tugmalari; har bir qism alohida xabar boʻlib keladi
 - Nomi bilan qidirish (lotin yoki kirill)
 - Hafta topi, saqlanganlar, ulashish havolasi

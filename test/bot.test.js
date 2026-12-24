@@ -6,6 +6,10 @@ import onCallback from '../src/bot/handlers/callback_query.js';
 import onChatMember from '../src/bot/handlers/my_chat_member.js';
 import onJoinRequest from '../src/bot/handlers/chat_join_request.js';
 import broadcastTask from '../src/bot/tasks/broadcast.js';
+import scanTask from '../src/bot/tasks/scan.js';
+import importTask from '../src/bot/tasks/importRun.js';
+import onChannelPost from '../src/bot/handlers/channel_post.js';
+import { matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
 import backupEpisodesTask from '../src/bot/tasks/backupEpisodes.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
@@ -578,5 +582,107 @@ test('himoya: video uzatilmaydi va saqlanmaydi, admin oʻchirib-yoqadi', async (
   await tap(OWNER, 'a:set'); await tap(OWNER, btn('ruxsat berish')); assert.match(texts(), /Himoya oʻchiq/);
   await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].protect_content, undefined);
   await tap(OWNER, 'a:prot:1'); assert.match(texts(), /Himoya yoqilgan/);
+  clean();
+});
+
+test('kanal posti matnidan fasl, qism va nomni aniqlash', () => {
+  const p = (t) => { const r = parseEpisode(t); return `${r.season}/${r.num}`; };
+  for (const [t, want] of [
+    ['Pingvin 2-fasl 5-qism', '2/5'], ['Pingvin\nFasl: 2\nQism: 5', '2/5'], ['Pingvin fasl 2 qism 5', '2/5'], ['5-qism 2-fasl', '2/5'], ['Пингвин 2 фасл 5 қисм', '2/5'],
+    ['Pingvin S02E05 1080p', '2/5'], ['Pingvin_s1e12.mkv', '1/12'], ['Сезон 3 Серия 14', '3/14'], ['3 сезон 14 серия', '3/14'], ['1-fasl | Qism 7', '1/7'], ['12-qism', 'null/12'],
+    ['Pingvin 1x05', '1/5'], ['640x360 5-qism', 'null/5'], ['1-fasl 5-6-qism', '1/5'], ['Treyler 1080p', 'null/null'], ['Pingvin 2024 1-mavsum 3-qismi', '1/3'],
+  ]) assert.equal(p(t), want, t);
+  const m = matchName;
+  for (const t of ['🎬 Pingvin 2-fasl 5-qism', 'Serial: Pingvin | uzbek tilida', 'ПИНГВИН 1-фасл', '#pingvin 5qism', 'Pingvin seriali', 'Pingvin.S01E02.1080p.mkv', 'Yangi serial Pingvin (2024)', 'Pingvin - 5-qism']) assert.equal(m(t, 'Pingvin'), '', t);
+  assert.equal(m('Naruto Shippuden 5-qism', 'Naruto'), 'shippuden'); assert.equal(m('Boruto: Naruto Next', 'Naruto'), 'next'); assert.equal(m('Qora Pingvin 1-fasl', 'Pingvin'), 'qora');
+  assert.equal(m('Pingvin 2 1-fasl 3-qism', 'Pingvin'), '2'); assert.equal(m('Pingvin 2 1-fasl 3-qism', 'Pingvin 2'), ''); assert.equal(m('Pingvinlar oroli', 'Pingvin'), null);
+  assert.equal(m("O'gay ona 3-qism", 'Oʻgay ona'), '');
+  assert.deepEqual(parseNames('1. Pingvin\n• Goblin = Гоблин\n\npingvin\n1917'), [['Pingvin'], ['Goblin', 'Гоблин'], ['1917']]);
+});
+
+const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); } };
+const SRC = -1001234;
+const srcPost = (id, caption, extra = {}) => { world.posts[`${SRC}/${id}`] = { caption, video: { file_id: `V${id}`, width: 1920, height: 1080, file_size: 1000, ...extra } }; };
+
+test('kanaldan yuklash: aralash postlar, takror va past sifat, hisobot, saqlash, bekor qilish', async () => {
+  world.chats[SRC] = { id: SRC, type: 'channel', title: 'Manba' };
+  srcPost(3, 'Pingvin 1-fasl 2-qism', { width: 640, height: 360 });
+  srcPost(4, 'Goblin 1-fasl 1-qism\nJanri: fantastika');
+  srcPost(5, 'Pingvin 2-fasl 1-qism');
+  srcPost(7, 'Pingvin 1-fasl 1-qism', { width: 854, height: 480 });
+  world.posts[`${SRC}/8`] = { text: 'Reklama' };
+  srcPost(9, 'Pingvin 1-fasl 2-qism', { cover: [{ file_id: 'C9' }] });
+  srcPost(10, 'Pingvin 1-fasl 2-qism', { file_size: 500 });
+  srcPost(25, 'Pingvin 1-fasl 4-qism');
+  srcPost(26, 'Pingvin 1-fasl 4-qism rus tilida', { file_size: 9000 });
+  srcPost(30, 'Naruto Shippuden 1-fasl 1-qism'); srcPost(31, 'Naruto 1-fasl 1-qism'); srcPost(32, 'Pingvin treyler');
+  await addFilm('Goblin', 'serial', 'OLD'); await tap(OWNER, 'a:epdone');
+
+  await tap(USER, 'a:im'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  await tap(OWNER, 'a:im'); await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/c/1234/45');
+  assert.match(texts(), /45 ta post/);
+  world.fail = (mth, p) => (mth === 'forwardMessage' && p.message_id === 25 && !world.hit ? (world.hit = 1, new BotApiError(429, 'Too Many Requests', { retry_after: 3 })) : null);
+  await runQueue(); world.fail = null;
+  assert.match(texts(), /11<\/b> ta video topildi/, '429 dan keyin ham hech narsa tushib qolmaydi');
+  assert.equal(of('deleteMessages').flatMap((p) => p.message_ids).length, 12, 'uzatilgan postlar tozalanadi');
+
+  await tap(OWNER, 'a:imn'); await say(OWNER, 'Pingvin\nGoblin\nNaruto\nYoʻq serial'); await runQueue();
+  const rep = texts();
+  assert.match(rep, /1\. Pingvin<\/b>\n1-fasl: 1–2, 4 <i>\(yoʻq: 3\)<\/i>\n2-fasl: 1\n♻️ 3 ta takror tashlandi, ⚠️ 1 tasi past sifat, 1 ta raqamsiz/);
+  assert.match(rep, /2\. Goblin<\/b> \(botda bor\)\n1-fasl: 1\n1 tasi botda bor/);
+  assert.match(rep, /3\. Naruto[\s\S]*❓ 1 ta shubhali \(yonida: shippuden\)/); assert.match(rep, /Topilmadi \(1 ta\)<\/b>\nYoʻq serial/);
+  assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 1, 'tasdiqlanmaguncha hech narsa saqlanmaydi');
+  const save = btn('Saqlash: 2 serial, 5 qism');
+  await tap(OWNER, 'a:imd:1:0'); assert.match(texts(), /<a href="https:\/\/t\.me\/c\/1234\/9">2<\/a>/); assert.match(texts(), />1<\/a>⚠️/);
+  await tap(OWNER, save); await tap(OWNER, save); await runQueue();
+  assert.match(texts(), /Saqlandi:<\/b> 2 ta serial, 5 ta qism/);
+  const eps = async (n) => (await db.all('SELECT e.season, e.number, e.file_id FROM episodes e JOIN titles t ON t.id = e.title_id WHERE t.name = :n ORDER BY e.season, e.number', { ':n': n })).map((e) => `${e.season}.${e.number}${e.file_id}`);
+  assert.deepEqual(await eps('Pingvin'), ['1.1V7', '1.2V9', '1.4V25', '2.1V5'], 'eng yaxshi nusxa, oʻzbekchasi');
+  assert.deepEqual(await eps('Goblin'), ['1.1OLD']); assert.deepEqual(await eps('Naruto'), ['1.1V31']);
+  assert.equal((await db.get("SELECT poster FROM titles WHERE name = 'Pingvin'")).poster, 'C9');
+
+  // file_id ishlamasa, asl postdan nusxa ketadi
+  const ep = await db.get("SELECT id FROM episodes WHERE file_id = 'V9'");
+  world.fail = (mth) => (mth === 'sendVideo' ? new BotApiError(400, 'Bad Request: wrong file identifier') : null);
+  await tap(USER, `e:${ep.id}`); assert.deepEqual([of('copyMessage')[0].from_chat_id, of('copyMessage')[0].message_id], [SRC, 9]);
+  world.fail = null;
+
+  // Yangi post oʻzi qoʻshiladi, boshqa kanal va notanish nom eʼtiborsiz
+  const post = (chat, id, caption) => { calls.length = 0; return onChannelPost({ message_id: id, chat: { id: chat, type: 'channel' }, caption, video: { file_id: `V${id}`, width: 1280, height: 720 } }); };
+  await post(SRC, 46, 'Pingvin 2-fasl 2-qism'); assert.match(texts(), /Pingvin<\/b>: 2-fasl 2-qism kanaldan qoʻshildi/);
+  await post(SRC, 47, 'Pingvin oroli 2-fasl 3-qism'); await post(-100999, 48, 'Pingvin 2-fasl 4-qism'); assert.equal(calls.length, 0);
+  assert.equal((await db.get('SELECT next_id FROM src_channels')).next_id, 48);
+
+  await tap(OWNER, 'a:im'); await tap(OWNER, btn('Oxirgi yuklashni bekor')); await tap(OWNER, btn('Ha, oʻchirish'));
+  assert.deepEqual((await db.all('SELECT name FROM titles ORDER BY id')).map((t) => t.name), ['Goblin', 'Pingvin'], 'keyin qoʻshilgan qismi bor serial qoladi');
+  assert.deepEqual(await eps('Pingvin'), ['2.2V46']);
+  clean();
+});
+
+test('kanaldan yuklash: shubhalilarni olish, borini almashtirish, himoyalangan kanal, 50 ta nom', async () => {
+  world.chats['@manba'] = { id: SRC, type: 'channel', title: 'Manba', username: 'manba' };
+  const names = Array.from({ length: 50 }, (_, i) => `Serial${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}`);
+  names.forEach((n, i) => { srcPost(2 * i + 1, `${n} 1-fasl 1-qism`); srcPost(2 * i + 2, `${n} 1-fasl 2-qism`); });
+  srcPost(101, 'Naruto Shippuden 1-fasl 1-qism'); srcPost(102, 'Naruto kundaligi 1-fasl 2-qism');
+  await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/manba/1 https://t.me/manba/102'); await runQueue();
+  await tap(OWNER, 'a:imn'); await say(OWNER, names.join('\n')); await runQueue();
+  await tap(OWNER, btn('Saqlash: 50 serial, 100 qism')); await runQueue();
+  assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 50); assert.equal((await db.get('SELECT count(*) AS n FROM episodes')).n, 100);
+
+  await tap(OWNER, 'a:imn'); await say(OWNER, `Naruto\nNaruto Shippuden\n${names[0]}`); await runQueue();
+  await tap(OWNER, btn('Shubhalilarni ham')); await runQueue();
+  assert.match(texts(), /1\. Naruto<\/b>\n1-fasl: 2/, 'roʻyxatdagi uzunroq nomning posti aralashmaydi');
+  await tap(OWNER, btn('Botda borlarini ham')); await runQueue();
+  btn('Saqlash: 3 serial, 4 qism'); await tap(OWNER, btn('Bekor qilish'));
+  assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 50);
+
+  // Boʻlimlarga ajratish: bosib va roʻyxat bilan
+  await tap(OWNER, 'a:bm'); await tap(OWNER, btn('Animelar')); await tap(OWNER, btn('Serialaa')); btn('Serialab');
+  await say(OWNER, 'Serialab\nSerialac\nBunaqasi yoʻq'); assert.match(texts(), /2 ta media <b>Animelar<\/b>[\s\S]*Topilmadi: Bunaqasi yoʻq/);
+  assert.equal((await db.get("SELECT count(*) AS n FROM titles WHERE type = 'anime'")).n, 3);
+
+  world.fail = (mth) => (mth === 'forwardMessage' ? new BotApiError(400, "Bad Request: message can't be forwarded") : null);
+  await db.run('DELETE FROM src_posts'); await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/manba/1 https://t.me/manba/5'); await runQueue();
+  assert.match(texts(), /Kontentni saqlashni taqiqlash/);
   clean();
 });
