@@ -1,0 +1,31 @@
+# Qoʻlda ishga tushiriladi: navbat va kanalni koʻrish holati. Faqat sonlar chiqadi, nom va matnlar emas.
+name: Diagnostika
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Baza holati
+        run: |
+          id=$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log(l.find(x=>x.name==="kino-bot").uuid)})')
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+          q() { npx wrangler d1 execute kino-bot --remote --json --command "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const r of JSON.parse(s.slice(s.indexOf("[")))) for(const x of r.results) console.log(JSON.stringify(x))})'; }
+          q "SELECT status, next_id, last_id, locked, updated_at - unixepoch() AS upd, (SELECT count(*) FROM src_posts p WHERE p.chat_id = c.chat_id) AS videos FROM src_channels c"
+          q "SELECT id, status, seq, pos, tries, updated_at - unixepoch() AS upd FROM imports ORDER BY id DESC LIMIT 3"
+          q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
+      - name: Navbat xatolari (jonli)
+        run: |
+          (timeout 420 npx wrangler tail kino-bot --format json || true) | node -e '
+            let b="";process.stdin.on("data",d=>{b+=d;let i;while((i=b.indexOf("\n}\n"))>=0){const t=b.slice(0,i+2);b=b.slice(i+3);try{const e=JSON.parse(t);
+            if(e.event&&(e.event.queue||e.event.cron))console.log(e.event.queue?"queue":"cron "+e.event.cron,e.outcome,"cpu",e.cpuTime,"wall",e.wallTime,JSON.stringify(e.exceptions.map(x=>x.message)),JSON.stringify(e.logs.map(l=>l.message)).slice(0,300))}catch{}}})'
