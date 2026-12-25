@@ -90,7 +90,7 @@ async function applyBrand(chat) {
     if (EMOJI_SLOTS[key]) for (const c of [EMOJI_SLOTS[key][0], ...(ALIKE[key] || '')]) map.set(`c:${bare(c)}`, id);
   });
   await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
-  await loadEmojis();
+  await loadEmojis(true);
   await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin, <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [BACK] });
 }
 

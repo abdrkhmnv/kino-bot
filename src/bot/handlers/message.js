@@ -129,7 +129,7 @@ async function adminStep(message, text, session) {
       try {
         const r = await restoreBackup(message.document.file_id);
         await clearSession(userId);
-        await loadEmojis();
+        await loadEmojis(true);
         await send(chatId, `Tiklandi ✅\nMedia: ${r.titles}, qismlar: ${r.episodes}`);
       } catch (e) { await send(chatId, `Tiklanmadi: ${esc(e?.description || e?.message)}`, { kb: [CANCEL] }); }
       return true;

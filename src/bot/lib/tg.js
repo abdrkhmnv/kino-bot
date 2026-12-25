@@ -1,12 +1,18 @@
-import { api, db } from 'sdk';
+import { api, cache, db } from 'sdk';
 import { getSetting } from './store.js';
 import { em, mapButton, mapHtml, setEmojis } from './emoji.js';
 
 export { em };
 
 // ---------- Emojilar: hamma xabar va tugma shu yerdan oʻtadi (emoji.js) ----------
-export async function loadEmojis() {
-  setEmojis(await db.all('SELECT slot, custom_id FROM emojis'));
+// Har bir xabarda 90+ qator oʻqilmasin: roʻyxat bitta yozuvda saqlanadi. Emoji oʻzgarsa, fresh = true bilan yangilanadi.
+export async function loadEmojis(fresh = false) {
+  let rows = fresh ? null : await cache.get('emojis');
+  if (!rows) {
+    rows = await db.all('SELECT slot, custom_id FROM emojis');
+    await cache.set('emojis', rows, { ttl: 3600 });
+  }
+  setEmojis(rows);
 }
 
 // Tugma: { t: matn, s: emoji joyi, d: callback_data, url, style }

@@ -1,4 +1,4 @@
-import { db, kv } from 'sdk';
+import { cache, db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
@@ -17,14 +17,25 @@ const MENU_KEYS = new Map(Object.entries(MENU_TEXT).map(([s, t]) => [t, s]));
 const LEAD = /^(?:[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]|[#*0-9]?\uFE0F?\u20E3|\uFE0F|\u200D)+\s*/u;
 export const menuKey = (text) => MENU_KEYS.get(String(text).replace(LEAD, '').replace(/\s*\(\d[\d\s]*\)$/, '')) || null;
 
-async function counts(userId) {
+// Umumiy sonlar va yangi qoʻshilganlar: har /start da butun katalog sanalmasin. Admin koʻrganda darhol yangilanadi.
+async function totals(userId, soon) {
+  const open = Object.keys(TYPES).filter((k) => !soon[k]);
+  const key = `totals:${open.join()}`;
+  const old = await isAdmin(userId) ? null : await cache.get(key);
+  if (old) return old;
   const types = await db.all('SELECT type, count(*) AS n FROM titles GROUP BY type');
-  const n = Object.fromEntries(types.map((r) => [r.type, r.n]));
   const eps = await db.get('SELECT count(*) AS n FROM episodes');
-  const fav = await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId });
+  const fresh = await db.all(`SELECT name FROM titles WHERE type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY id DESC LIMIT 3`);
+  const now = { types: Object.fromEntries(types.map((r) => [r.type, r.n])), eps: eps.n, fresh: fresh.map((r) => r.name) };
+  await cache.set(key, now, { ttl: 180 });
+  return now;
+}
+async function counts(userId) {
   const soon = await soonSections();
+  const all = await totals(userId, soon);
+  const fav = await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId });
   // “Tez orada” boʻlimlarda son oʻrniga null
-  return { ...Object.fromEntries(Object.keys(TYPES).map((k) => [k, soon[k] ? null : n[k] || 0])), eps: eps.n, saqla: fav.n };
+  return { ...Object.fromEntries(Object.keys(TYPES).map((k) => [k, soon[k] ? null : all.types[k] || 0])), eps: all.eps, saqla: fav.n, fresh: all.fresh };
 }
 
 // Hali ochilmagan boʻlimlar: admin → Sozlamalar → “Tez orada” boʻlimlari
@@ -49,8 +60,6 @@ export async function dropOldMenu(chatId) {
 export async function home(chatId, from, msg = null) {
   const userId = from?.id ?? chatId;
   const c = await counts(userId);
-  const open = Object.keys(TYPES).filter((k) => c[k] != null);
-  const fresh = await db.all(`SELECT name FROM titles WHERE type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY id DESC LIMIT 3`);
   const look = await getSetting('start') || {};
   const name = esc(cut(from?.first_name || 'doʻstim', 40));
   let text = `<blockquote>${em('salom')} Assalomu alaykum, <b>${name}</b>!</blockquote>\n`
@@ -59,8 +68,8 @@ export async function home(chatId, from, msg = null) {
     + (c.eps ? `${em('qism')} Jami qismlar: <b>${fmt(c.eps)}</b> ta\n` : '')
     + `${em('saqla')} Saqlanganlarim: <b>${fmt(c.saqla)}</b> ta</blockquote>`;
   const base = text;
-  if (fresh.length) {
-    text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
+  if (c.fresh.length) {
+    text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${c.fresh.map((t) => `• <code>${esc(t)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
   const view = { kb: await menuKeyboard(userId, c) };
   if (msg) return swap(chatId, msg, msg.photo && text.length > 1024 ? base : text, view.kb, look.photo);
@@ -149,10 +158,17 @@ export async function showFavorites(chatId, userId, page = 1, msg = null) {
     [...numbers(rows, from), pager('fav', p, pages), [MENU_BTN]], photo);
 }
 
-export const weekTop = (limit) => db.all(
-  `SELECT t.id, t.name, t.info, t.year, count(*) AS n FROM views v JOIN titles t ON t.id = v.title_id
-   WHERE v.created_at >= :w GROUP BY t.id ORDER BY n DESC, t.id DESC LIMIT :l`,
-  { ':w': nowSec() - 7 * 86400, ':l': limit });
+// Hafta topi butun haftalik koʻrishlarni sanaydi, shuning uchun 3 soatda bir marta hisoblanadi
+export async function weekTop(limit) {
+  let rows = await cache.get('top');
+  if (!rows) {
+    rows = await db.all(
+      `SELECT t.id, t.name, t.info, t.year, v.n FROM (SELECT title_id, count(*) AS n FROM views WHERE created_at >= :w GROUP BY title_id) v
+       JOIN titles t ON t.id = v.title_id ORDER BY v.n DESC, t.id DESC LIMIT 10`, { ':w': nowSec() - 7 * 86400 });
+    if (rows.length) await cache.set('top', rows, { ttl: 10800 });
+  }
+  return rows.slice(0, limit);
+}
 
 export async function showTop(chatId) {
   const rows = await weekTop(10);
@@ -174,7 +190,11 @@ async function shareButton(t) {
   return { s: 'ulash', t: 'Ulashish', url: `https://t.me/share/url?url=${link}&text=${encodeURIComponent(t.name)}` };
 }
 async function rateButton(titleId) {
-  const r = await db.get('SELECT avg(stars) AS a, count(*) AS n FROM ratings WHERE title_id = :t', { ':t': titleId });
+  let r = await cache.get(`rate:${titleId}`);
+  if (!r) {
+    r = await db.get('SELECT avg(stars) AS a, count(*) AS n FROM ratings WHERE title_id = :t', { ':t': titleId });
+    await cache.set(`rate:${titleId}`, r, { ttl: 21600 });
+  }
   return { s: 'baho', t: r.n ? `Baho: ${r.a.toFixed(1)} (${fmt(r.n)})` : 'Baholash', d: `r:${titleId}` };
 }
 
@@ -198,6 +218,7 @@ export async function rate(userId, titleId, stars) {
   if (![1, 2, 3, 4, 5].includes(stars) || !(await getTitle(titleId))) return false;
   await db.run('INSERT INTO ratings (user_id, title_id, stars, created_at) VALUES (:u, :t, :s, :now) ON CONFLICT(title_id, user_id) DO UPDATE SET stars = :s, created_at = :now',
     { ':u': userId, ':t': titleId, ':s': stars, ':now': nowSec() });
+  await cache.delete(`rate:${titleId}`);
   return true;
 }
 export async function restoreCard(chatId, msgId, userId, titleId) {
@@ -205,8 +226,10 @@ export async function restoreCard(chatId, msgId, userId, titleId) {
   return t ? editKb(chatId, msgId, { kb: await cardKb(userId, t) }) : null;
 }
 
+// Bitta odam bir serialni ketma-ket koʻrsa, 6 soat ichida bitta koʻrish (Top va statistika uchun)
 async function logView(userId, titleId) {
-  await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :now)', { ':u': userId, ':t': titleId, ':now': nowSec() });
+  await db.run(`INSERT INTO views (user_id, title_id, created_at) SELECT :u, :t, :now
+    WHERE NOT EXISTS (SELECT 1 FROM views WHERE user_id = :u AND title_id = :t AND created_at > :now - 21600)`, { ':u': userId, ':t': titleId, ':now': nowSec() });
   await db.run('UPDATE titles SET views = views + 1 WHERE id = :t', { ':t': titleId });
 }
 

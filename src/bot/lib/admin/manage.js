@@ -111,7 +111,8 @@ export async function saveLink(chatId, d, name) {
   const title = cut(String(name).replace(/\s+/g, ' ').trim(), 60);
   const old = await db.get('SELECT chat_id FROM channels WHERE url = :u AND chat_id > 0', { ':u': d.url });
   // Haqiqiy chat raqamlari manfiy, shuning uchun musbat son toʻqnashmaydi
-  await db.run(UPSERT, { ':c': old?.chat_id ?? Date.now(), ':t': title, ':u': d.url, ':k': d.kind, ':r': 0, ':now': nowSec() });
+  const last = (await db.get('SELECT max(chat_id) AS n FROM channels')).n || 0;
+  await db.run(UPSERT, { ':c': old?.chat_id ?? Math.max(Date.now(), last + 1), ':t': title, ':u': d.url, ':k': d.kind, ':r': 0, ':now': nowSec() });
   await clearSession(chatId);
   await send(chatId, `${KIND_ICON[d.kind]} <b>${esc(title)}</b> qoʻshildi ✅\nHavolasi bosilsa, bajarilgan hisoblanadi.`);
   return showChannels(chatId);
@@ -176,7 +177,7 @@ export async function gotEmoji(chatId, userId, message, ref) {
   if (!t || !e) return send(chatId, 'Bitta emoji yuboring: oddiy yoki premium.', { kb: [CANCEL] });
   await db.batch([saveEmoji(t.key, e)]);
   await clearSession(userId);
-  await loadEmojis();
+  await loadEmojis(true);
   await send(chatId, `${target(ref).show} <b>${t.name}</b>: almashtirildi.`);
   return backTo(chatId, ref);
 }
@@ -185,7 +186,7 @@ export async function hideEmoji(chatId, userId, ref) {
   if (!t) return null;
   await db.batch([saveEmoji(t.key, null)]);
   await clearSession(userId);
-  await loadEmojis();
+  await loadEmojis(true);
   await send(chatId, `<b>${t.name}</b>: endi emojisiz chiqadi.`);
   return backTo(chatId, ref);
 }
@@ -212,14 +213,14 @@ export async function gotEmojiBulk(chatId, userId, message) {
   if (!jobs.length) return send(chatId, `${miss.length ? `Botda bunday emoji yoʻq: ${miss.join(' ')}\n\n` : ''}Har qator <code>🔥 ⚡</code> koʻrinishida boʻlsin: avval botdagi emoji, keyin yangisi.`, { kb: [CANCEL] });
   await db.batch(jobs.slice(0, 90));
   await clearSession(userId);
-  await loadEmojis();
+  await loadEmojis(true);
   await send(chatId, `Emojilar almashtirildi.${miss.length ? ` Botda yoʻq: ${miss.join(' ')}` : ''}`);
   return showEmojis(chatId);
 }
 export async function resetEmoji(ref = null) {
   if (ref) await db.run('DELETE FROM emojis WHERE slot = :s', { ':s': target(ref)?.key || '' });
   else await db.run('DELETE FROM emojis');
-  await loadEmojis();
+  await loadEmojis(true);
 }
 
 // ---------- Adminlar (faqat asosiy admin) ----------

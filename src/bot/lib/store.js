@@ -9,7 +9,8 @@ export async function touchUser(from) {
     `INSERT INTO users (tg_id, first_name, username, created_at, last_active_at, bot_blocked)
      VALUES (:id, :n, :u, :now, :now, 0)
      ON CONFLICT(tg_id) DO UPDATE SET first_name = :n, username = :u,
-       last_active_at = :now, bot_blocked = 0, blocked_at = NULL`,
+       last_active_at = :now, bot_blocked = 0, blocked_at = NULL
+     WHERE last_active_at < :now - 600 OR bot_blocked = 1 OR first_name IS NOT :n OR username IS NOT :u`, // har bosishda yozmaydi
     { ':id': from.id, ':n': from.first_name || '', ':u': from.username || null, ':now': now },
   );
 }
