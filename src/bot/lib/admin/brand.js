@@ -72,11 +72,13 @@ async function applyBrand(chat) {
 }
 
 // Fon vazifasi: rasmlar 20 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
-export async function runBrand({ chat, k, ids, apply = false }) {
+// Telegram "Too Many Requests" desa, yuklangan rasmlar saqlanib, aytilgan vaqtdan keyin oʻzi davom etadi
+const MAX_WAITS = 12;
+export async function runBrand({ chat, k, ids, apply = false, waits = 0 }) {
   const s = SETS[k];
+  const next = [...ids];
   try {
     if (await exists(await setName(k))) { await (apply ? applyBrand(chat) : showBrand(chat)); return; }
-    const next = [...ids];
     for (const [, data] of s.items.slice(ids.length, ids.length + PART)) {
       const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
       const f = await api.uploadStickerFile({ user_id: OWNER_ID, sticker_format: s.format, sticker: new InputFile(bytes, `s.${s.ext}`, { type: s.mime }) });
@@ -90,6 +92,13 @@ export async function runBrand({ chat, k, ids, apply = false }) {
     }
     await (apply ? applyBrand(chat) : showBrand(chat));
   } catch (e) {
+    const wait = Number(e?.parameters?.retry_after) || 0;
+    if (e?.code === 429 && wait && waits < MAX_WAITS) {
+      console.error('brand', `kutish ${wait}s, ${next.length}/${s.items.length}`);
+      await tasks.enqueue('brand', { chat, k, ids: next, apply, waits: waits + 1 }, { delay: wait + 5 });
+      if (!waits) await send(chat, `⏳ Telegram ${Math.ceil(wait / 60)} daqiqacha kutishni soʻradi. ${s.name} keyin oʻzi davom etadi (${next.length}/${s.items.length} yuklandi), hech narsa bosish shart emas.`);
+      return;
+    }
     console.error('brand', e?.description || e);
     await send(chat, `❌ ${s.name} yaratilmadi: ${esc(e?.description || e?.message)}`, { kb: [[{ t: '🔄 Qayta urinish', d: `a:brg:${k}` }], BACK] });
   }
