@@ -141,7 +141,7 @@ test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinad
   await tap(USER, press(e1, '9'), { video: { file_id: 'E1' } });
   const e9 = of('sendVideo')[0];
   assert.equal(e9.video, 'E9', 'har bir qism alohida xabar'); assert.equal(names(e9)[0].at(-1), '◆ 9');
-  assert.equal(of('deleteMessage').length, 1, 'avvalgi qism oʻchadi'); assert.ok(!calls.some((c) => c.method.startsWith('edit')));
+  assert.equal(of('deleteMessage').length, 0, 'avvalgi qism qoladi'); assert.ok(!calls.some((c) => c.method.startsWith('edit')));
   await tap(USER, press(e9, '🔄 Fasllar'), { video: { file_id: 'E9' } });
   const list = of('editMessageReplyMarkup')[0];
   assert.deepEqual(names(list), [['🎥 ◆ 1-fasl', '🎥 2-fasl'], ['◀️ Qismlar', '✖️ Yopish']]);
@@ -898,9 +898,9 @@ test('menyu xabar tagida, eski pastki menyu olib tashlanadi, tanlanganda roʻyxa
   await tap(USER, btn('Seriallar')); assert.match(texts(), /Seriallar roʻyxati/); assert.ok(gone());
   await tap(USER, btn('1')); assert.match(texts(), /Nomi:<\/b> Pingvin/); assert.ok(gone(), 'serial tanlandi: roʻyxat oʻchadi');
   await tap(USER, btn('1-fasl')); assert.equal(of('sendVideo')[0].video, 'E1'); assert.ok(!gone(), 'fasl tanlanganda karta qoladi');
-  await tap(USER, btn('2'), { video: { file_id: 'E1' } }); assert.equal(of('sendVideo')[0].video, 'E2'); assert.ok(gone(), 'qism tanlandi: avvalgi qism oʻchadi');
+  await tap(USER, btn('2'), { video: { file_id: 'E1' } }); assert.equal(of('sendVideo')[0].video, 'E2'); assert.ok(!gone(), 'avvalgi qism chatda qoladi');
   world.fail = (m) => (m === 'sendVideo' ? new BotApiError(500, 'x') : null); const err = console.error; console.error = () => {};
-  await tap(USER, 'e:1', { video: { file_id: 'E2' } }); console.error = err; world.fail = null; assert.ok(!gone(), 'yangisi kelmasa, eskisi oʻchmaydi');
+  await addFilm('Kino'); await tap(USER, 't:2'); console.error = err; world.fail = null; assert.ok(!gone(), 'yangisi kelmasa, eskisi oʻchmaydi');
   for (const k of ['qidiruv', 'top', 'saqla', 'qosh', 'kino']) { await tap(USER, `m:${k}`); assert.ok(buttons().some((b) => b.callback_data === 'home'), k); }
   await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Koʻrish')); assert.ok(!gone());
   clean();

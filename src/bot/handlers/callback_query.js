@@ -245,10 +245,7 @@ export default async function (q) {
       await answer(`Rahmat! Bahoyingiz: ${n[1]} ⭐`);
       await restoreCard(chatId, msgId, userId, n[0]);
     }
-    else if (cmd === 'e') {
-      await openEpisode(chatId, userId, n[0]);
-      if (q.message.video || q.message.document) await remove(chatId, msgId); // avvalgi qism oʻchadi, serial kartasi qoladi
-    }
+    else if (cmd === 'e') await openEpisode(chatId, userId, n[0]); // avvalgi qismlar chatda qoladi
     else if (cmd === 'f') {
       const t = await getTitle(n[0]);
       if (!t) return void await answer('Bu media oʻchirilgan.', true);
