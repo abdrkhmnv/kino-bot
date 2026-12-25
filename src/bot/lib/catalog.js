@@ -61,9 +61,7 @@ export async function home(chatId, from) {
   if (fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const kb = await menuKeyboard(userId, c);
-  if (await isAdmin(userId)) kb.push([{ t: '🛠 Admin panel', d: 'a:home' }]); // faqat adminlarda
-  const view = { kb };
+  const view = { kb: await menuKeyboard(userId, c) };
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
     try { return await sendPhoto(chatId, look.photo, caption, view); } catch (e) { if (isGone(e)) throw e; }

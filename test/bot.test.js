@@ -797,13 +797,12 @@ test('AI: IMDb havolasi, kino, roʻyxat bilan asl nomlar, boʻsh javobda ikkinch
   clean();
 });
 
-test('pastki Menu tugmasi yoʻq, Admin panel tugmasi faqat adminlarda', async () => {
-  await say(USER, '/start'); assert.ok(!buttons().some((b) => /Admin panel/.test(b.text)));
+test('/admin buyrugʻi menyuda faqat adminlarda koʻrinadi', async () => {
+  await say(USER, '/start'); assert.equal(of('setMyCommands').length, 0);
   await say(USER, '/admin'); assert.ok(!/Admin panel/.test(texts()));
-  await say(OWNER, '/start'); assert.equal(btn('Admin panel'), 'a:home');
-  assert.equal(of('setMyCommands').length, 0);
-  await tap(OWNER, 'a:home', { photo: [{ file_id: 'P' }] }); assert.ok(of('deleteMessage').length); assert.match(texts(), /Admin panel/);
-  await say(OWNER, '/admin'); assert.match(texts(), /Admin panel/);
+  await say(OWNER, '/start'); assert.deepEqual(of('setMyCommands').map((c) => [c.scope, c.commands.map((x) => x.command)]), [[{ type: 'chat', chat_id: OWNER }, ['start', 'admin']]]);
+  await tap(OWNER, 'a:ada'); await say(OWNER, String(USER)); assert.equal(of('setMyCommands')[0].scope.chat_id, USER);
+  await tap(OWNER, `a:add_x:${USER}`); assert.equal(of('deleteMyCommands')[0].scope.chat_id, USER);
   clean();
 });
 

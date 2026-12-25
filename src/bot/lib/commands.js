@@ -1,12 +1,19 @@
 import { api, db } from 'sdk';
 import { OWNER_ID } from './config.js';
 
-// Telegramning pastdagi “Menu” tugmasi buyruqlar roʻyxati boʻlsa chiqadi, shuning uchun roʻyxat hammada boʻshatiladi.
-// /start va /admin yozilsa, avvalgidek ishlaydi; adminlarda /start tagida “Admin panel” tugmasi bor.
-export async function clearMenus() {
-  await api.deleteMyCommands({});
+// Telegramdagi “Menu” tugmasi. Oddiy foydalanuvchida faqat /start, adminlarning oʻz chatida /admin ham koʻrinadi
+const START = { command: 'start', description: 'Bosh menyu' };
+const ADMIN = { command: 'admin', description: 'Admin panel' };
+
+export async function setAdminMenu(id, on = true) {
+  const scope = { type: 'chat', chat_id: id };
+  try {
+    if (on) await api.setMyCommands({ commands: [START, ADMIN], scope }); else await api.deleteMyCommands({ scope });
+  } catch (_) { /* odam botni hali ochmagan: /start yoki /admin bosganda qoʻyiladi */ }
+}
+
+export async function setMenus() {
+  await api.setMyCommands({ commands: [START] });
   const rows = await db.all('SELECT tg_id FROM admins LIMIT 20');
-  for (const id of new Set([OWNER_ID, ...rows.map((r) => r.tg_id)])) {
-    try { await api.deleteMyCommands({ scope: { type: 'chat', chat_id: id } }); } catch (_) { /* odam botni hali ochmagan */ }
-  }
+  for (const id of new Set([OWNER_ID, ...rows.map((r) => r.tg_id)])) await setAdminMenu(id);
 }

@@ -6,6 +6,7 @@ import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
 import { dropOldMenu, home, menuKey, openSection, openTitle, search } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
+import { setAdminMenu } from '../lib/commands.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
 import * as media from '../lib/admin/media.js';
 import * as ai from '../lib/admin/ai.js';
@@ -162,6 +163,7 @@ export default async function (message) {
     const session = await getSession(userId);
 
     if (admin) {
+      if (cmd === '/admin' || cmd === '/start') await setAdminMenu(userId);
       if (cmd === '/admin') { await clearSession(userId); await media.clearInbox(userId); return await showPanel(chatId, userId); }
       if (cmd === '/cancel') { await clearSession(userId); await media.clearInbox(userId); return await send(chatId, 'Bekor qilindi.'); }
       // Menyu tugmasi va /start boshlangan amalni toʻxtatadi
