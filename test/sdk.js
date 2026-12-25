@@ -63,7 +63,10 @@ const special = {
     if (!p) throw new BotApiError(400, 'Bad Request: message to forward not found');
     return { message_id: ++mid, ...p };
   },
-  deleteMessages: () => true, answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
+  deleteMessages: () => true,
+  uploadStickerFile: () => ({ file_id: `up${++mid}` }),
+  createNewStickerSet: ({ name }) => { (world.sets ??= new Set()).add(name); return true; },
+  getStickerSet: ({ name }) => { if (!world.sets?.has(name)) throw new BotApiError(400, 'Bad Request: STICKERSET_INVALID'); return { name }; }, answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
 };
 function validate(method, p) {
   const kb = p.reply_markup?.inline_keyboard;

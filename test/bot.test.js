@@ -9,6 +9,7 @@ import broadcastTask from '../src/bot/tasks/broadcast.js';
 import scanTask from '../src/bot/tasks/scan.js';
 import importTask from '../src/bot/tasks/importRun.js';
 import onChannelPost from '../src/bot/handlers/channel_post.js';
+import brandTask from '../src/bot/tasks/brand.js';
 import aiTask from '../src/bot/tasks/aiRun.js';
 import nameTask from '../src/bot/tasks/nameList.js';
 import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
@@ -600,7 +601,7 @@ test('kanal posti matnidan fasl, qism va nomni aniqlash', () => {
   assert.deepEqual(parseNames('1. Pingvin\n• Goblin = Гоблин\n\npingvin\n1917'), [['Pingvin'], ['Goblin', 'Гоблин'], ['1917']]);
 });
 
-const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); if (t.name === 'nameList') await nameTask(t.input); if (t.name === 'aiRun') await aiTask(t.input); } };
+const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); if (t.name === 'nameList') await nameTask(t.input); if (t.name === 'aiRun') await aiTask(t.input); if (t.name === 'brand') await brandTask(t.input); } };
 const SRC = -1001234;
 const srcPost = (id, caption, extra = {}) => { world.posts[`${SRC}/${id}`] = { caption, video: { file_id: `V${id}`, width: 1920, height: 1080, file_size: 1000, ...extra } }; };
 
@@ -837,8 +838,8 @@ test('emojilar: kodda ishlatilgan har bir emoji sozlamada bor', async () => {
   const { EMOJI_ADMIN, EMOJI_SLOTS, EMOJI_USER } = await import('../src/bot/lib/config.js');
   const root = new URL('../src/bot/', import.meta.url);
   const known = new Set([...Object.values(EMOJI_SLOTS), ...EMOJI_USER, ...EMOJI_ADMIN].map((x) => x[0].replace(/\uFE0F/g, '')));
-  const skip = new Set(['🎥', '©', '®']); // yordamchi matn va misollar
-  for (const f of readdirSync(root, { recursive: true }).filter((x) => x.endsWith('.js') && !x.endsWith('emoji.js'))) {
+  const skip = new Set(['🎨', '🎥', '©', '®']); // yordamchi matn va misollar
+  for (const f of readdirSync(root, { recursive: true }).filter((x) => x.endsWith('.js') && !/(emoji|brandAssets)\.js$/.test(x))) {
     for (const m of readFileSync(new URL(f.replaceAll('\\\\', '/'), root), 'utf8').matchAll(/\p{Extended_Pictographic}/gu)) assert.ok(known.has(m[0]) || skip.has(m[0]), `${m[0]} (${f})`);
   }
 });
@@ -868,5 +869,19 @@ test('baholash, asosiy menyu, qoʻshimcha: tasodifiy, yordam, donat, kabinet, re
   await tap(USER, 'q:cab'); assert.match(texts(), /Baholangan:<\/b> 1 ta\n<b>Taklif qilingan:<\/b> 1 kishi/);
   // Umumiy rasm rasmi yoʻq boʻlimda chiqadi
   await tap(OWNER, 'a:bns:umumiy'); await say(OWNER, { photo: [{ file_id: 'UM' }] }); await say(USER, 'Seriallar'); assert.equal(of('sendPhoto')[0].photo, 'UM');
+  clean();
+});
+
+test('CineGo toʻplami: emoji va stikerlar yaratiladi, tugmalar oʻzgarmaydi', async () => {
+  world.sets = new Set();
+  await tap(USER, 'a:brg:e'); assert.equal(queue.length, 0);
+  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Emoji toʻplamini yaratish')); await runQueue();
+  const set = of('createNewStickerSet')[0];
+  assert.equal(set.name, 'cinego_emoji_by_kinotest_bot'); assert.equal(set.sticker_type, 'custom_emoji'); assert.equal(set.stickers.length, 40);
+  assert.equal(new Set(set.stickers.map((x) => x.sticker)).size, 40); assert.equal(of('uploadStickerFile').length, 40);
+  assert.ok(buttons().some((b) => b.url === 'https://t.me/addemoji/cinego_emoji_by_kinotest_bot'));
+  await tap(OWNER, btn('Stiker toʻplamini yaratish')); await runQueue(); assert.equal(of('createNewStickerSet')[0].stickers.length, 6);
+  await tap(OWNER, 'a:brg:s'); assert.equal(queue.length, 0, 'ikkinchi marta yaratilmaydi');
+  assert.equal((await db.get('SELECT count(*) AS n FROM emojis')).n, 0);
   clean();
 });
