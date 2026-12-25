@@ -10,27 +10,42 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - name: Manbalar
-        run: npm run -s sources
-      - name: Baza holati
+      - name: Emoji holati (faqat oʻqish)
         run: |
           id=$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log(l.find(x=>x.name==="kino-bot").uuid)})')
           sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
           q() { npx wrangler d1 execute kino-bot --remote --json --command "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const r of JSON.parse(s.slice(s.indexOf("[")))) for(const x of r.results) console.log(JSON.stringify(x))})'; }
-          q "SELECT status, next_id, last_id, locked, updated_at - unixepoch() AS upd, (SELECT count(*) FROM src_posts p WHERE p.chat_id = c.chat_id) AS videos FROM src_channels c"
-          q "SELECT id, status, seq, pos, tries, updated_at - unixepoch() AS upd FROM imports ORDER BY id DESC LIMIT 3"
-          q "SELECT status, ok, kind, sum(original IS NULL) AS nooriginal, sum(source IS NULL) AS nosource, sum(descr IS NULL) AS nodescr, count(*) AS n FROM ai_items GROUP BY status, ok, kind"
-          q "SELECT count(*) AS emojis, sum(custom_id NOT LIKE '=%') AS premium FROM emojis"
-          q "SELECT type, multi, count(*) AS n, sum(descr IS NOT NULL) AS descr FROM titles GROUP BY type, multi"
-          q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
-      - name: Navbat xatolari (jonli)
+          q "SELECT slot, custom_id FROM emojis"
+          q "SELECT key, value FROM kv WHERE key LIKE 'brand%'"
+          ids=$(npx wrangler d1 execute kino-bot --remote --json --command "SELECT custom_id FROM emojis WHERE custom_id NOT LIKE '=%'" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s.slice(s.indexOf("[")));console.log(JSON.stringify(r[0].results.map(x=>x.custom_id)))})')
+          IDS="$ids" node -e '
+            const t = process.env.BOT_TOKEN; const ids = JSON.parse(process.env.IDS || "[]");
+            const call = async (m, p) => (await fetch(`https://api.telegram.org/bot${t}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(p || {}) })).json();
+            (async () => {
+              const me = (await call("getMe")).result; console.log("bot", me.username);
+              for (const slug of ["cinego_jonli", "cinego_emoji", "cinego_stiker"]) {
+                const r = await call("getStickerSet", { name: `${slug}_by_${me.username}` });
+                if (!r.ok) { console.log(slug, "YOQ:", r.description); continue; }
+                const st = r.result.stickers;
+                console.log(slug, r.result.sticker_type, "soni", st.length, "custom_id", st.filter(x => x.custom_emoji_id).length, "animated", st.filter(x => x.is_animated).length, "birinchi", st[0]?.emoji, st[0]?.custom_emoji_id);
+              }
+              if (ids.length) { const r = await call("getCustomEmojiStickers", { custom_emoji_ids: ids.slice(0, 200) });
+                console.log("bazadagi premium:", r.ok ? r.result.map(x => [x.emoji, x.custom_emoji_id, x.set_name, x.is_animated ? "animated" : x.is_video ? "video" : "static"].join(" ")).join(" | ") : r.description); }
+            })();'
+      - name: Cloudflare loglari (brand)
+        continue-on-error: true
         run: |
-          (timeout 170 npx wrangler tail kino-bot --format json || true) | node -e '
-            let b="";process.stdin.on("data",d=>{b+=d;let i;while((i=b.indexOf("\n}\n"))>=0){const t=b.slice(0,i+2);b=b.slice(i+3);try{const e=JSON.parse(t);
-            if(e.event&&(e.event.queue||e.event.cron))console.log(e.event.queue?"queue":"cron "+e.event.cron,e.outcome,"cpu",e.cpuTime,"wall",e.wallTime,JSON.stringify(e.exceptions.map(x=>x.message)),JSON.stringify(e.logs.map(l=>l.message)).slice(0,300))}catch{}}})'
+          acc="$CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$acc" ] || acc=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result[0].id))')
+          to=$(($(date +%s)*1000)); from=$((to-3*3600*1000))
+          curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
+            "https://api.cloudflare.com/client/v4/accounts/$acc/workers/observability/telemetry/query" \
+            -d "{\"queryId\":\"diag-brand\",\"timeframe\":{\"from\":$from,\"to\":$to},\"view\":\"events\",\"limit\":50,\"parameters\":{\"needle\":{\"value\":\"brand\",\"isRegex\":false,\"matchCase\":false},\"filters\":[{\"key\":\"\$metadata.service\",\"operation\":\"eq\",\"type\":\"string\",\"value\":\"kino-bot\"}]}}" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);if(!j.success){console.log("xato",JSON.stringify(j.errors));return;}const ev=j.result?.events?.events||[];console.log("hodisalar",ev.length);for(const e of ev)console.log(new Date(e.timestamp).toISOString(),JSON.stringify(e.$metadata?.message||e.source).slice(0,400))}catch(e){console.log("javob",s.slice(0,300))}})'
