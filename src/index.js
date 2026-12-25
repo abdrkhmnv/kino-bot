@@ -6,6 +6,7 @@ import chatJoinRequest from './bot/handlers/chat_join_request.js';
 import { OWNER_ID } from './bot/lib/config.js';
 import { startPack } from './bot/lib/admin/brand.js';
 import { setMenus } from './bot/lib/commands.js';
+import { openLink, saveOrigin } from './bot/lib/links.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
 import brand from './bot/tasks/brand.js';
@@ -32,6 +33,7 @@ async function setup(origin) {
     allowed_updates: Object.keys(HANDLERS),
     max_connections: 40,
   });
+  await saveOrigin(origin);
   await setMenus();
   // Bir marta: CineGo stikerlari toʻplami yaratiladi
   if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
@@ -56,6 +58,13 @@ export default {
         try { await HANDLERS[type](update[type], { update }); } catch (e) { console.error(type, e?.description || e?.stack || e); }
       }
       return new Response('ok');
+    }
+
+    // Majburiy obunadagi bot va ijtimoiy tarmoq havolalari: bosilgani yoziladi, keyin asl manzil ochiladi
+    if (request.method === 'GET' && url.pathname.startsWith('/go/')) {
+      const to = await openLink(url.pathname);
+      return to ? new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+        : new Response('Havola topilmadi', { status: 404 });
     }
 
     // GitHub Actions har yuklashdan keyin shu manzilni chaqirib, webhookni oʻrnatadi

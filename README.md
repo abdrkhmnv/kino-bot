@@ -33,7 +33,9 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 1. **Sozlamalar → Zaxira kanal:** yangi yopiq kanal oching, botni admin qiling, kanaldan bitta post forward qiling. Buni media yuklashdan **oldin** qiling, aks holda oldingi fayllar nusxasi tushmaydi.
 2. **Sozlamalar → Post kanali:** kino kanalingiz.
-3. **Majburiy obuna → Kanal qoʻshish:** bot har bir kanalda admin boʻlishi shart. Yopiq kanal uchun bot zayavkali havola yaratadi: odam soʻrov yuborishi bilan oʻtadi, soʻrovni qabul qilish shart emas.
+3. **Majburiy obuna → Qoʻshish:**
+   - kanal yoki guruh (ochiq, yopiq, zayavkali): bot u yerda admin boʻlishi shart, aʼzolik tekshiriladi. Zayavkalida soʻrov yuborilgani kifoya, qabul qilish shart emas;
+   - boshqa Telegram bot (referal havola ham) va ijtimoiy tarmoq havolasi: havola bosilgani hisoblanadi, u yerdagi obuna tekshirilmaydi.
 
 ## Foydalanuvchi
 
@@ -55,7 +57,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 | Media qoʻshish | Video → nomi → turi. Videoni panelsiz yuborsangiz ham boʻladi |
 | Statistika | odamlar, faollik, bloklaganlar, yuborilgan media, hafta topi |
 | Broadcast | avval koʻrish, tasdiqlash, jarayon, toʻxtatish, hisobot |
-| Majburiy obuna | kanal qoʻshish, yoqish/oʻchirish, bot orqali kelganlar soni |
+| Majburiy obuna | kanal, guruh, bot, ijtimoiy tarmoq qoʻshish, yoqish/oʻchirish, bot orqali kelganlar soni |
 | Emojilar | 10 ta emojini premium emojiga almashtirish |
 | Soʻrovlar | odamlar izlab topolmagan nomlar |
 | Adminlar, Sozlamalar | faqat asosiy admin (`src/bot/lib/config.js` → `OWNER_ID`) |

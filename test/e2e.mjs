@@ -39,6 +39,16 @@ check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.
 await say(USER, 'тунги');
 check(calls().some((c) => /Topildi: 1 ta/.test(c.p.text || '')), 'kirillcha qidiruv');
 
+// majburiy obuna: havola Worker orqali ochiladi va hisoblanadi
+await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/misol_bot?start=ref1'); await tap(OWNER, 'a:chn');
+await say(USER, '/start');
+const gate = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1).p.reply_markup.inline_keyboard;
+const hop = await fetch(gate[0][0].url, { redirect: 'manual' });
+check(hop.status === 302 && hop.headers.get('location') === 'https://t.me/misol_bot?start=ref1', `havola: ${hop.status}`);
+check((await fetch('http://localhost:8787/go/99/1/' + 'a'.repeat(20), { redirect: 'manual' })).status === 404, 'nomaʼlum havola: 404');
+await tap(USER, 'sub'); check(/Yangi qoʻshilganlar/.test(calls().at(-1).p.text || '') || calls().slice(-3).some((c) => /Seriallar/.test(c.p.text || '')), 'havola bosilgach yoʻl ochiq');
+await tap(OWNER, 'a:chd:1');
+
 // serial: batch orqali tartiblash
 await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla'); await tap(OWNER, 'a:type:serial');
 for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });

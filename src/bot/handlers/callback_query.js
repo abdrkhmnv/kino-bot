@@ -132,6 +132,8 @@ async function adminAction(q, args, answer) {
 
     case 'ch': return manage.showChannels(chatId, msgId);
     case 'cha': return manage.askChannel(chatId, userId, msgId);
+    case 'chk': { const d = need('ch_kind'); return d ? manage.pickEntry(chatId, d, id === 1) : answer(OLD, true); }
+    case 'chn': { const d = need('ch_name'); return d ? manage.saveLink(chatId, d, d.name) : answer(OLD, true); }
     case 'cht': await manage.toggleChannel(id); return manage.showChannels(chatId, msgId);
     case 'chd': await manage.deleteChannel(id); await answer('Roʻyxatdan olindi'); return manage.showChannels(chatId, msgId);
 
@@ -206,7 +208,7 @@ export default async function (q) {
       if (missing.length) {
         const v = gateView(missing);
         if (cmd === 'sub') {
-          await answer('Hali hamma kanalga qoʻshilmadingiz.', true);
+          await answer('Hali hammasi bajarilmadi. Qolganlari xabarda koʻrsatilgan.', true);
           await edit(chatId, msgId, v.text, { kb: v.kb });
         } else await send(chatId, v.text, { kb: v.kb });
         return;

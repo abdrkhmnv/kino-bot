@@ -99,9 +99,9 @@ test('majburiy obuna: havola obunadan keyin aynan oʻsha kinoni ochadi', async (
   await tap(USER, 'sub');
   assert.equal(of('sendVideo')[0].video, 'f-Tungi reys');
   await tap(OWNER, 'a:ch');
-  assert.match(btn('Kanal 1: +1'), /a:cht:1/);
+  assert.match(btn('🟢 📢 Kanal 1: +1'), /a:cht:1/);
   await tap(OWNER, 'a:cht:1');
-  btn('⚪️ Kanal 1');
+  btn('⚪️ 📢 Kanal 1');
   await say(888, '/start');
   assert.match(texts(), /Assalomu alaykum/);
   clean();
@@ -294,7 +294,7 @@ test('tahrirlash, oʻchirish, guruhda jim turish', async () => {
 test('yopiq kanalga zayavka yuborgan odam oʻtadi', async () => {
   await addFilm('Bir');
   world.chats['-77'] = { id: -77, type: 'channel', title: 'Yopiq' };
-  await tap(OWNER, 'a:cha'); await say(OWNER, { forward_origin: { type: 'channel', chat: { id: -77 } } });
+  await tap(OWNER, 'a:cha'); await say(OWNER, { forward_origin: { type: 'channel', chat: { id: -77 } } }); assert.equal(of('createChatInviteLink').length, 0); await tap(OWNER, btn('Zayavka bilan'));
   assert.equal(of('createChatInviteLink')[0].creates_join_request, true);
   await say(USER, '/start 101'); assert.equal(of('sendVideo').length, 0);
   await onJoinRequest({ chat: { id: -77 }, from: { id: USER } });
@@ -946,5 +946,43 @@ test('start xabari Qoʻshimchaga va ortga oʻchmasdan oʻzgaradi', async () => {
   await tap(USER, 'm:qosh'); quiet(); await tap(USER, 'q:ref'); quiet(); await tap(USER, 'home:e'); quiet();
   // Boshqa tugmalar avvalgidek
   await tap(USER, 'm:serial'); assert.equal(of('deleteMessage').length, 1);
+  clean();
+});
+
+test('majburiy obuna: guruh, bot va ijtimoiy tarmoq havolalari', async () => {
+  const { openLink, saveOrigin } = await import('../src/bot/lib/links.js');
+  await addFilm('Bir'); await saveOrigin('https://bot.dev');
+  const list = async () => (await db.all('SELECT kind, title, url, req FROM channels ORDER BY id')).map((r) => Object.values(r).join('|'));
+  // Bot (referal havola) va ijtimoiy tarmoq
+  await tap(OWNER, 'a:cha'); assert.ok(buttons().some((b) => /\?startgroup&admin=/.test(b.url)) && buttons().some((b) => /\?startchannel&admin=/.test(b.url)));
+  await say(OWNER, 'https://t.me/Misol_bot?start=ref_1'); await tap(OWNER, btn('Shu nom: @Misol_bot')); assert.match(texts(), /qoʻshildi/);
+  await tap(OWNER, 'a:cha'); await say(OWNER, 'instagram.com/cinego'); btn('Shu nom: Instagram'); await say(OWNER, 'Bizning Instagram');
+  // Yopiq guruh: bot admin qilingach oʻzi soʻraydi. Begona odam yoki boshqa payt bot jim turadi
+  world.chats['-1009'] = { id: -1009, type: 'supergroup', title: 'Guruh' };
+  const admin = (id) => { calls.length = 0; return onChatMember({ chat: { id: -1009, type: 'supergroup' }, from: { id }, new_chat_member: { status: 'administrator' } }); };
+  await admin(OWNER); assert.equal(calls.length, 0);
+  await tap(OWNER, 'a:cha'); await admin(USER); assert.equal(calls.length, 0);
+  await admin(OWNER); await tap(OWNER, btn('Darhol')); assert.ok(!of('createChatInviteLink')[0].creates_join_request);
+  world.chats['@ochiq'] = { id: -1010, type: 'supergroup', title: 'Ochiq guruh', username: 'ochiq', join_by_request: true };
+  await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/ochiq/15');
+  assert.deepEqual(await list(), ['bot|@Misol_bot|https://t.me/Misol_bot?start=ref_1|0', 'link|Bizning Instagram|https://instagram.com/cinego|0', 'group|Guruh|https://t.me/+abc|0', 'group|Ochiq guruh|https://t.me/ochiq|1']);
+  // Yaroqsizlari
+  await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/+AbCd'); assert.match(texts(), /tekshirib boʻlmaydi/); await say(OWNER, 'salom'); assert.match(texts(), /Tushunmadim/); await say(OWNER, 'javascript:alert(1)'); assert.match(texts(), /Tushunmadim/); await tap(OWNER, 'a:cancel');
+
+  await say(USER, '/start 101'); assert.match(texts(), /👥 guruhlarga qoʻshiling\n🤖 botga kirib, <b>Start<\/b> bosing\n🔗 havolani oching[\s\S]*Zayavka/);
+  const url = (t) => buttons().find((b) => b.text.includes(t)).url;
+  const [bot, insta] = [url('🤖 @Misol_bot'), url('🔗 Bizning Instagram')]; assert.match(bot, /^https:\/\/bot\.dev\/go\/1\/777\/[0-9a-f]{20}$/);
+  world.members.add('-1009:777'); await onJoinRequest({ chat: { id: -1010 }, from: { id: USER } });
+  await tap(USER, 'sub'); assert.deepEqual(buttons().map((b) => b.text), ['🤖 @Misol_bot', '🔗 Bizning Instagram', '✅ Tekshirish'], 'faqat qolganlari');
+  // Imzo boshqa odamniki: ochiladi, lekin hisoblanmaydi
+  assert.equal(await openLink(new URL(bot).pathname.replace('/777/', '/778/')), 'https://t.me/Misol_bot?start=ref_1'); assert.equal(await openLink('/go/3/777/' + 'a'.repeat(20)), null);
+  assert.equal(await openLink(new URL(bot).pathname), 'https://t.me/Misol_bot?start=ref_1'); await openLink(new URL(insta).pathname); await openLink(new URL(insta).pathname);
+  await tap(USER, 'sub'); assert.equal(of('sendVideo').length, 1);
+  await tap(OWNER, 'a:ch'); btn('🟢 🤖 @Misol_bot: +1'); btn('🟢 🔗 Bizning Instagram: +1'); btn('🟢 👥 Ochiq guruh: +1');
+  // Zayavka qabul qilinib, keyin chiqib ketsa, yana soʻraladi
+  world.members.add('-1010:777'); await tap(USER, 'sub'); world.members.delete('-1010:777'); await tap(USER, 'sub'); assert.deepEqual(buttons().map((b) => b.text), ['👥 Ochiq guruh', '✅ Tekshirish']);
+  // Guruh superguruhga aylansa, yangi raqami saqlanadi
+  world.fail = (m, p) => (m === 'getChatMember' && p.chat_id === -1009 && p.user_id === USER ? new BotApiError(400, 'Bad Request: group chat was upgraded', { migrate_to_chat_id: -100777 }) : null);
+  await tap(USER, 'sub'); world.fail = null; assert.equal((await db.get('SELECT chat_id FROM channels WHERE id = 3')).chat_id, -100777);
   clean();
 });

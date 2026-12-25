@@ -4,6 +4,7 @@ import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { bare, charValue, slotValue } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { setAdminMenu } from '../commands.js';
+import { parseRef } from '../links.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { BANNER_SLOTS, banners, soonSections } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
@@ -17,48 +18,87 @@ async function resolveChannel(message, needPost) {
   return checkChannel(ref, needPost);
 }
 // Kanal bormi va bot u yerda adminmi
-export async function checkChannel(ref, needPost = false) {
+export async function checkChannel(ref, needPost = false, groups = false) {
   try {
     const chat = await api.getChat({ chat_id: ref });
-    if (chat.type !== 'channel') return { error: 'Bu kanal emas. Kanal yuboring.' };
+    if (chat.type !== 'channel' && !(groups && /group$/.test(chat.type))) return { error: groups ? 'Bu kanal yoki guruh emas.' : 'Bu kanal emas. Kanal yuboring.' };
     const mine = await api.getChatMember({ chat_id: chat.id, user_id: (await getMe()).id });
-    if (mine.status !== 'administrator') return { error: 'Avval botni shu kanalga admin qiling, keyin qayta yuboring.' };
+    if (mine.status !== 'administrator') return { error: `Avval botni shu ${groups ? 'yerga' : 'kanalga'} admin qiling, keyin qayta yuboring.` };
     if (needPost && !mine.can_post_messages) return { error: 'Botga kanalda post yozish huquqini bering, keyin qayta yuboring.' };
     return { chat };
   } catch (e) {
-    return { error: 'Kanal topilmadi yoki bot u yerda admin emas. Botni kanalga admin qilib, qayta yuboring.' };
+    return { error: `${groups ? 'Kanal yoki guruh' : 'Kanal'} topilmadi yoki bot u yerda admin emas. Botni admin qilib, qayta yuboring.` };
   }
 }
 
-// ---------- Majburiy obuna ----------
+// ---------- Majburiy obuna: kanal, guruh, boshqa bot, ijtimoiy tarmoq ----------
+const KIND_ICON = { channel: '📢', group: '👥', bot: '🤖', link: '🔗' };
+
 export async function showChannels(chatId, msgId) {
   const rows = await db.all(`SELECT c.*, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id AND j.joined_at IS NOT NULL) AS joins FROM channels c ORDER BY c.id`);
   const text = '🔗 <b>Majburiy obuna</b>\n\n' + (rows.length
-    ? '🟢 soʻraladi, ⚪️ oʻchirilgan. Bosib almashtiring.\nYonidagi son: bot orqali kanalga qoʻshilganlar.'
-    : 'Hali kanal yoʻq, bot hammaga ochiq.');
+    ? '🟢 soʻraladi, ⚪️ oʻchirilgan. Bosib almashtiring.\nYonidagi son: bot orqali qoʻshilganlar, bot va havolalarda esa bosganlar.\n\n📢 kanal, 👥 guruh, 🤖 bot, 🔗 havola'
+    : 'Hali hech narsa yoʻq, bot hammaga ochiq.');
   const kb = [
-    ...rows.map((c) => [{ t: `${c.active ? '🟢' : '⚪️'} ${cut(c.title, 28)}: +${fmt(c.joins)}`, d: `a:cht:${c.id}` }, { t: '🗑', d: `a:chd:${c.id}` }]),
-    [{ t: '➕ Kanal qoʻshish', d: 'a:cha' }], BACK,
+    ...rows.map((c) => [{ t: `${c.active ? '🟢' : '⚪️'} ${KIND_ICON[c.kind]} ${cut(c.title, 26)}: +${fmt(c.joins)}`, d: `a:cht:${c.id}` }, { t: '🗑', d: `a:chd:${c.id}` }]),
+    [{ t: '➕ Qoʻshish', d: 'a:cha' }], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
 export async function askChannel(chatId, userId, msgId) {
   await setSession(userId, 'ch_add');
-  return edit(chatId, msgId, 'Botni kanalingizga <b>admin</b> qiling. Keyin kanalning @username ini yozing yoki kanaldan bitta post forward qiling.', { kb: [CANCEL] });
+  const me = `https://t.me/${(await getMe()).username}`;
+  return edit(chatId, msgId, '➕ <b>Nima qoʻshamiz?</b>\n\n'
+    + '📢 👥 <b>Kanal yoki guruh</b> (ochiq, yopiq, zayavkali): pastdagi tugma bilan tanlab, botni admin qiling, davomini oʻzim soʻrayman. Bot u yerda allaqachon admin boʻlsa, @username ini, kanal postini yoki ichidagi xabar havolasini yuboring.\n\n'
+    + '🤖 <b>Telegram bot:</b> havolasini yuboring, referal havola ham boʻladi.\nMasalan: <code>https://t.me/misol_bot?start=ref123</code>\n\n'
+    + '🔗 <b>Ijtimoiy tarmoq:</b> Instagram, YouTube, TikTok yoki boshqa sayt havolasini yuboring.', {
+    kb: [[{ t: '📢 Kanalni tanlash', url: `${me}?startchannel&admin=invite_users` }, { t: '👥 Guruhni tanlash', url: `${me}?startgroup&admin=invite_users` }], CANCEL],
+  });
 }
 export async function gotChannel(chatId, userId, message) {
-  const { chat, error } = await resolveChannel(message, false);
+  const origin = message.forward_origin;
+  const ref = origin?.type === 'channel' ? { chat: origin.chat.id } : parseRef(message.text);
+  if (!ref) return send(chatId, 'Tushunmadim. @username, havola yoki kanaldan bitta post yuboring.', { kb: [CANCEL] });
+  if (ref.error) return send(chatId, 'Bu yopiq joyning taklif havolasi, u orqali obunani tekshirib boʻlmaydi. Tepadagi <b>Kanalni tanlash</b> yoki <b>Guruhni tanlash</b> tugmasi bilan botni admin qiling, havolani oʻzim yarataman.', { kb: [CANCEL] });
+  if (ref.chat) return addedToChat(chatId, ref.chat);
+  await setSession(userId, 'ch_name', { kind: ref.kind, url: ref.url, name: ref.name });
+  return send(chatId, `${KIND_ICON[ref.kind]} <code>${esc(cut(ref.url, 200))}</code>\n\nTugmada nima deb yozilsin? Nomini yozing.`, { kb: [[{ t: `Shu nom: ${cut(ref.name, 35)}`, d: 'a:chn' }], CANCEL] });
+}
+// Kanal yoki guruh tanlandi. Yopiq boʻlsa, qanday kirilishi soʻraladi. Shaxsiy chatda chatId = userId
+export async function addedToChat(chatId, ref) {
+  const { chat, error } = await checkChannel(ref, false, true);
   if (error) return send(chatId, error, { kb: [CANCEL] });
-  let url = chat.username ? `https://t.me/${chat.username}` : null;
-  if (!url) {
-    try { url = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Kino-bot', creates_join_request: true })).invite_link; } catch (e) {
-      return send(chatId, 'Kanal yopiq, havola yaratib boʻlmadi. Botga “Odam qoʻshish” huquqini bering va qayta yuboring.', { kb: [CANCEL] });
-    }
+  const data = { id: chat.id, title: chat.title, kind: chat.type === 'channel' ? 'channel' : 'group' };
+  if (chat.username) return saveChat(chatId, { ...data, url: `https://t.me/${chat.username}`, req: chat.join_by_request ? 1 : 0 });
+  await setSession(chatId, 'ch_kind', data);
+  return send(chatId, `${KIND_ICON[data.kind]} <b>${esc(chat.title)}</b> yopiq. Odamlar qanday kirsin?\n\n<b>Zayavka bilan:</b> soʻrov yuborishi kifoya, uni qabul qilish-qilmaslik sizning ixtiyoringizda.\n<b>Darhol:</b> havolani bosgan odam soʻrovsiz aʼzo boʻladi.`, {
+    kb: [[{ t: '📨 Zayavka bilan', d: 'a:chk:1' }], [{ t: '⚡ Darhol qoʻshiladi', d: 'a:chk:0' }], CANCEL],
+  });
+}
+export async function pickEntry(chatId, data, req) {
+  let url;
+  try {
+    url = (await api.createChatInviteLink({ chat_id: data.id, name: 'Kino-bot', ...(req ? { creates_join_request: true } : {}) })).invite_link;
+  } catch (e) {
+    return send(chatId, 'Havola yaratib boʻlmadi. Botga “Odam qoʻshish” (taklif havolasi) huquqini bering, keyin shu tugmani yana bosing.', { kb: [CANCEL] });
   }
-  await db.run(`INSERT INTO channels (chat_id, title, url, active, created_at) VALUES (:c, :t, :u, 1, :now)
-    ON CONFLICT(chat_id) DO UPDATE SET title = :t, url = :u, active = 1`, { ':c': chat.id, ':t': chat.title, ':u': url, ':now': nowSec() });
-  await clearSession(userId);
-  await send(chatId, `<b>${esc(chat.title)}</b> qoʻshildi ✅${chat.username ? '' : '\nKanal yopiq: odam zayavka yuborishi bilan bot uni obuna boʻlgan deb hisoblaydi.'}`);
+  return saveChat(chatId, { ...data, url, req: req ? 1 : 0 });
+}
+const UPSERT = `INSERT INTO channels (chat_id, title, url, kind, req, active, created_at) VALUES (:c, :t, :u, :k, :r, 1, :now)
+    ON CONFLICT(chat_id) DO UPDATE SET title = :t, url = :u, kind = :k, req = :r, active = 1`;
+async function saveChat(chatId, d) {
+  await db.run(UPSERT, { ':c': d.id, ':t': d.title, ':u': d.url, ':k': d.kind, ':r': d.req, ':now': nowSec() });
+  await clearSession(chatId);
+  await send(chatId, `${KIND_ICON[d.kind]} <b>${esc(d.title)}</b> qoʻshildi ✅${d.req ? '\nOdam zayavka yuborishi bilan bot uni obuna boʻlgan deb hisoblaydi.' : ''}`);
+  return showChannels(chatId);
+}
+export async function saveLink(chatId, d, name) {
+  const title = cut(String(name).replace(/\s+/g, ' ').trim(), 60);
+  const old = await db.get('SELECT chat_id FROM channels WHERE url = :u AND chat_id > 0', { ':u': d.url });
+  // Haqiqiy chat raqamlari manfiy, shuning uchun musbat son toʻqnashmaydi
+  await db.run(UPSERT, { ':c': old?.chat_id ?? Date.now(), ':t': title, ':u': d.url, ':k': d.kind, ':r': 0, ':now': nowSec() });
+  await clearSession(chatId);
+  await send(chatId, `${KIND_ICON[d.kind]} <b>${esc(title)}</b> qoʻshildi ✅\nHavolasi bosilsa, bajarilgan hisoblanadi.`);
   return showChannels(chatId);
 }
 export const toggleChannel = (id) => db.run('UPDATE channels SET active = 1 - active WHERE id = :id', { ':id': id });

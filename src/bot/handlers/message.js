@@ -17,7 +17,7 @@ import { restoreBackup } from '../lib/backup.js';
 
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
-const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch']);
+const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch', 'ch_add']);
 const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'page_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
@@ -86,6 +86,8 @@ async function adminStep(message, text, session) {
     case 'bc_msg': await confirmBroadcast(chatId, userId, message); return true;
     case 'bc_ready': if (message.media_group_id) return true; break; // albomning qolgan qismi
     case 'ch_add': await manage.gotChannel(chatId, userId, message); return true;
+    case 'ch_name': await needText(() => manage.saveLink(chatId, data, text)); return true;
+    case 'ch_kind': await send(chatId, 'Yuqoridagi tugmalardan birini tanlang.', { kb: [CANCEL] }); return true;
     case 'emoji_bulk': await manage.gotEmojiBulk(chatId, userId, message); return true;
     case 'emoji': await manage.gotEmoji(chatId, userId, message, data.slot); return true;
     case 'admin_add': await needText(() => manage.gotAdmin(chatId, userId, text)); return true;
