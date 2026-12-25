@@ -132,6 +132,15 @@ export const api = new Proxy({}, {
   },
 });
 
+// ---------- Cloudflare Workers AI va tashqi sahifalar ----------
+export const ai = {
+  run(model, input) {
+    if (!env.AI) throw new Error('AI ulanmagan');
+    return env.AI.run(model, input);
+  },
+};
+export const http = (url, options) => fetch(url, options);
+
 // Webhook maxfiy kaliti bot tokenidan olinadi: alohida sozlash shart emas
 export async function webhookSecret() {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.BOT_TOKEN));

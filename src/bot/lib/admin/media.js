@@ -281,7 +281,7 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const text = `${prefix}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
-      [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }],
+      [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [],
       t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],

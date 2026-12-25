@@ -4,3 +4,4 @@ node_modules/
 *.zip
 .dev.vars
 .wrangler/
+wrangler.e2e.jsonc

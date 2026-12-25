@@ -10,12 +10,13 @@ import {
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
+import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -76,6 +77,17 @@ async function adminAction(q, args, answer) {
     case 'imstop': await im.stopScan(id); await answer('Toʻxtatildi'); return im.showImport(chatId, msgId);
     case 'ima': await im.toggleAuto(id); return im.showImport(chatId, msgId);
     case 'imn': return im.askNames(chatId, userId, msgId);
+    case 'ai': await clearSession(userId); return ai.showAi(chatId, msgId);
+    case 'aig': return ai.startAi(chatId, msgId);
+    case 'ail': return ai.showList(chatId, id, msgId);
+    case 'aii': return ai.showItem(chatId, id, Number(args[2]), msgId);
+    case 'aio': await ai.toggleOk(id); return ai.showItem(chatId, id, Number(args[2]), msgId);
+    case 'aik': await ai.setKind(id, args[2]); return ai.showItem(chatId, id, Number(args[3]), msgId);
+    case 'aim': await ai.toggleMore(); return ai.showList(chatId, id, msgId);
+    case 'ain': return (await ai.askOriginal(chatId, userId, id)) || answer('Bu taklif eskirgan.', true);
+    case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai')) || answer('Bu taklif eskirgan.', true);
+    case 'ais': return (await ai.saveAi(chatId, msgId)) || answer('Saqlanadigan taklif yoʻq.', true);
+    case 'dsc': return (await ai.askDescr(chatId, userId, id, 'manage')) || answer('Media topilmadi.', true);
     case 'iml': await im.openNames(chatId, userId); return answer('Roʻyxat tayyorlanmoqda…');
     case 'imo': return im.showNames(chatId, id, msgId);
     case 'imp': await im.pickName(id); return im.showNames(chatId, Number(args[2]), msgId);

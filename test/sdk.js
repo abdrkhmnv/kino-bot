@@ -40,6 +40,8 @@ export const cache = store(stores.cache);
 export const kv = store(stores.kv);
 export const queue = [];
 export const tasks = { async enqueue(name, input = {}, options = {}) { queue.push({ name, input: JSON.parse(JSON.stringify(input)), options }); } };
+export const ai = { run: async (model, input) => world.ai(model, input) };
+export const http = async (url) => world.http(url);
 export class InputFile { constructor(bytes, name) { this.bytes = bytes; this.name = name; } }
 
 // ---------- Bot API ----------

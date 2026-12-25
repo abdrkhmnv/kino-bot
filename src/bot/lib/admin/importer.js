@@ -411,8 +411,8 @@ export async function runImport({ id, seq }) {
   if (!end) { await tasks.enqueue('importRun', { id, seq: seq + 1 }); return; }
   if (next === 'preview') { await sendReport(imp); return; }
   const c = await db.get('SELECT count(*) AS n, count(DISTINCT title_id) AS t FROM episodes WHERE import_id = :i', { ':i': id });
-  await send(imp.admin_id, `✅ <b>Saqlandi:</b> ${fmt(c.t)} ta serial, ${fmt(c.n)} ta qism.\n\nHammasi hozircha <b>Seriallar</b> boʻlimida. Anime va dramalarni endi oʻz boʻlimiga oʻtkazishingiz mumkin.\n\nKanaldagi asl postlarni oʻchirmang: ular zaxira nusxa vazifasini bajaradi.`,
-    { kb: [[{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm', style: 'success' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], BACK] });
+  await send(imp.admin_id, `✅ <b>Saqlandi:</b> ${fmt(c.t)} ta serial, ${fmt(c.n)} ta qism.\n\nHammasi hozircha <b>Seriallar</b> boʻlimida. AI ularga tavsif yozib, animelarni ajratib berishi mumkin.\n\nKanaldagi asl postlarni oʻchirmang: ular zaxira nusxa vazifasini bajaradi.`,
+    { kb: [[{ t: '🤖 AI: tavsif va boʻlim', d: 'a:ai', style: 'success' }], [{ t: '🗂 Oʻzim ajrataman', d: 'a:bm' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], BACK] });
 }
 
 export async function resumeImports() {

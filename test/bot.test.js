@@ -9,8 +9,10 @@ import broadcastTask from '../src/bot/tasks/broadcast.js';
 import scanTask from '../src/bot/tasks/scan.js';
 import importTask from '../src/bot/tasks/importRun.js';
 import onChannelPost from '../src/bot/handlers/channel_post.js';
+import aiTask from '../src/bot/tasks/aiRun.js';
 import nameTask from '../src/bot/tasks/nameList.js';
 import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
+import { setSetting } from '../src/bot/lib/store.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
 import backupEpisodesTask from '../src/bot/tasks/backupEpisodes.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
@@ -601,7 +603,7 @@ test('kanal posti matnidan fasl, qism va nomni aniqlash', () => {
   assert.deepEqual(parseNames('1. Pingvin\n• Goblin = Гоблин\n\npingvin\n1917'), [['Pingvin'], ['Goblin', 'Гоблин'], ['1917']]);
 });
 
-const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); if (t.name === 'nameList') await nameTask(t.input); } };
+const runQueue = async () => { calls.length = 0; while (queue.length) { const t = queue.shift(); if (t.name === 'scan') await scanTask(t.input); if (t.name === 'importRun') await importTask(t.input); if (t.name === 'nameList') await nameTask(t.input); if (t.name === 'aiRun') await aiTask(t.input); } };
 const SRC = -1001234;
 const srcPost = (id, caption, extra = {}) => { world.posts[`${SRC}/${id}`] = { caption, video: { file_id: `V${id}`, width: 1920, height: 1080, file_size: 1000, ...extra } }; };
 
@@ -724,5 +726,45 @@ test('kanalni koʻrish: Telegram kuttirsa xabar chiqadi, buzuq post jarayonni to
   await runQueue(); world.fail = null;
   assert.ok(of('editMessageText').some((p) => /29 \/ 60[\s\S]*Taxminan 7 daqiqadan keyin oʻzi davom etadi/.test(p.text)));
   assert.match(texts(), /59<\/b> ta video topildi/);
+  clean();
+});
+
+test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
+  for (const n of ['Iblislar qotili', 'Kalmar oʻyini', 'Pingvin', 'Nomaʼlum serial']) { await addFilm(n, 'serial', `F${n}`); await tap(OWNER, 'a:epdone'); }
+  await db.run("UPDATE titles SET country = 'Koreya' WHERE id = 2");
+  const known = { 'Iblislar qotili': ['Demon Slayer', 2019, 'Japan', 'anime', 95], 'Kalmar oʻyini': ['Squid Game', 2021, 'South Korea', 'drama', 100] };
+  const asked = [];
+  world.ai = (model, { messages }) => {
+    const user = messages[1].content; asked.push(model);
+    if (/gemma/.test(model)) return { choices: [{ message: { content: `"O'smir yigit oilasini yo'qotgach, <iblislar> bilan kurashga otlanadi. ${/Pingvin/.test(user) ? 'Gotham shahrida.' : 'U singlisini qutqarmoqchi.'}"` } }] };
+    const list = user.split('\n').map((l, i) => [i + 1, l.replace(/^\d+\. /, '').split(' | ')[0]]);
+    if (/llama/.test(model)) return { response: list.map(([n, name]) => { const k = known[name]; return { n, original: k?.[0] || '', year: k?.[1] ?? null, country: k?.[2] || '', kind: k?.[3] || '', sure: k?.[4] || 0 }; }) };
+    return { choices: [{ message: { content: `Mana:\n${JSON.stringify(list.map(([n, name]) => ({ n, original: name === 'Pingvin' ? 'The Penguin' : '', year: 2024, country: 'United States', kind: 'serial', sure: 90 })))}` } }] };
+  };
+  world.http = (url) => { const q = decodeURIComponent(url); const title = ['Demon Slayer', 'Squid Game', 'The Penguin'].find((x) => q.includes(x));
+    return { ok: true, json: async () => ({ query: { pages: { 1: { index: 2, title: `${title} (TV series)`, extract: `${title} is a television series.`, fullurl: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}` }, 2: { index: 1, title: `List of ${title} episodes`, extract: 'series' } } } }) }; };
+  await tap(OWNER, 'a:ai'); await tap(OWNER, btn('Boshlash: 4 ta serial')); await runQueue();
+  const list = texts();
+  assert.match(list, /AI takliflari: 4 ta<\/b>, animelar: 1/); assert.match(list, /✅ <b>\d\. Iblislar qotili<\/b> → 🌸 Anime\n<i>Demon Slayer, 2019<\/i>\nOʻsmir yigit oilasini yoʻqotgach, &lt;iblislar&gt;/);
+  assert.match(list, /⚠️ <b>\d\. Pingvin<\/b> → 📺 Serial\n<i>The Penguin, 2024/, 'ikkinchi model javobi tekshiruvga chiqadi'); assert.match(list, /asl nomi topilmadi/); assert.match(list, /Kalmar oʻyini<\/b> → 📺 Serial/);
+  assert.equal((await db.get('SELECT count(*) AS n FROM titles WHERE descr IS NOT NULL')).n, 0, 'tasdiqsiz hech narsa oʻzgarmaydi');
+  await tap(OWNER, 'a:aii:3:1'); await tap(OWNER, btn('Toʻgʻri, saqlansin')); assert.match(texts(), /✅ Saqlanadi/);
+  await tap(OWNER, btn('Asl nomini')); await say(OWNER, 'Squid Game 2021'); await runQueue(); assert.match(texts(), /Asl nomi: <b>Squid Game<\/b> \(2021\)/);
+  await tap(OWNER, 'a:aii:4:1'); await tap(OWNER, btn('Tavsifni oʻzim')); await say(OWNER, 'Oʻzim yozdim'); assert.match(texts(), /Oʻzim yozdim[\s\S]*✅ Saqlanadi/);
+  await tap(OWNER, 'a:ail:1'); await tap(OWNER, btn('Drama va multfilmni')); assert.match(texts(), /Kalmar oʻyini<\/b> → 💞 Drama/); await tap(OWNER, btn('Drama va multfilmlar ham ajratiladi'));
+  await tap(OWNER, btn('Hammasini saqlash (4 ta)')); assert.match(texts(), /4 ta tavsif, 1 ta serial/);
+  assert.deepEqual((await db.all('SELECT type, country, year FROM titles ORDER BY id')).map((r) => `${r.type}|${r.country}|${r.year}`), ['anime|Yaponiya|2019', 'serial|Koreya|2021', 'serial|null|2021', 'serial|null|null']);
+  await tap(USER, 't:1'); assert.match(texts(), /<i>Oʻsmir yigit/);
+  await tap(OWNER, 'a:dsc:1'); await say(OWNER, '-'); assert.equal((await db.get('SELECT descr FROM titles WHERE id = 1')).descr, null);
+  await tap(USER, 'a:ai'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+
+  // Kunlik limit: ertaga davom etadi. Xato boʻlaversa, navbat aylanib qolmaydi
+  await addFilm('Yangi serial X', 'serial', 'X1'); await tap(OWNER, 'a:epdone');
+  world.ai = () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); };
+  await tap(OWNER, 'a:aig'); await runQueue(); assert.match(texts(), /bepul limiti tugadi/);
+  await setSetting('ai_pause', null); await db.run('UPDATE ai_items SET updated_at = 1');
+  world.ai = () => { throw new Error('boshqa xato'); }; const err = console.error; console.error = () => {};
+  await watchdog(); await runQueue(); console.error = err;
+  assert.equal((await db.get('SELECT status FROM ai_items WHERE title_id = 5')).status, 'ready'); assert.match(texts(), /asl nomi topilmadi/);
   clean();
 });

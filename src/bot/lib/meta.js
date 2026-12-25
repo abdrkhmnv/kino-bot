@@ -46,7 +46,7 @@ export function metaCard(t) {
     if (v) rows.push(`${em(f.slot)} <b>${f.label}:</b> ${esc(v)}`);
   }
   if (!hasMeta(t) && t.info) rows.push(`${em('yil')} ${esc(t.info)}`);
-  return `<blockquote>${rows.join('\n')}</blockquote>`;
+  return `<blockquote>${rows.join('\n')}</blockquote>${t.descr ? `\n<i>${esc(t.descr)}</i>` : ''}`;
 }
 
 // Admin toʻldiradigan andoza

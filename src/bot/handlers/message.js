@@ -6,6 +6,7 @@ import { cut, esc, idOf } from '../lib/util.js';
 import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
+import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
 import * as manage from '../lib/admin/manage.js';
 import { confirmBroadcast } from '../lib/admin/broadcast.js';
@@ -14,7 +15,7 @@ import { restoreBackup } from '../lib/backup.js';
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
 const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch']);
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner', 'im_ch', 'im_names']);
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner', 'im_ch', 'im_names', 'ai_name']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -50,6 +51,11 @@ async function adminStep(message, text, session) {
         await send(chatId, 'Faslni tugmadan tanlang yoki raqamini yozing. Masalan: <code>2</code>', { kb: [CANCEL] });
       }
       return true;
+    case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
+    case 'descr': await needText(async () => {
+      await ai.gotDescr(chatId, userId, data, text);
+      if (data.from !== 'ai') await media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');
+    }); return true;
     case 'im_ch': await im.gotSource(chatId, userId, message); return true;
     case 'im_names': await needText(() => im.gotNames(chatId, userId, text)); return true;
     case 'mv_names': await needText(() => im.moveByNames(chatId, userId, text, data.type)); return true;
