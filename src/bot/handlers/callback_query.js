@@ -10,6 +10,7 @@ import {
   DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
 import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
+import { askAlt } from '../lib/admin/altNames.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
@@ -99,6 +100,7 @@ async function adminAction(q, args, answer) {
     case 'aiw': return (await ai.askOriginals(chatId, userId)) || answer('Tekshirilmagani qolmagan.', true);
     case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai')) || answer('Bu taklif eskirgan.', true);
     case 'ais': return (await ai.saveAi(chatId, msgId)) || answer('Saqlanadigan taklif yoʻq.', true);
+    case 'alt': return (await askAlt(chatId, userId, id)) || answer('Media topilmadi.', true);
     case 'dsc': return (await ai.askDescr(chatId, userId, id, 'manage')) || answer('Media topilmadi.', true);
     case 'iml': await im.openNames(chatId, userId); return answer('Roʻyxat tayyorlanmoqda…');
     case 'imo': return im.showNames(chatId, id, msgId);

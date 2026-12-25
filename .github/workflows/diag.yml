@@ -29,6 +29,7 @@ jobs:
           q "SELECT key AS brand, json_array_length(value, '$.ids') AS done, json_extract(value, '$.err') AS err, json_extract(value, '$.until') - unixepoch() AS wait FROM kv WHERE key IN ('k:brand:e', 'k:brand:s')"
           q "SELECT count(*) AS emojis, sum(custom_id NOT LIKE '=%') AS premium FROM emojis"
           q "SELECT type, multi, count(*) AS n, sum(descr IS NOT NULL) AS descr FROM titles GROUP BY type, multi"
+          q "SELECT count(*) AS titles, sum(alt IS NULL) AS altwait, sum(alt = '') AS altnone, round(avg(length(alt) - length(replace(alt, '|', '')) + 1), 1) AS altavg, (SELECT value FROM kv WHERE key = 'k:alt:pause') AS altpause FROM titles"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Majburiy obuna holati (nom va havolalarsiz)
         env:

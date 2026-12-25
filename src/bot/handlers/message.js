@@ -4,7 +4,9 @@ import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, tou
 import { gateView, missingChannels } from '../lib/gate.js';
 import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { dropOldMenu, home, menuKey, openSection, openTitle, search } from '../lib/catalog.js';
+import { dropOldMenu, home, menuKey, openSection, openTitle } from '../lib/catalog.js';
+import { search } from '../lib/search.js';
+import { gotAlt } from '../lib/admin/altNames.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import { setAdminMenu } from '../lib/commands.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
@@ -56,6 +58,7 @@ async function adminStep(message, text, session) {
       return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
     case 'ai_names': await needText(() => ai.gotOriginals(chatId, userId, text)); return true;
+    case 'alt': await needText(async () => { await gotAlt(userId, data.id, text); await media.showManage(chatId, data.id, null, 'Boshqa nomlari saqlandi ✅\n\n'); }); return true;
     case 'descr': await needText(async () => {
       await ai.gotDescr(chatId, userId, data, text);
       if (data.from !== 'ai') await media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');

@@ -1,7 +1,7 @@
 import { cache, db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
-import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
+import { chunk, codeOf, cut, esc, fmt, nowSec } from './util.js';
 import { button, deepLink, edit, editCaption, editKb, editPhoto, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 
@@ -313,25 +313,5 @@ export async function toggleFavorite(userId, titleId) {
   const del = await db.run('DELETE FROM favorites WHERE user_id = :u AND title_id = :t', args);
   if (del.rowsAffected) return false;
   await db.run('INSERT INTO favorites (user_id, title_id, created_at) VALUES (:u, :t, :now) ON CONFLICT(user_id, title_id) DO NOTHING', { ...args, ':now': nowSec() });
-  return true;
-}
-
-// ---------- Qidiruv ----------
-export async function findTitles(query, { multiOnly = false, limit = 10 } = {}) {
-  const words = norm(query).split(' ').filter(Boolean).slice(0, 6);
-  if (!words.length) return [];
-  const args = { ':q': words.join(' '), ':l': limit };
-  const cond = words.map((w, i) => { args[`:w${i}`] = w; return `instr(search, :w${i}) > 0`; });
-  return db.all(`SELECT id, name, info, year, type FROM titles WHERE ${multiOnly ? 'multi = 1 AND ' : ''}${cond.join(' AND ')}
-    ORDER BY (search = :q) DESC, (instr(search, :q) = 1) DESC, views DESC, id DESC LIMIT :l`, args);
-}
-
-// true: natija berildi, false: topilmadi
-export async function search(chatId, userId, text) {
-  const rows = await findTitles(text);
-  if (!rows.length) return false;
-  await send(chatId, `${em('qidiruv')} Topildi: ${rows.length === 10 ? 'eng mos 10 ta' : `${rows.length} ta`}`, {
-    kb: rows.map((r) => [{ s: TYPES[r.type].slot, t: cut(`${r.name}${yearOf(r) ? ` (${yearOf(r)})` : ''}`, 50), d: `t:${r.id}` }]),
-  });
   return true;
 }

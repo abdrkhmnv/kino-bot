@@ -11,6 +11,7 @@ import importTask from '../src/bot/tasks/importRun.js';
 import onChannelPost from '../src/bot/handlers/channel_post.js';
 import brandTask from '../src/bot/tasks/brand.js';
 import aiTask from '../src/bot/tasks/aiRun.js';
+import altTask from '../src/bot/tasks/altRun.js';
 import nameTask from '../src/bot/tasks/nameList.js';
 import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
 import { setSetting } from '../src/bot/lib/store.js';
@@ -989,5 +990,56 @@ test('majburiy obuna: guruh, bot va ijtimoiy tarmoq havolalari', async () => {
   // Guruh superguruhga aylansa, yangi raqami saqlanadi
   world.fail = (m, p) => (m === 'getChatMember' && p.chat_id === -1009 && p.user_id === USER ? new BotApiError(400, 'Bad Request: group chat was upgraded', { migrate_to_chat_id: -100777 }) : null);
   await tap(USER, 'sub'); world.fail = null; assert.equal((await db.get('SELECT chat_id FROM channels WHERE id = 3')).chat_id, -100777);
+  clean();
+});
+
+test('imlo xatosi va boshqa nomlar: solishtirish', async () => {
+  const { fuzzy } = await import('../src/bot/lib/search.js');
+  const rows = [['Kalmar oʻyini', 'Squid Game | Игра в кальмара'], ['Pul talonchiligi', 'Money Heist | La casa de papel | Бумажный дом'], ['Muhtasham yuz yil', 'Magnificent Century | Великолепный век | Muhteşem Yüzyıl'],
+    ['Taxtlar oʻyini', 'Game of Thrones | Игра престолов'], ['Iblislar qotili', 'Demon Slayer | Kimetsu no Yaiba | Клинок, рассекающий демонов'], ['Titanlar hujumi', 'Attack on Titan | Shingeki no Kyojin'],
+    ['Pingvin', 'The Penguin'], ['Vednesday', 'Wednesday | Уэнсдей'], ['Oʻta gʻaroyib ishlar', 'Stranger Things | Очень странные дела'], ['Qashqirlar makoni', 'Kurtlar Vadisi | Долина волков'], ['Sherlok', 'Sherlock'], ['Qora oyna', 'Black Mirror']]
+    .map(([name, alt], i) => ({ id: i + 1, name, alt, views: 0 }));
+  const first = (q) => fuzzy(rows, q)[0]?.name;
+  for (const [q, want] of [['kalmar oyni', 'Kalmar oʻyini'], ['kalmaroyini', 'Kalmar oʻyini'], ['kolmar uyini', 'Kalmar oʻyini'], ['skuid game', 'Kalmar oʻyini'], ['sqiud gmae', 'Kalmar oʻyini'], ['игра кальмара', 'Kalmar oʻyini'],
+    ['mony heist', 'Pul talonchiligi'], ['lacasa de papel', 'Pul talonchiligi'], ['pul talanchiligi 2 fasl', 'Pul talonchiligi'], ['muxtasham yuz yil', 'Muhtasham yuz yil'], ['muhtashm yuzyil uzbek tilida', 'Muhtasham yuz yil'], ['magnifisent century', 'Muhtasham yuz yil'],
+    ['taxlar oyini', 'Taxtlar oʻyini'], ['game of trones', 'Taxtlar oʻyini'], ['iblislar kotili', 'Iblislar qotili'], ['demon slaer', 'Iblislar qotili'], ['kimetsu no yaeba', 'Iblislar qotili'], ['titanlar xujumi', 'Titanlar hujumi'], ['atack on titan', 'Titanlar hujumi'],
+    ['pinguin', 'Pingvin'], ['wensday', 'Vednesday'], ['strenger things', 'Oʻta gʻaroyib ishlar'], ['kurtlar vadisi pusu', 'Qashqirlar makoni'], ['kashkirlar makoni', 'Qashqirlar makoni'], ['sherlook', 'Sherlok'], ['blak miror', 'Qora oyna'], ['kora oyna', 'Qora oyna']]) assert.equal(first(q), want, q);
+  // Boshqa narsa taklif qilinmaydi
+  for (const q of ['spartak', 'breaking bad', 'naruto', 'avatar', 'qora kuch', 'shaxzoda', 'dark', '101', 'salom', 'interstellar', 'yulduzlar jangi']) assert.equal(first(q), undefined, q);
+});
+
+test('qidiruv: asl nom, xato imlo, AI taxmini, boshqa nomlarni toʻldirish', async () => {
+  for (const [n, f] of [['Kalmar oʻyini', 'A'], ['Pingvin', 'B'], ['Nomsiz', 'C']]) { await addFilm(n, 'serial', f); await tap(OWNER, 'a:epdone'); }
+  await db.run("INSERT INTO ai_items (title_id, status, original, source, sure, updated_at) VALUES (1, 'done', 'Squid Game', 'https://en.wikipedia.org/wiki/Squid_Game', 100, 0)");
+  // Fon vazifasi: Vikidata va AI. Taxallus boshqa medianing nomi boʻlsa olinmaydi
+  const asked = [];
+  world.http = async (u) => { asked.push(u); return { ok: true, status: 200, json: async () => ({ entities: { Q1: { labels: { en: { value: 'Squid Game' }, ru: { value: 'Игра в кальмара' }, uz: { value: 'Kalmar oʻyini' } }, aliases: { en: [{ value: 'Round Six' }, { value: 'Pingvin' }] }, claims: { P1476: [{ mainsnak: { datavalue: { value: { text: '오징어 게임', language: 'ko' } } } }] } } } }) }; };
+  world.ai = (m, { messages }) => ({ response: /JSON array of at most 6/.test(messages[0].content) ? '["Skvid geym", "Kalmar oʻyini", "<b>x</b>"]' : /identify TV titles/.test(messages[0].content) ? '[{"n":1,"original":"","sure":0}]' : '{"ids":[]}' });
+  queue.length = 0; await watchdog(); assert.ok(queue.some((j) => j.name === 'altRun'));
+  for (let i = 0; i < 4; i++) await altTask();
+  assert.deepEqual((await db.all('SELECT alt FROM titles ORDER BY id')).map((r) => r.alt), ['Squid Game | Игра в кальмара | Round Six | Skvid geym | b x /b', '', '']);
+  assert.match(asked[0], /titles=Squid%20Game/); queue.length = 0; await watchdog(); assert.ok(!queue.some((j) => j.name === 'altRun'), 'hammasi toʻldirilgan');
+
+  await tap(OWNER, 'a:m:1'); assert.match(texts(), /Boshqa nomlari: Squid Game, Игра/); // indeks ham yangilanadi
+  await say(OWNER, 'squid'); await say(USER, 'Squid Game'); assert.match(texts(), /Topildi: 1 ta[\s\S]*<b>Squid Game<\/b> bizda: Kalmar oʻyini/); btn('Kalmar oʻyini');
+  await say(USER, 'игра в кальмара'); assert.match(texts(), /Topildi: 1 ta/);
+  await say(USER, 'Kalmar oʻyini 2-fasl uzbek tilida'); assert.match(texts(), /Topildi: 1 ta/);
+  let n = 0; const old = world.ai; world.ai = (...a) => { n++; return old(...a); };
+  await say(USER, 'kolmar oyni'); assert.match(texts(), /aynan topilmadi\. Balki/); btn('Kalmar oʻyini'); assert.equal(n, 0, 'imlo xatosi uchun AI ishlatilmaydi');
+  await tap(USER, btn('Bu emas')); assert.equal((await db.get('SELECT text FROM requests')).text, 'kolmar oyni');
+  // AI: mazmuni boʻyicha; javob saqlanadi, roʻyxatda yoʻq raqam olinmaydi
+  world.ai = () => { n++; return { response: '{"ids":[2,99]}' }; };
+  await say(USER, 'soyabonli yovuz mafiya boshligʻi'); assert.match(texts(), /Balki/); btn('Pingvin'); await say(888, 'soyabonli yovuz mafiya boshligʻi'); btn('Pingvin'); assert.equal(n, 1);
+  world.ai = () => { n++; return { response: '{"ids":[]}' }; };
+  await say(USER, 'umuman boshqa narsa'); assert.match(texts(), /topilmadi\. Boshqacha yozib/);
+  world.ai = () => { n++; throw new Error('4006: you have used up your daily free allocation of neurons'); }; n = 0;
+  await say(USER, 'yana bir narsa'); await say(USER, 'tagʻin bir narsa'); assert.equal(n, 1, 'limit tugasa AI bezovta qilinmaydi'); assert.match(texts(), /topilmadi\. Boshqacha yozib/);
+  errors.length = 0;
+  // Qoʻlda yozish: avtomatik almashtirilmaydi
+  await tap(OWNER, 'a:alt:2'); await say(OWNER, 'The Penguin\nPingvin\nПингвин'); assert.match(texts(), /Boshqa nomlari: The Penguin, Пингвин|Boshqa nomlari: The Penguin/);
+  assert.equal((await db.get('SELECT alt_by FROM titles WHERE id = 2')).alt_by, 1);
+  await tap(USER, 'a:alt:2'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  // Serial tanlashda ham ishlaydi
+  await say(OWNER, video('Z1')); await tap(OWNER, btn('Mavjud serialga')); await say(OWNER, 'skuid game'); btn('Kalmar oʻyini');
   clean();
 });

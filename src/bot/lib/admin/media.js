@@ -3,7 +3,8 @@ import { TYPES } from '../config.js';
 import { chunk, codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
-import { findTitles, getTitle, soonSections } from '../catalog.js';
+import { getTitle, soonSections } from '../catalog.js';
+import { altList, findTitles } from '../search.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 
@@ -278,14 +279,14 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
-  const text = `${prefix}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
+  const text = `${prefix}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}${t.alt ? `\nBoshqa nomlari: ${esc(cut(altList(t.alt).join(', '), 300))}` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [],
       t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
-      [{ t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
+      [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
       [{ t: '🤖 Asl nomi yoki IMDb boʻyicha toʻldirish', d: `a:ain:${id}` }],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
       [{ t: '👁 Koʻrish', d: `t:${id}:k` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],

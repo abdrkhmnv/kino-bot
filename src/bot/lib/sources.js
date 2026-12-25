@@ -71,3 +71,26 @@ export async function lookup(q) {
     url: page?.fullurl || show?.url || null,
   };
 }
+
+// ---------- Boshqa nomlar (qidiruv uchun) ----------
+// Vikidata: inglizcha, ruscha, oʻzbekcha, turkcha nomi va taxalluslari, asl nomi (P1476). Topilmasa, TVmaze dagi boshqa nomlar.
+export async function otherNames(q) {
+  const imdb = imdbId(q.original);
+  let title = /en\.wikipedia\.org\/wiki\/([^?#]+)/.exec(q.source || '')?.[1];
+  title = title ? decodeURIComponent(title).replace(/_/g, ' ') : (await wikipedia({ ...q, imdb }))?.title;
+  if (title) {
+    const j = await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&sites=enwiki&normalize=1&props=labels%7Caliases%7Cclaims&languages=en%7Cru%7Cuz%7Ctr&titles=${encodeURIComponent(title)}`);
+    const e = Object.values(j?.entities || {}).find((x) => x.labels);
+    if (e) {
+      const own = (e.claims?.P1476 || []).map((c) => c.mainsnak?.datavalue?.value?.text);
+      const lab = ['en', 'ru', 'uz', 'tr'].map((l) => e.labels[l]?.value);
+      const ali = ['en', 'ru', 'uz', 'tr'].flatMap((l) => (e.aliases?.[l] || []).slice(0, 4).map((a) => a.value));
+      return [title, ...lab, ...own, ...ali].filter(Boolean);
+    }
+  }
+  if (q.film) return title ? [title] : [];
+  const show = imdb ? await get(`https://api.tvmaze.com/lookup/shows?imdb=${imdb}`)
+    : ((await get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q.original)}`)) || []).map((x) => x.show).find((x) => x && same(x.name, q.original));
+  if (!show) return title ? [title] : [];
+  return [show.name, ...((await get(`https://api.tvmaze.com/shows/${show.id}/akas`)) || []).map((a) => a.name)];
+}

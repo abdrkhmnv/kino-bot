@@ -4,6 +4,7 @@ import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, em, send } from '../tg.js';
 import { clearSession, getSetting, setSession, setSetting } from '../store.js';
 import { imdbId, lookup } from '../sources.js';
+import { resetAlt } from './altNames.js';
 import { BACK, CANCEL } from './panel.js';
 
 // AI yordamchi: serialning asl nomini aniqlaydi, Vikipediya matniga tayanib oʻzbekcha tavsif yozadi,
@@ -31,9 +32,9 @@ const textOf = (r) => {
   return typeof v === 'string' ? v.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : JSON.stringify(v);
 };
 const ask = async (model, system, user, max) => textOf(await ai.run(model, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: max, temperature: 0.2 }));
-const isQuota = (e) => /4006|neuron|daily free allocation|quota/i.test(String(e?.message || e));
+export const isQuota = (e) => /4006|neuron|daily free allocation|quota/i.test(String(e?.message || e));
 // Ertaga 05:10 (Toshkent): Cloudflare bepul limiti UTC yarim tunda yangilanadi
-const tomorrow = () => (Math.floor(nowSec() / 86400) + 1) * 86400 + 600;
+export const tomorrow = () => (Math.floor(nowSec() / 86400) + 1) * 86400 + 600;
 
 const TODO = 't.multi = 1 AND t.descr IS NULL AND NOT EXISTS (SELECT 1 FROM ai_items a WHERE a.title_id = t.id)';
 
@@ -71,6 +72,16 @@ function parseList(s) {
   try { const l = JSON.parse(s.slice(a, b + 1)); return Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []; } catch (_) { return []; }
 }
 const kindOf = (k) => ({ anime: 'anime', cartoon: 'mult', serial: 'serial' }[String(k || '').toLowerCase()] || null);
+
+// Bitta nomning asl nomi (ishonchi yuqori boʻlsa) va roʻyxat koʻrinishidagi javob: altNames.js uchun
+export async function findOriginal(name) {
+  const [x] = parseList(await ask(FINDER, FIND, `1. ${name}`, 200));
+  return x && Number(x.sure) >= 80 && x.original ? cut(String(x.original).trim(), 100) : null;
+}
+export async function askJson(system, user) {
+  const s = await ask(FINDER, system, user, 250);
+  try { const l = JSON.parse(s.slice(s.indexOf('['), s.lastIndexOf(']') + 1)); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch (_) { return []; }
+}
 
 async function findBatch(rows) {
   const line = (r, i) => `${i + 1}. ${r.name}${r.cap ? ` | hint: ${cut(r.cap.replace(/\s+/g, ' '), 160)}` : ''}`;
@@ -243,6 +254,7 @@ const restart = (id, o) => [`INSERT INTO ai_items (title_id, status, original, y
 export async function gotOriginal(chatId, userId, id, text) {
   await clearSession(userId);
   await db.batch([restart(id, parseOriginal(text))]);
+  await resetAlt([id]);
   await tasks.enqueue('aiRun', { chat: chatId, one: id });
   return send(chatId, '🤖 Maʼlumot qidirilib, oʻzbekchaga oʻgirilmoqda. Yarim daqiqacha kuting.');
 }
@@ -261,12 +273,12 @@ export async function gotOriginals(chatId, userId, text) {
   if (!pairs.length) return send(chatId, 'Har qator <code>Nomi = Asl nomi</code> koʻrinishida boʻlsin.', { kb: [CANCEL] });
   await clearSession(userId);
   const rows = await db.all(`SELECT a.title_id AS id, t.search ${READY} AND t.search IN (SELECT value FROM json_each(:j))`, { ':j': JSON.stringify(pairs.map((p) => p[0])) });
-  const jobs = []; const miss = [];
+  const jobs = []; const miss = []; const ids = [];
   for (const [key, original, name] of pairs) {
     const r = rows.find((x) => x.search === key);
-    if (r) jobs.push(restart(r.id, parseOriginal(original))); else miss.push(name);
+    if (r) { jobs.push(restart(r.id, parseOriginal(original))); ids.push(r.id); } else miss.push(name);
   }
-  if (jobs.length) { await db.batch(jobs); await tasks.enqueue('aiRun', { chat: chatId }); }
+  if (jobs.length) { await db.batch(jobs); await resetAlt(ids); await tasks.enqueue('aiRun', { chat: chatId }); }
   return send(chatId, `${jobs.length ? `🤖 ${jobs.length} tasi toʻldirilmoqda (taxminan ${Math.ceil(jobs.length / 2)} daqiqa). Tugagach roʻyxat keladi.` : 'Hech biri topilmadi.'}${miss.length ? `\n\n❌ Roʻyxatda yoʻq: ${esc(cut(miss.join(', '), 500))}` : ''}`);
 }
 
@@ -282,6 +294,8 @@ export async function saveAi(chatId, msgId) {
       WHERE titles.id = j.i`, { ':j': j }],
     ["UPDATE ai_items SET status = 'done' WHERE title_id IN (SELECT json_extract(value, '$[0]') FROM json_each(:j))", { ':j': j }],
   ]);
+  // Oldin asl nomi topilmagani uchun boshqa nomlari boʻsh qolganlari qayta toʻldiriladi
+  await db.run("UPDATE titles SET alt = NULL WHERE alt = '' AND alt_by = 0 AND id IN (SELECT json_extract(value, '$[0]') FROM json_each(:j))", { ':j': j });
   const moved = rows.filter((r) => r.type === 'serial' && target(r.kind, more) !== 'serial').length;
   const { n } = await db.get(`SELECT count(*) AS n ${READY}`);
   return edit(chatId, msgId, `✅ <b>Saqlandi:</b> ${fmt(rows.filter((r) => r.descr).length)} ta tavsif, ${fmt(moved)} ta serial oʻz boʻlimiga oʻtdi.${n ? `\n\n⚠️ Tekshirilmagan ${fmt(n)} tasi qoldi.` : ''}`,

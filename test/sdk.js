@@ -9,7 +9,7 @@ export async function reset() {
   const dir = new URL('../migrations/', import.meta.url);
   for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
-  world.fail = null; world.files.clear(); world.posts = {};
+  world.fail = null; world.files.clear(); world.posts = {}; world.ai = () => ({ response: '{"ids":[]}' });
 }
 const plain = (r) => (r ? { ...r } : null);
 export const db = {
