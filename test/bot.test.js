@@ -875,11 +875,13 @@ test('baholash, asosiy menyu, qoʻshimcha: tasodifiy, yordam, donat, kabinet, re
 test('CineGo toʻplami: emoji va stikerlar yaratiladi, tugmalar oʻzgarmaydi', async () => {
   world.sets = new Set();
   await tap(USER, 'a:brg:e'); assert.equal(queue.length, 0);
-  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Emoji toʻplamini yaratish')); await runQueue();
+  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Harakatli emoji toʻplamini yaratish')); await runQueue();
   const set = of('createNewStickerSet')[0];
-  assert.equal(set.name, 'cinego_emoji_by_kinotest_bot'); assert.equal(set.sticker_type, 'custom_emoji'); assert.equal(set.stickers.length, 40);
+  assert.equal(set.name, 'cinego_jonli_by_kinotest_bot'); assert.equal(set.sticker_type, 'custom_emoji'); assert.equal(set.stickers.length, 40);
   assert.equal(new Set(set.stickers.map((x) => x.sticker)).size, 40); assert.equal(of('uploadStickerFile').length, 40);
-  assert.ok(buttons().some((b) => b.url === 'https://t.me/addemoji/cinego_emoji_by_kinotest_bot'));
+  assert.ok(buttons().some((b) => b.url === 'https://t.me/addemoji/cinego_jonli_by_kinotest_bot'));
+  assert.ok(set.stickers.every((x) => x.format === 'animated')); assert.equal(of('uploadStickerFile')[0].sticker_format, 'animated');
+  world.sets.add('cinego_emoji_by_kinotest_bot'); await tap(OWNER, 'a:br'); await tap(OWNER, btn('Eski harakatsiz')); assert.ok(!world.sets.has('cinego_emoji_by_kinotest_bot'));
   await tap(OWNER, btn('Stiker toʻplamini yaratish')); await runQueue(); assert.equal(of('createNewStickerSet')[0].stickers.length, 6);
   await tap(OWNER, 'a:brg:s'); assert.equal(queue.length, 0, 'ikkinchi marta yaratilmaydi');
   assert.equal((await db.get('SELECT count(*) AS n FROM emojis')).n, 0);
