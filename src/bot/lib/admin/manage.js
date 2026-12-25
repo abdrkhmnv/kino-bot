@@ -2,6 +2,7 @@ import { api, db } from 'sdk';
 import { EMOJI_SLOTS, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { customId, edit, em, getMe, loadEmojis, send } from '../tg.js';
+import { setAdminMenu } from '../commands.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { BANNER_SLOTS, banners, menuKeyboard, soonSections } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
@@ -117,11 +118,13 @@ export async function gotAdmin(chatId, userId, text) {
   await db.run('INSERT INTO admins (tg_id, name, created_at) VALUES (:i, :n, :now) ON CONFLICT(tg_id) DO UPDATE SET name = :n',
     { ':i': row.tg_id, ':n': row.first_name || row.username, ':now': nowSec() });
   await clearSession(userId);
+  await setAdminMenu(row.tg_id);
   try { await send(row.tg_id, 'Siz endi bu botda adminsiz. Panel: /admin'); } catch (_) { /* bloklagan boʻlishi mumkin */ }
   return showAdmins(chatId);
 }
 export async function removeAdmin(id) {
   await db.run('DELETE FROM admins WHERE tg_id = :i', { ':i': id });
+  if (!isOwner(id)) await setAdminMenu(id, false);
   await clearSession(id);
 }
 

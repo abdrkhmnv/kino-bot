@@ -796,3 +796,12 @@ test('AI: IMDb havolasi, kino, roʻyxat bilan asl nomlar, boʻsh javobda ikkinch
   assert.deepEqual((await db.all('SELECT type, year, country, genre, descr IS NOT NULL AS d FROM titles ORDER BY id')).map((r) => Object.values(r).join('|')), ['serial|2011|AQSH|drama, fantastika|1', 'serial|2011||ilmiy fantastika|1', 'serial||||0', 'kino|2010|||1']);
   clean();
 });
+
+test('/admin buyrugʻi menyuda faqat adminlarda koʻrinadi', async () => {
+  await say(USER, '/start'); assert.equal(of('setMyCommands').length, 0);
+  await say(USER, '/admin'); assert.ok(!/Admin panel/.test(texts()));
+  await say(OWNER, '/start'); assert.deepEqual(of('setMyCommands').map((c) => [c.scope, c.commands.map((x) => x.command)]), [[{ type: 'chat', chat_id: OWNER }, ['start', 'admin']]]);
+  await tap(OWNER, 'a:ada'); await say(OWNER, String(USER)); assert.equal(of('setMyCommands')[0].scope.chat_id, USER);
+  await tap(OWNER, `a:add_x:${USER}`); assert.equal(of('deleteMyCommands')[0].scope.chat_id, USER);
+  clean();
+});

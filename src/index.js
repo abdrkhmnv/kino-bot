@@ -3,6 +3,7 @@ import message from './bot/handlers/message.js';
 import callbackQuery from './bot/handlers/callback_query.js';
 import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
+import { setMenus } from './bot/lib/commands.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
 import aiRun from './bot/tasks/aiRun.js';
@@ -28,7 +29,7 @@ async function setup(origin) {
     allowed_updates: Object.keys(HANDLERS),
     max_connections: 40,
   });
-  await api.setMyCommands({ commands: [{ command: 'start', description: 'Bosh menyu' }] });
+  await setMenus();
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }
