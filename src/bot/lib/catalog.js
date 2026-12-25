@@ -2,7 +2,7 @@ import { db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
-import { button, deepLink, edit, editCaption, editKb, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
+import { button, deepLink, edit, editCaption, editKb, editPhoto, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 
 // Asosiy menyu: /start xabari tagidagi tugmalar
@@ -45,7 +45,8 @@ export async function dropOldMenu(chatId) {
 }
 
 // /start ekrani: salom, katalog, yangi qoʻshilganlar. Rasmi va matnini admin Sozlamalardan oʻzgartiradi.
-export async function home(chatId, from) {
+// msg berilsa, yangi xabar yuborilmaydi: oʻsha xabarning oʻzi start ekraniga aylanadi.
+export async function home(chatId, from, msg = null) {
   const userId = from?.id ?? chatId;
   const c = await counts(userId);
   const open = Object.keys(TYPES).filter((k) => c[k] != null);
@@ -62,6 +63,7 @@ export async function home(chatId, from) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
   const view = { kb: await menuKeyboard(userId, c) };
+  if (msg) return swap(chatId, msg, msg.photo && text.length > 1024 ? base : text, view.kb, look.photo);
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
     try { return await sendPhoto(chatId, look.photo, caption, view); } catch (e) { if (isGone(e)) throw e; }
@@ -77,6 +79,16 @@ export async function show(chatId, msgId, html, kb, photo = null) {
     } catch (e) { if (isGone(e)) throw e; } // rasm yaroqsiz: matn bilan davom etadi
   }
   return msgId ? edit(chatId, msgId, html, { kb }) : send(chatId, html, { kb });
+}
+
+// Xabarning oʻzini boshqa ekranga aylantiradi (start ekrani va Qoʻshimcha). Telegram matnli xabarni matnli,
+// rasmlini rasmli holda tahrirlaydi, shuning uchun koʻrinish turi saqlanadi, rasm esa ekranga mosiga almashadi.
+export async function swap(chatId, msg, html, kb, photo = null) {
+  const id = msg.message_id;
+  if (!msg.photo) return edit(chatId, id, html, { kb });
+  if (html.length > 1024) return send(chatId, html, { kb });
+  const now = msg.photo.at(-1).file_id;
+  return photo ? editPhoto(chatId, id, photo, html, { kb }) : editCaption(chatId, id, now, html, { kb });
 }
 
 // Boʻlim rasmlari: admin → Sozlamalar → Boʻlim rasmlari
@@ -121,17 +133,19 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
     [...numbers(rows, from), pager(`c:${type}`, p, pages), [MENU_BTN]], photo);
 }
 
-export async function showFavorites(chatId, userId, page = 1, msgId = null) {
+// msg: tugma bosilgan xabar, oʻsha oʻzgaradi
+export async function showFavorites(chatId, userId, page = 1, msg = null) {
+  const draw = (html, kb, pic) => (msg ? swap(chatId, msg, html, kb, pic) : show(chatId, null, html, kb, pic));
   const total = (await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId })).n;
   const photo = await banner('saqla');
-  if (!total) return show(chatId, msgId, `${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Koʻrmoqchiman</b> tugmasini bosing.`, [[MENU_BTN]], photo);
+  if (!total) return draw(`${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Koʻrmoqchiman</b> tugmasini bosing.`, [[MENU_BTN]], photo);
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
   const from = (p - 1) * PAGE_SIZE;
   const rows = await db.all(
     `SELECT t.id, t.name, t.info, t.year FROM favorites f JOIN titles t ON t.id = f.title_id
      WHERE f.user_id = :u ORDER BY f.created_at DESC, t.id DESC LIMIT :l OFFSET :o`, { ':u': userId, ':l': PAGE_SIZE, ':o': from });
-  return show(chatId, msgId, `${listHead('saqla', 'Saqlanganlar', p, pages, total)}\n\n${lines(rows, from)}`,
+  return draw(`${listHead('saqla', 'Saqlanganlar', p, pages, total)}\n\n${lines(rows, from)}`,
     [...numbers(rows, from), pager('fav', p, pages), [MENU_BTN]], photo);
 }
 

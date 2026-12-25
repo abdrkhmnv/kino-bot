@@ -226,23 +226,24 @@ export default async function (q) {
 
     const n = args.map(Number);
     if (cmd === 'c') await showCatalog(chatId, args[0], n[1] || 1, msgId);
-    else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, msgId);
+    else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, q.message);
     else if (cmd === 't' || cmd === 's') {
       await openTitle(chatId, userId, n[0]);
       if (args[1] !== 'k') await remove(chatId, msgId); // tanlandi: roʻyxat kerak emas (k: Boshqarishdan koʻrish)
     } else if (cmd === 'm') {
-      if (args[0] === 'qosh') await showExtra(chatId);
-      else if (args[0] === 'drama') await home(chatId, q.from); // olib tashlangan boʻlimning eski tugmasi
+      if (args[0] === 'qosh') return void await showExtra(chatId, q.message); // start xabarining oʻzi oʻzgaradi
+      if (args[0] === 'drama') await home(chatId, q.from); // olib tashlangan boʻlimning eski tugmasi
       else await openSection(chatId, userId, args[0]);
       await remove(chatId, msgId);
     } else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar
     else if (cmd === 'eg') await pageEpisodes(chatId, msgId, n[0], args[1] === undefined ? null : n[1]);
     else if (cmd === 'ef') await showSeasons(chatId, msgId, n[0]);
     else if (cmd === 'x') await remove(chatId, msgId);
+    else if (cmd === 'home' && args[0] === 'e') await home(chatId, q.from, q.message);
     else if (cmd === 'home') {
       await home(chatId, q.from);
       if (!q.message.video && !q.message.document) await remove(chatId, msgId); // kinoning oʻzi chatda qoladi
-    } else if (cmd === 'q') await extraAction(chatId, msgId, q.from, args[0], args[1]);
+    } else if (cmd === 'q') await extraAction(chatId, q.message, q.from, args[0], args[1]);
     else if (cmd === 'r') await showStars(chatId, msgId, userId, n[0]);
     else if (cmd === 'k') await restoreCard(chatId, msgId, userId, n[0]);
     else if (cmd === 'rs') {

@@ -902,7 +902,7 @@ test('menyu xabar tagida, eski pastki menyu olib tashlanadi, tanlanganda roʻyxa
   await tap(USER, btn('2'), { video: { file_id: 'E1' } }); assert.equal(of('sendVideo')[0].video, 'E2'); assert.ok(!gone(), 'avvalgi qism chatda qoladi');
   world.fail = (m) => (m === 'sendVideo' ? new BotApiError(500, 'x') : null); const err = console.error; console.error = () => {};
   await addFilm('Kino'); await tap(USER, 't:2'); console.error = err; world.fail = null; assert.ok(!gone(), 'yangisi kelmasa, eskisi oʻchmaydi');
-  for (const k of ['qidiruv', 'top', 'saqla', 'qosh', 'kino']) { await tap(USER, `m:${k}`); assert.ok(buttons().some((b) => b.callback_data === 'home'), k); }
+  for (const k of ['qidiruv', 'top', 'saqla', 'kino']) { await tap(USER, `m:${k}`); assert.ok(buttons().some((b) => b.callback_data === 'home'), k); }
   await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Koʻrish')); assert.ok(!gone());
   clean();
 });
@@ -925,5 +925,26 @@ test('CineGo toʻplami: Telegram cheklasa kutib davom etadi, yuklangani qayta yu
   world.fail = null;
   assert.ok(delays.includes(303)); assert.equal(up, 41, '40 ta fayl + bitta rad etilgan'); assert.match(texts(), /12 \/ 40 yuklandi[\s\S]*6 daqiqadan keyin oʻzi davom etadi/);
   assert.equal(of('createNewStickerSet').length, 1); assert.match(texts(), /botga qoʻyildi/); assert.equal((await db.get("SELECT custom_id AS c FROM emojis WHERE slot = 'top'")).c, '1006');
+  clean();
+});
+
+test('start xabari Qoʻshimchaga va ortga oʻchmasdan oʻzgaradi', async () => {
+  const quiet = () => { for (const m of ['deleteMessage', 'sendMessage', 'sendPhoto']) assert.equal(of(m).length, 0, m); };
+  // Rasmsiz start: matn almashadi
+  await say(USER, '/start'); await tap(USER, btn('Qoʻshimcha')); quiet(); assert.match(of('editMessageText')[0].text, /Qoʻshimcha buyruqlar/);
+  await tap(USER, btn('Yordam')); quiet(); await tap(USER, btn('Orqaga')); quiet(); assert.match(texts(), /Qoʻshimcha buyruqlar/);
+  await tap(USER, btn('Asosiy menyu')); quiet(); assert.match(of('editMessageText')[0].text, /Assalomu alaykum/); btn('Seriallar');
+  // Rasmli start, boʻlim rasmi bilan va usiz
+  const pic = { photo: [{ file_id: 'S' }] };
+  await tap(USER, 'm:qosh', pic); quiet(); assert.match(of('editMessageCaption')[0].caption, /Qoʻshimcha buyruqlar/);
+  await tap(OWNER, 'a:bns:qosh'); await say(OWNER, { photo: [{ file_id: 'QB' }] });
+  await tap(OWNER, 'a:sp'); await say(OWNER, pic);
+  await tap(USER, 'm:qosh', pic); quiet(); assert.equal(of('editMessageMedia')[0].media.media, 'QB'); assert.match(of('editMessageMedia')[0].media.caption, /Qoʻshimcha buyruqlar/);
+  await tap(USER, 'q:cab', { photo: [{ file_id: 'QB' }] }); quiet(); await tap(USER, 'fav:1', { photo: [{ file_id: 'QB' }] }); quiet();
+  await tap(USER, 'home:e', { photo: [{ file_id: 'QB' }] }); quiet(); assert.equal(of('editMessageMedia')[0].media.media, 'S'); assert.match(of('editMessageMedia')[0].media.caption, /Assalomu alaykum/);
+  // Boʻlim rasmi bor, start esa matnli: baribir oʻsha xabar oʻzgaradi
+  await tap(USER, 'm:qosh'); quiet(); await tap(USER, 'q:ref'); quiet(); await tap(USER, 'home:e'); quiet();
+  // Boshqa tugmalar avvalgidek
+  await tap(USER, 'm:serial'); assert.equal(of('deleteMessage').length, 1);
   clean();
 });

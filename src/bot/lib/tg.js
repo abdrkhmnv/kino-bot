@@ -88,6 +88,17 @@ export async function editCaption(chatId, messageId, photo, html, view = {}) {
   }
 }
 
+// Rasmli xabarning rasmini ham, izohini ham almashtirish. Rasm oʻtmasa, faqat izoh oʻzgaradi.
+export async function editPhoto(chatId, messageId, photo, html, view = {}) {
+  try {
+    return await call('editMessageMedia', { chat_id: chatId, message_id: messageId, media: { type: 'photo', media: photo, caption: mapHtml(html), parse_mode: 'HTML' } }, view);
+  } catch (e) {
+    if (notModified(e)) return null;
+    if (e?.code === 400) return editCaption(chatId, messageId, photo, html, view);
+    throw e;
+  }
+}
+
 // Video yoki fayl yuborish. file_id ishlamasa, zaxira kanaldagi nusxasi olinadi.
 // cover: video muqovasi sifatida afisha (faqat video uchun)
 export async function sendMedia(chatId, media, caption, view, storageId, cover = null) {
