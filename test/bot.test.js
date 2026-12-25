@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, BotApiError, calls, db, queue, reset, world } from './sdk.js';
+import { api, BotApiError, calls, db, kv, queue, reset, world } from './sdk.js';
 import onMessage from '../src/bot/handlers/message.js';
 import onCallback from '../src/bot/handlers/callback_query.js';
 import onChatMember from '../src/bot/handlers/my_chat_member.js';
@@ -877,7 +877,7 @@ test('CineGo toʻplami: emoji va stikerlar yaratiladi, tugmalar oʻzgarmaydi', a
   world.sets = new Set();
   await tap(USER, 'a:brg:e'); assert.equal(queue.length, 0);
   await tap(OWNER, 'a:br'); await tap(OWNER, btn('Harakatli emoji toʻplamini yaratish')); await runQueue();
-  const set = of('createNewStickerSet')[0];
+  const set = of('createNewStickerSet')[0]; assert.equal(await kv.get('brand:e'), null);
   assert.equal(set.name, 'cinego_jonli_by_kinotest_bot'); assert.equal(set.sticker_type, 'custom_emoji'); assert.equal(set.stickers.length, 40);
   assert.equal(new Set(set.stickers.map((x) => x.sticker)).size, 40); assert.equal(of('uploadStickerFile').length, 40);
   assert.ok(buttons().some((b) => b.url === 'https://t.me/addemoji/cinego_jonli_by_kinotest_bot'));
@@ -908,9 +908,21 @@ test('menyu xabar tagida, eski pastki menyu olib tashlanadi, tanlanganda roʻyxa
 
 test('CineGo emojilari botga qoʻyiladi: joylar va oʻxshash emojilar', async () => {
   world.sets = new Set(['cinego_jonli_by_kinotest_bot']); world.stickers = Array.from({ length: 40 }, (_, i) => ({ custom_emoji_id: String(1000 + i) }));
-  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Botdagi emojilarga')); await runQueue(); assert.match(texts(), /botga qoʻyildi/);
+  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Botdagi emojilarga')); assert.match(texts(), /botga qoʻyildi/);
   await say(USER, '/start'); const kb = homeMsg().reply_markup.inline_keyboard;
   assert.deepEqual([kb[1][0].icon_custom_emoji_id, kb[1][1].icon_custom_emoji_id], ['1000', '1001']); assert.match(homeMsg().text, /emoji-id="1008">👋/);
   await say(OWNER, '/admin'); assert.ok(buttons().some((b) => b.text === 'Media qoʻshish' && b.icon_custom_emoji_id === '1039') && buttons().some((b) => b.text === 'Broadcast' && b.icon_custom_emoji_id === '1016'));
+  clean();
+});
+
+test('CineGo toʻplami: Telegram cheklasa kutib davom etadi, yuklangani qayta yuklanmaydi', async () => {
+  world.sets = new Set(); world.stickers = Array.from({ length: 40 }, (_, i) => ({ custom_emoji_id: String(1000 + i) }));
+  let up = 0; world.fail = (m) => (m === 'uploadStickerFile' && ++up === 13 ? new BotApiError(429, 'Too Many Requests: retry after 293', { retry_after: 293 }) : null);
+  await tap(OWNER, 'a:br'); await tap(OWNER, btn('Botdagi emojilarga'));
+  await tap(OWNER, 'a:brg:e'); assert.equal(queue.length, 1, 'ikkinchi zanjir ochilmaydi');
+  const delays = []; calls.length = 0; while (queue.length) { delays.push(queue[0].options.delay); await brandTask(queue.shift().input); }
+  world.fail = null;
+  assert.ok(delays.includes(303)); assert.equal(up, 41, '40 ta fayl + bitta rad etilgan'); assert.match(texts(), /12 \/ 40 yuklandi[\s\S]*6 daqiqadan keyin oʻzi davom etadi/);
+  assert.equal(of('createNewStickerSet').length, 1); assert.match(texts(), /botga qoʻyildi/); assert.equal((await db.get("SELECT custom_id AS c FROM emojis WHERE slot = 'top'")).c, '1006');
   clean();
 });

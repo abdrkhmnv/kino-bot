@@ -1,5 +1,6 @@
 import { resumeStuck } from '../lib/admin/broadcast.js';
 import { OWNER_ID } from '../lib/config.js';
+import { resumeBrand } from '../lib/admin/brand.js';
 import { resumeAi } from '../lib/admin/ai.js';
 import { resumeImports } from '../lib/admin/importer.js';
 import { flushStaleInboxes } from '../lib/admin/media.js';
@@ -9,5 +10,6 @@ export default async function () {
   await resumeStuck();
   await flushStaleInboxes();
   await resumeImports();
+  await resumeBrand();
   await resumeAi(OWNER_ID);
 }

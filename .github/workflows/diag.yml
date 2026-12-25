@@ -26,7 +26,7 @@ jobs:
           q "SELECT status, next_id, last_id, locked, updated_at - unixepoch() AS upd, (SELECT count(*) FROM src_posts p WHERE p.chat_id = c.chat_id) AS videos FROM src_channels c"
           q "SELECT id, status, seq, pos, tries, updated_at - unixepoch() AS upd FROM imports ORDER BY id DESC LIMIT 3"
           q "SELECT status, ok, kind, sum(original IS NULL) AS nooriginal, sum(source IS NULL) AS nosource, sum(descr IS NULL) AS nodescr, count(*) AS n FROM ai_items GROUP BY status, ok, kind"
-          q "SELECT value AS brand FROM kv WHERE key = 'k:brand:log'"
+          q "SELECT key AS brand, json_array_length(value, '$.ids') AS done, json_extract(value, '$.err') AS err, json_extract(value, '$.until') - unixepoch() AS wait FROM kv WHERE key IN ('k:brand:e', 'k:brand:s')"
           q "SELECT count(*) AS emojis, sum(custom_id NOT LIKE '=%') AS premium FROM emojis"
           q "SELECT type, multi, count(*) AS n, sum(descr IS NOT NULL) AS descr FROM titles GROUP BY type, multi"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"

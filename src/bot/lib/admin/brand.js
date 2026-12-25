@@ -1,8 +1,8 @@
 import { api, db, InputFile, kv, tasks } from 'sdk';
 import { EMOJI_SLOTS, OWNER_ID } from '../config.js';
 import { bare } from '../emoji.js';
-import { edit, em, getMe, loadEmojis, send } from '../tg.js';
-import { esc } from '../util.js';
+import { edit, em, getMe, loadEmojis, remove, send } from '../tg.js';
+import { esc, nowSec } from '../util.js';
 import { BACK } from './panel.js';
 import { EMOJI, STICKERS } from './brandAssets.js';
 
@@ -11,7 +11,7 @@ const SETS = {
   e: { slug: 'cinego_jonli', title: 'CineGo emoji', type: 'custom_emoji', items: EMOJI, ext: 'tgs', mime: 'application/x-tgsticker', format: 'animated', url: 'addemoji', name: 'Harakatli emoji toʻplami' },
   s: { slug: 'cinego_stiker', title: 'CineGo stikerlar', type: 'regular', items: STICKERS, ext: 'webp', mime: 'image/webp', format: 'static', url: 'addstickers', name: 'Stiker toʻplami' },
 };
-const PART = 20;
+const PART = 5; // Telegram stiker yuklashni qattiq cheklaydi: oz-ozdan, kutib
 const OLD = 'cinego_emoji'; // birinchi, harakatsiz toʻplam
 const setName = async (k) => `${SETS[k].slug}_by_${(await getMe()).username}`;
 
@@ -39,11 +39,31 @@ export async function showBrand(chatId, msgId = null) {
   return msgId ? edit(chatId, msgId, text, { kb: [...kb, BACK] }) : send(chatId, text, { kb: [...kb, BACK] });
 }
 
+// Holat kv da turadi: { ids, apply, chat, msg, until, live }. Yuklangan rasmlar qayta yuklanmaydi,
+// bir vaqtda bitta zanjir ishlaydi.
+const stateKey = (k) => `brand:${k}`;
+async function begin(chat, k, apply, msg = null) {
+  const st = (await kv.get(stateKey(k))) || { ids: [] };
+  const busy = st.live > nowSec();
+  Object.assign(st, { chat, apply: apply || !!st.apply, msg: msg || st.msg || null, live: busy ? st.live : nowSec() + 60 });
+  await kv.set(stateKey(k), st);
+  if (!busy) await tasks.enqueue('brand', { k });
+  return st;
+}
+const progress = (k, st) => {
+  const wait = Math.ceil(((st.until || 0) - nowSec()) / 60);
+  return `⏳ <b>${SETS[k].name}</b>: ${st.ids.length} / ${SETS[k].items.length} yuklandi.${wait > 0 ? `\n\nTelegram tezlikni chekladi, taxminan ${wait} daqiqadan keyin oʻzi davom etadi.` : ''}\n\nHech narsa bosish shart emas, tugagach xabar beraman.`;
+};
+async function report(k, st) {
+  try {
+    if (st.msg) await edit(st.chat, st.msg, progress(k, st), { strict: true }); else st.msg = (await send(st.chat, progress(k, st)))?.message_id || null;
+  } catch (_) { st.msg = null; }
+}
+
 export async function startBrand(chatId, k, msgId) {
   if (!Object.hasOwn(SETS, k)) return null;
   if (await exists(await setName(k))) return showBrand(chatId, msgId);
-  await tasks.enqueue('brand', { chat: chatId, k, ids: [] });
-  return edit(chatId, msgId, `⏳ ${SETS[k].name} yaratilmoqda, yarim daqiqacha kuting.`);
+  return edit(chatId, msgId, progress(k, await begin(chatId, k, false, msgId)));
 }
 
 // ---------- Botning oʻziga qoʻyish ----------
@@ -54,8 +74,9 @@ const ORDER = ['kino', 'serial', 'mult', 'anime', 'drama', 'qidiruv', 'top', 'sa
 const ALIKE = { qidiruv: '🔎', oldin: '⬅↩', keyin: '➡', nomi: '✏', yopish: '❌', kanal: '📣', royxat: '🗂', sahifa: '📃📋📖', saqla: '🤍', ok: '☑', ulash: '🔗', fasllar: '♻', jami: '🗄', yangi: '✨' };
 
 export async function startApply(chatId, msgId = null) {
-  await tasks.enqueue('brand', { chat: chatId, k: 'e', ids: [], apply: true });
-  return msgId ? edit(chatId, msgId, '⏳ Emojilar qoʻyilmoqda, yarim daqiqacha kuting.') : null;
+  if (await exists(await setName('e'))) { try { return await applyBrand(chatId); } catch (e) { return send(chatId, `❌ Emojilar qoʻyilmadi: ${esc(e?.description || e?.message)}`, { kb: [BACK] }); } }
+  const st = await begin(chatId, 'e', true, msgId);
+  return msgId ? edit(chatId, msgId, progress('e', st)) : null;
 }
 async function applyBrand(chat) {
   const { stickers = [] } = await api.getStickerSet({ name: await setName('e') });
@@ -68,32 +89,52 @@ async function applyBrand(chat) {
   });
   await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
   await loadEmojis();
-  await kv.set('brand:log', 'qoʻyildi');
   await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin, <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [BACK] });
 }
 
-// Fon vazifasi: rasmlar 20 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
-export async function runBrand({ chat, k, ids, apply = false }) {
+// Fon vazifasi: rasmlar 5 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
+export async function runBrand({ k }) {
   const s = SETS[k];
-  await kv.set('brand:log', `boshlandi ${k} ${ids.length} ${apply}`);
+  const st = s && await kv.get(stateKey(k));
+  if (!st) return;
+  const save = () => kv.set(stateKey(k), st);
+  const again = async (delay) => { st.live = nowSec() + delay + 120; await save(); await tasks.enqueue('brand', { k }, { delay }); };
   try {
-    if (await exists(await setName(k))) { await (apply ? applyBrand(chat) : showBrand(chat)); return; }
-    const next = [...ids];
-    for (const [, data] of s.items.slice(ids.length, ids.length + PART)) {
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const f = await api.uploadStickerFile({ user_id: OWNER_ID, sticker_format: s.format, sticker: new InputFile(bytes, `s.${s.ext}`, { type: s.mime }) });
-      next.push(f.file_id);
-    }
-    if (next.length < s.items.length) { await tasks.enqueue('brand', { chat, k, ids: next, apply }); return; }
     const name = await setName(k);
     if (!(await exists(name))) {
+      for (const [, data] of s.items.slice(st.ids.length, st.ids.length + PART)) {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        const f = await api.uploadStickerFile({ user_id: OWNER_ID, sticker_format: s.format, sticker: new InputFile(bytes, `s.${s.ext}`, { type: s.mime }) });
+        st.ids.push(f.file_id);
+        await save();
+      }
+      if (st.ids.length < s.items.length) { st.until = 0; await report(k, st); await again(5); return; }
       await api.createNewStickerSet({ user_id: OWNER_ID, name, title: s.title, sticker_type: s.type,
-        stickers: next.map((id, i) => ({ sticker: id, format: s.format, emoji_list: [s.items[i][0]] })) });
+        stickers: st.ids.map((id, i) => ({ sticker: id, format: s.format, emoji_list: [s.items[i][0]] })) });
     }
-    await (apply ? applyBrand(chat) : showBrand(chat));
+    await kv.delete(stateKey(k));
+    if (st.msg) await remove(st.chat, st.msg);
+    await showBrand(st.chat);
+    if (st.apply) await applyBrand(st.chat);
   } catch (e) {
-    console.error('brand', e?.description || e);
-    await kv.set('brand:log', `xato (${ids.length}): ${e?.method || ''} ${e?.description || e?.message || e}`);
-    await send(chat, `❌ ${s.name} yaratilmadi: ${esc(e?.description || e?.message)}`, { kb: [[{ t: '🔄 Qayta urinish', d: `a:brg:${k}` }], BACK] });
+    st.err = `${e?.method || ''} ${e?.description || e?.message || e}`;
+    if (e?.code === 429) {
+      const wait = (Number(e.parameters?.retry_after) || 60) + 10;
+      st.until = nowSec() + wait;
+      await report(k, st);
+      await again(wait);
+      return;
+    }
+    console.error('brand', st.err);
+    st.live = 0; await save();
+    await send(st.chat, `❌ ${s.name}: ${esc(st.err)}`, { kb: [[{ t: '🔄 Davom ettirish', d: `a:brg:${k}` }], BACK] });
+  }
+}
+
+// Watchdog: uzilib qolgan yuklash davom etadi
+export async function resumeBrand() {
+  for (const k of Object.keys(SETS)) {
+    const st = await kv.get(stateKey(k));
+    if (st && st.live && st.live < nowSec()) { st.live = nowSec() + 120; await kv.set(stateKey(k), st); await tasks.enqueue('brand', { k }); }
   }
 }
