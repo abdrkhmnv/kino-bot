@@ -23,9 +23,11 @@ jobs:
           q() { npx wrangler d1 execute kino-bot --remote --json --command "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const r of JSON.parse(s.slice(s.indexOf("[")))) for(const x of r.results) console.log(JSON.stringify(x))})'; }
           q "SELECT status, next_id, last_id, locked, updated_at - unixepoch() AS upd, (SELECT count(*) FROM src_posts p WHERE p.chat_id = c.chat_id) AS videos FROM src_channels c"
           q "SELECT id, status, seq, pos, tries, updated_at - unixepoch() AS upd FROM imports ORDER BY id DESC LIMIT 3"
+          q "SELECT status, ok, kind, sum(original IS NULL) AS nooriginal, sum(source IS NULL) AS nosource, sum(descr IS NULL) AS nodescr, count(*) AS n FROM ai_items GROUP BY status, ok, kind"
+          q "SELECT type, multi, count(*) AS n, sum(descr IS NOT NULL) AS descr FROM titles GROUP BY type, multi"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Navbat xatolari (jonli)
         run: |
-          (timeout 100 npx wrangler tail kino-bot --format json || true) | node -e '
+          (timeout 20 npx wrangler tail kino-bot --format json || true) | node -e '
             let b="";process.stdin.on("data",d=>{b+=d;let i;while((i=b.indexOf("\n}\n"))>=0){const t=b.slice(0,i+2);b=b.slice(i+3);try{const e=JSON.parse(t);
             if(e.event&&(e.event.queue||e.event.cron))console.log(e.event.queue?"queue":"cron "+e.event.cron,e.outcome,"cpu",e.cpuTime,"wall",e.wallTime,JSON.stringify(e.exceptions.map(x=>x.message)),JSON.stringify(e.logs.map(l=>l.message)).slice(0,300))}catch{}}})'
