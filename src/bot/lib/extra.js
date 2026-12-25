@@ -1,0 +1,69 @@
+import { db } from 'sdk';
+import { TYPES } from './config.js';
+import { chunk, esc, fmt, fmtDate } from './util.js';
+import { deepLink, em, send } from './tg.js';
+import { getSetting } from './store.js';
+import { banner, MENU_BTN, openTitle, show, soonSections } from './catalog.js';
+
+// “Qoʻshimcha” boʻlimi: tasodifiy media, yordam, kabinet, taklif havolasi, donat
+const BACK = [{ s: 'oldin', t: 'Orqaga', d: 'q:m' }];
+const PLAYABLE = '(t.multi = 0 OR EXISTS (SELECT 1 FROM episodes e WHERE e.title_id = t.id))';
+
+export const PAGES = { help: 'Yordam matni', donat: 'Donat matni' }; // admin yozadigan matnlar
+export const DEFAULT_HELP = 'Kino, serial yoki anime nomini yozing, bot oʻzi topadi. Imlosida ishonchingiz komil boʻlmasa, bir qismini yozish ham kifoya.\n\n'
+  + 'Serialda avval faslni, keyin qism raqamini bosing. Keyinroq koʻrmoqchi boʻlsangiz, “Koʻrmoqchiman” ni bosing: u Saqlanganlar boʻlimida turadi.\n\n'
+  + 'Izlaganingiz topilmasa, soʻrov qoldiring, adminlar koʻradi.';
+
+const paint = async (chatId, msgId, html, kb) => show(chatId, msgId, html, kb, await banner('qosh'));
+
+export async function showExtra(chatId, msgId = null) {
+  const soon = await soonSections();
+  const have = new Set((await db.all(`SELECT DISTINCT type FROM titles t WHERE ${PLAYABLE}`)).map((r) => r.type));
+  const rnd = Object.entries(TYPES).filter(([k]) => have.has(k) && !soon[k]).map(([k, v]) => ({ s: 'random', t: `Tasodifiy ${v.one.toLowerCase()}`, d: `q:rand:${k}` }));
+  return paint(chatId, msgId, `<blockquote>${em('qosh')} <b>Qoʻshimcha buyruqlar</b></blockquote>`, [
+    await getSetting('donat') ? [{ s: 'donat', t: 'Donat qilish', d: 'q:donat' }] : [],
+    ...chunk(rnd, 2),
+    [{ s: 'yordam', t: 'Yordam', d: 'q:help' }],
+    [{ s: 'kabinet', t: 'Kabinet', d: 'q:cab' }, { s: 'referal', t: 'Referal', d: 'q:ref' }],
+    [MENU_BTN],
+  ]);
+}
+
+async function random(chatId, userId, type) {
+  if (!Object.hasOwn(TYPES, type)) return null;
+  const t = await db.get(`SELECT t.id FROM titles t WHERE t.type = :t AND ${PLAYABLE} ORDER BY random() LIMIT 1`, { ':t': type });
+  return t ? openTitle(chatId, userId, t.id) : send(chatId, 'Bu boʻlimda hali media yoʻq.');
+}
+
+const refCount = async (id) => (await db.get('SELECT count(*) AS n FROM users WHERE ref_by = :u', { ':u': id })).n;
+
+async function cabinet(chatId, msgId, from) {
+  const u = await db.get('SELECT created_at FROM users WHERE tg_id = :u', { ':u': from.id });
+  const c = await db.get(`SELECT (SELECT count(DISTINCT title_id) FROM views WHERE user_id = :u) AS seen,
+    (SELECT count(*) FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u) AS fav, (SELECT count(*) FROM ratings WHERE user_id = :u) AS rated`, { ':u': from.id });
+  return paint(chatId, msgId, `<blockquote>${em('kabinet')} <b>Kabinet</b></blockquote>\n\n<b>Ism:</b> ${esc(from.first_name || '')}\n<b>ID:</b> <code>${from.id}</code>\n<b>Botga qoʻshilgan:</b> ${fmtDate(u?.created_at || 0).slice(0, 10)}\n\n`
+    + `<b>Koʻrilgan:</b> ${fmt(c.seen)} ta\n<b>Saqlangan:</b> ${fmt(c.fav)} ta\n<b>Baholangan:</b> ${fmt(c.rated)} ta\n<b>Taklif qilingan:</b> ${fmt(await refCount(from.id))} kishi`,
+  [[{ s: 'saqla', t: 'Saqlanganlarim', d: 'fav:1' }], BACK]);
+}
+
+async function referral(chatId, msgId, from) {
+  const link = await deepLink(`r${from.id}`);
+  return paint(chatId, msgId, `<blockquote>${em('referal')} <b>Doʻstlarni taklif qilish</b></blockquote>\n\nHavolangiz:\n<code>${link}</code>\n\nShu havola orqali qoʻshilganlar: <b>${fmt(await refCount(from.id))}</b> kishi`,
+    [[{ s: 'ulash', t: 'Ulashish', url: `https://t.me/share/url?url=${encodeURIComponent(link)}` }], BACK]);
+}
+
+export async function extraAction(chatId, msgId, from, act, arg) {
+  if (act === 'rand') return random(chatId, from.id, arg);
+  if (act === 'cab') return cabinet(chatId, msgId, from);
+  if (act === 'ref') return referral(chatId, msgId, from);
+  if (act === 'help') return paint(chatId, msgId, `<blockquote>${em('yordam')} <b>Yordam</b></blockquote>\n\n${esc(await getSetting('help') || DEFAULT_HELP)}`, [BACK]);
+  if (act === 'donat' && await getSetting('donat')) return paint(chatId, msgId, `<blockquote>${em('donat')} <b>Donat qilish</b></blockquote>\n\n${esc(await getSetting('donat'))}`, [BACK]);
+  return showExtra(chatId, msgId);
+}
+
+// /start r123: faqat botga birinchi marta kirgan odam hisoblanadi
+export async function saveReferral(userId, arg, isNew) {
+  const ref = Number(/^r(\d{1,15})$/.exec(arg || '')?.[1]);
+  if (!isNew || !ref || ref === userId) return;
+  await db.run('UPDATE users SET ref_by = :r WHERE tg_id = :u AND ref_by IS NULL AND EXISTS (SELECT 1 FROM users x WHERE x.tg_id = :r)', { ':r': ref, ':u': userId });
+}

@@ -45,8 +45,11 @@ for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ messa
 await tap(OWNER, 'a:epdone');
 await tap(USER, 't:2');
 const card = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1);
-const eps = card.p.reply_markup.inline_keyboard[0];
-check(card.method === 'sendMessage' && eps.map((b) => b.text).join(',') === '1,2,3,4', 'serial: faqat karta, tagida qismlar');
+check(card.method === 'sendMessage' && /1-fasl/.test(card.p.reply_markup.inline_keyboard[0][0].text), 'serial: faqat karta, tagida fasllar');
+await tap(USER, card.p.reply_markup.inline_keyboard[0][0].callback_data);
+const eps = calls().filter((c) => c.method === 'sendVideo').at(-1).p.reply_markup.inline_keyboard[0];
+check(eps.map((b) => b.text).join(',') === '◆ 1,2,3,4', 'fasl: 1-qism va tagida qismlar');
+await tap(USER, 'rs:2:5'); await tap(USER, 'q:cab'); check(calls().some((c) => /Baholangan:<\/b> 1 ta/.test(c.p.text || '')), 'baho va kabinet');
 await tap(USER, eps[1].callback_data); await tap(USER, eps[2].callback_data);
 check(calls().filter((c) => c.method === 'sendVideo').slice(-2).map((c) => c.p.video).join(',') === 'S2,S3', '2- va 3-qism alohida xabar boʻlib keldi');
 

@@ -435,6 +435,7 @@ export async function undoImport(id) {
     ['DELETE FROM episodes WHERE import_id = :i', { ':i': id }],
     [`DELETE FROM favorites WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM views WHERE title_id IN (${empty})`, { ':i': id }],
+    [`DELETE FROM ratings WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM titles WHERE id IN (${empty})`, { ':i': id }],
     ["UPDATE imports SET status = 'undone' WHERE id = :i", { ':i': id }],
   ]);

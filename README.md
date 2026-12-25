@@ -42,7 +42,8 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 - **Emojilar**: botdagi istalgan emojini oddiy yoki premium emojiga almashtirish yoki olib tashlash
 - **AI yordamchi** (Cloudflare Workers AI, bepul): Vikipediya asosida oʻzbekcha tavsif va anime/serial taklifi, admin tasdiqlaydi
 - Koʻp medianing boʻlimini birdaniga almashtirish
-- Serial: rasm va maʼlumot kartasi, tagida fasl va qism tugmalari; har bir qism alohida xabar boʻlib keladi
+- Serial: karta va fasl tugmalari; fasl bosilsa 1-qism, video tagida qismlar (20 tadan), har bir qism alohida xabar
+- Baholash, Koʻrmoqchiman, Qoʻshimcha boʻlimi: tasodifiy media, yordam, kabinet, referal, donat
 - Nomi bilan qidirish (lotin yoki kirill)
 - Hafta topi, saqlanganlar, ulashish havolasi
 - Topilmagan nomga soʻrov qoldirish

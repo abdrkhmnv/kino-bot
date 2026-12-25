@@ -217,6 +217,7 @@ export async function showSettings(chatId, msgId) {
       ...(look.text ? [{ t: '↩️ Asl matn', d: 'a:stx' }] : []),
     ] : [],
     [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
+    [{ t: '✏️ Yordam matni', d: 'a:pg:help' }, { t: '✏️ Donat matni', d: 'a:pg:donat' }],
     [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }, { t: '⏳ “Tez orada” boʻlimlari', d: 'a:sn' }],
     [{ t: '💾 Hozir zaxiralash', d: 'a:bkp' }, { t: '♻️ Tiklash', d: 'a:rst' }], BACK,
   ];
@@ -241,9 +242,9 @@ export async function toggleSoon(type) {
 // ---------- Boʻlim rasmlari ----------
 export async function showBanners(chatId, msgId, prefix = '') {
   const b = await banners();
-  const text = `${prefix}🖼 <b>Boʻlim rasmlari</b>\n\nBoʻlim ochilganda roʻyxat tepasida chiqadi. Rasmi bor boʻlimlarda ✅ turadi.`;
+  const text = `${prefix}🖼 <b>Boʻlim rasmlari</b>\n\nBoʻlim ochilganda roʻyxat tepasida chiqadi. <b>Umumiy</b> rasm qoʻysangiz, u rasmi yoʻq hamma boʻlimlarda chiqadi. Rasmi bor boʻlimlarda ✅ turadi.`;
   const kb = [
-    ...chunk(Object.entries(BANNER_SLOTS).map(([s, t]) => ({ s, t: `${b[s] ? '✅ ' : ''}${t}`, d: `a:bns:${s}` })), 2),
+    ...chunk(Object.entries(BANNER_SLOTS).map(([s, t]) => ({ s: s === 'umumiy' ? undefined : s, t: `${b[s] ? '✅ ' : ''}${t}`, d: `a:bns:${s}` })), 2),
     [{ t: '⬅️ Sozlamalar', d: 'a:set' }],
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });

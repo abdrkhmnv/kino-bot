@@ -4,7 +4,7 @@ export const OWNER_ID = 5375243478;
 export const TZ_OFFSET_SEC = 5 * 60 * 60; // Toshkent, UTC+5
 
 export const PAGE_SIZE = 10; // katalogning bir sahifasidagi nomlar
-export const EPISODES_PER_PAGE = 40;
+export const EPISODES_PER_PAGE = 20; // video tagidagi qism tugmalari
 export const CODE_BASE = 100; // birinchi media kodi: 101 (havolalarda ishlatiladi)
 
 export const SUB_CACHE_SEC = 300; // obuna tasdiqlangach, qayta tekshirishgacha
@@ -39,15 +39,32 @@ export const EMOJI_SLOTS = {
   kanal: ['📢', 'Kanal tugmasi'],
   ok: ['✅', 'Tasdiq'],
   ulash: ['↗️', 'Ulashish'],
+  kormoq: ['🔖', 'Koʻrmoqchiman'],
+  baho: ['⭐', 'Baholash'],
+  menyu: ['🏠', 'Asosiy menyu'],
+  fasl: ['🎥', 'Fasl tugmasi'],
+  fasllar: ['🔄', 'Fasllar'],
+  yopish: ['✖️', 'Yopish'],
+  oldin: ['◀️', 'Oldingi'],
+  keyin: ['▶️', 'Keyingi'],
+  royxat: ['📁', 'Roʻyxat sarlavhasi'],
+  sahifa: ['📄', 'Sahifa'],
+  jami: ['🗃', 'Jami'],
+  qosh: ['🧩', 'Qoʻshimcha'],
+  random: ['🎲', 'Tasodifiy'],
+  yordam: ['🛟', 'Yordam'],
+  kabinet: ['👤', 'Kabinet'],
+  referal: ['👥', 'Referal'],
+  donat: ['💳', 'Donat'],
 };
 
 // Tugma va matnlardagi qolgan emojilar (/admin → Emojilar). Koʻrinishi: [emoji, qayerda uchraydi]
 export const EMOJI_USER = [
-  ['✅', 'Tasdiq, saqlandi'], ['⏳', 'Tez orada'], ['◀️', 'Oldingi qism'], ['▶️', 'Keyingi qism'], ['⬅️', 'Oldingi sahifa, orqaga'], ['➡️', 'Keyingi sahifa'],
-  ['⏪', 'Oldingi qismlar'], ['⏩', 'Keyingi qismlar'], ['💔', 'Saqlanganlardan olish'], ['🙋', 'Soʻrov yuborish'], ['🤍', '“Tez orada” xabari'], ['⚙️', 'Boshqarish, sozlamalar'],
+  ['✅', 'Tasdiq, saqlandi'], ['⏳', 'Tez orada'], ['⬅️', 'Oldingi sahifa, orqaga'], ['➡️', 'Keyingi sahifa'],
+  ['⏪', 'Oldingi qismlar'], ['⏩', 'Keyingi qismlar'], ['🙋', 'Soʻrov yuborish'], ['🤍', '“Tez orada” xabari'], ['⚙️', 'Boshqarish, sozlamalar'],
 ];
 export const EMOJI_ADMIN = [
-  ['➕', 'Qoʻshish'], ['➖', 'Qismni oʻchirish'], ['🗑', 'Oʻchirish'], ['✏️', 'Tahrirlash'], ['📝', 'Yozish'], ['📖', 'Tavsif'], ['🖼', 'Rasm, afisha'], ['🗂', 'Boʻlim, fasl'],
+  ['➕', 'Qoʻshish'], ['➖', 'Qismni oʻchirish'], ['▶️', 'Boshlash'], ['🗑', 'Oʻchirish'], ['✏️', 'Tahrirlash'], ['📝', 'Yozish'], ['📖', 'Tavsif'], ['🖼', 'Rasm, afisha'], ['🗂', 'Boʻlim, fasl'],
   ['📥', 'Kanaldan yuklash'], ['📃', 'Seriallar roʻyxati'], ['📋', 'Hisobot, takliflar'], ['🤖', 'AI yordamchi'], ['🔎', 'Qidirilmoqda'], ['📊', 'Statistika'], ['📣', 'Broadcast'], ['📢', 'Kanalga post'],
   ['🔗', 'Majburiy obuna'], ['👥', 'Adminlar'], ['🗄', 'Zaxira kanal'], ['💾', 'Zaxiralash'], ['♻️', 'Tiklash, takror'], ['🔒', 'Yopish, himoya'], ['🔓', 'Ochish'], ['🟢', 'Yoqilgan'], ['⚪️', 'Oʻchirilgan'],
   ['🔔', 'Avtomatik: yoqilgan'], ['🔕', 'Avtomatik: oʻchirilgan'], ['▫️', 'Belgilanmagan'], ['☑️', 'Hammasini belgilash'], ['🔄', 'Yangilash'], ['↩️', 'Qaytarish'], ['✖️', 'Bekor qilish'], ['❌', 'Topilmadi, xato'],

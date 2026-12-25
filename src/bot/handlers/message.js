@@ -1,11 +1,13 @@
+import { db } from 'sdk';
 import { loadEmojis, mediaOf, send } from '../lib/tg.js';
-import { clearSession, getSession, isAdmin, isOwner, setSession, touchUser } from '../lib/store.js';
+import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
 import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
 import { setAdminMenu } from '../lib/commands.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
+import { saveReferral, showExtra } from '../lib/extra.js';
 import * as media from '../lib/admin/media.js';
 import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
@@ -16,7 +18,7 @@ import { restoreBackup } from '../lib/backup.js';
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
 const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch']);
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'page_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -107,6 +109,12 @@ async function adminStep(message, text, session) {
       await send(chatId, 'Start rasmi saqlandi ✅ Foydalanuvchilar shunday koʻradi:');
       await home(chatId, message.from);
       return true;
+    case 'page_text': await needText(async () => {
+      await setSetting(data.key, text === '-' ? null : cut(text, 900));
+      await clearSession(userId);
+      await send(chatId, 'Saqlandi ✅');
+      await manage.showSettings(chatId);
+    }); return true;
     case 'start_text':
       if (!text) { await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); return true; }
       await manage.setStartLook({ text: cut(text, 400) });
@@ -146,9 +154,11 @@ export default async function (message) {
 
   try {
     await loadEmojis();
-    await touchUser(message.from);
-    const admin = await isAdmin(userId);
     const [cmd, arg] = text.split(/\s+/);
+    const isNew = cmd === '/start' && arg && !(await db.get('SELECT 1 AS x FROM users WHERE tg_id = :u', { ':u': userId }));
+    await touchUser(message.from);
+    if (isNew) await saveReferral(userId, arg, true);
+    const admin = await isAdmin(userId);
     const key = menuKey(text);
     const session = await getSession(userId);
 
@@ -178,6 +188,7 @@ export default async function (message) {
     if (key === 'qidiruv') return await showSearchPrompt(chatId);
     if (key === 'top') return await showTop(chatId);
     if (key === 'saqla') return await showFavorites(chatId, userId);
+    if (key === 'qosh') return await showExtra(chatId);
     if (key) return await showCatalog(chatId, key);
     if (!text || text.startsWith('/')) return await home(chatId, message.from);
 
