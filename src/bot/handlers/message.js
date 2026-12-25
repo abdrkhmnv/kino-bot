@@ -15,7 +15,7 @@ import { restoreBackup } from '../lib/backup.js';
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
 const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch']);
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner', 'im_ch', 'im_names', 'ai_name']);
+const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -52,6 +52,7 @@ async function adminStep(message, text, session) {
       }
       return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
+    case 'ai_names': await needText(() => ai.gotOriginals(chatId, userId, text)); return true;
     case 'descr': await needText(async () => {
       await ai.gotDescr(chatId, userId, data, text);
       if (data.from !== 'ai') await media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');

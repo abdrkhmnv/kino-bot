@@ -286,6 +286,7 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
       t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       [{ t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
+      [{ t: '🤖 Asl nomi yoki IMDb boʻyicha toʻldirish', d: `a:ain:${id}` }],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
       [{ t: '👁 Koʻrish', d: `t:${id}` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
       BACK,

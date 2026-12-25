@@ -741,7 +741,7 @@ test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
     if (/llama/.test(model)) return { response: list.map(([n, name]) => { const k = known[name]; return { n, original: k?.[0] || '', year: k?.[1] ?? null, country: k?.[2] || '', kind: k?.[3] || '', sure: k?.[4] || 0 }; }) };
     return { choices: [{ message: { content: `Mana:\n${JSON.stringify(list.map(([n, name]) => ({ n, original: name === 'Pingvin' ? 'The Penguin' : '', year: 2024, country: 'United States', kind: 'serial', sure: 90 })))}` } }] };
   };
-  world.http = (url) => { const q = decodeURIComponent(url); const title = ['Demon Slayer', 'Squid Game', 'The Penguin'].find((x) => q.includes(x));
+  world.http = (url) => { if (/tvmaze/.test(url)) return { ok: true, json: async () => [] }; const q = decodeURIComponent(url); const title = ['Demon Slayer', 'Squid Game', 'The Penguin'].find((x) => q.includes(x));
     return { ok: true, json: async () => ({ query: { pages: { 1: { index: 2, title: `${title} (TV series)`, extract: `${title} is a television series.`, fullurl: `https://en.wikipedia.org/wiki/${title.replace(/ /g, '_')}` }, 2: { index: 1, title: `List of ${title} episodes`, extract: 'series' } } } }) }; };
   await tap(OWNER, 'a:ai'); await tap(OWNER, btn('Boshlash: 4 ta serial')); await runQueue();
   const list = texts();
@@ -749,7 +749,7 @@ test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
   assert.match(list, /⚠️ <b>\d\. Pingvin<\/b> → 📺 Serial\n<i>The Penguin, 2024/, 'ikkinchi model javobi tekshiruvga chiqadi'); assert.match(list, /asl nomi topilmadi/); assert.match(list, /Kalmar oʻyini<\/b> → 📺 Serial/);
   assert.equal((await db.get('SELECT count(*) AS n FROM titles WHERE descr IS NOT NULL')).n, 0, 'tasdiqsiz hech narsa oʻzgarmaydi');
   await tap(OWNER, 'a:aii:3:1'); await tap(OWNER, btn('Toʻgʻri, saqlansin')); assert.match(texts(), /✅ Saqlanadi/);
-  await tap(OWNER, btn('Asl nomini')); await say(OWNER, 'Squid Game 2021'); await runQueue(); assert.match(texts(), /Asl nomi: <b>Squid Game<\/b> \(2021\)/);
+  await tap(OWNER, btn('Asl nomi yoki IMDb')); await say(OWNER, 'Squid Game 2021'); await runQueue(); assert.match(texts(), /Asl nomi: <b>Squid Game<\/b> \(2021\)/);
   await tap(OWNER, 'a:aii:4:1'); await tap(OWNER, btn('Tavsifni oʻzim')); await say(OWNER, 'Oʻzim yozdim'); assert.match(texts(), /Oʻzim yozdim[\s\S]*✅ Saqlanadi/);
   await tap(OWNER, 'a:ail:1'); await tap(OWNER, btn('Drama va multfilmni')); assert.match(texts(), /Kalmar oʻyini<\/b> → 💞 Drama/); await tap(OWNER, btn('Drama va multfilmlar ham ajratiladi'));
   await tap(OWNER, btn('Hammasini saqlash (4 ta)')); assert.match(texts(), /4 ta tavsif, 1 ta serial/);
@@ -766,5 +766,33 @@ test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
   world.ai = () => { throw new Error('boshqa xato'); }; const err = console.error; console.error = () => {};
   await watchdog(); await runQueue(); console.error = err;
   assert.equal((await db.get('SELECT status FROM ai_items WHERE title_id = 5')).status, 'ready'); assert.match(texts(), /asl nomi topilmadi/);
+  clean();
+});
+
+test('AI: IMDb havolasi, kino, roʻyxat bilan asl nomlar, boʻsh javobda ikkinchi model', async () => {
+  for (const n of ['Taxt', 'Qora oyna', 'Bilmadim']) { await addFilm(n, 'serial', `F${n}`); await tap(OWNER, 'a:epdone'); }
+  await addFilm('Boshlanish', 'kino', 'K1');
+  const urls = []; const models = [];
+  const show = (name, premiered, x = {}) => ({ name, premiered, type: 'Scripted', language: 'English', genres: ['Drama', 'Fantasy', 'Xyz'], network: { country: { name: 'United States' } }, url: 'https://www.tvmaze.com/shows/1', summary: `<p><b>${name}</b> plot &amp; more.</p>`, ...x });
+  world.http = (url) => { urls.push(url); const u = decodeURIComponent(url); const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (u.includes('lookup/shows?imdb=tt0944947')) return ok(show('Game of Thrones', '2011-04-17'));
+    if (u.includes('search/shows?q=Black Mirror')) return ok([{ show: show('Black Mirror: Labyrinth', '1999-01-01') }, { show: show('Black Mirror', '2011-12-04', { network: null, webChannel: { country: null }, genres: ['Science-Fiction'] }) }]);
+    if (u.includes('P345=tt1375666')) return ok({ query: { search: [{ title: 'Q25188' }] } });
+    if (u.includes('wbgetentities')) return ok({ entities: { Q25188: { sitelinks: { enwiki: { title: 'Inception' } } } } });
+    if (u.includes('titles=Inception')) return ok({ query: { pages: { 9: { title: 'Inception', extract: 'Inception is a 2010 film about dreams.', fullurl: 'https://en.wikipedia.org/wiki/Inception' } } } });
+    if (/lookup\/shows/.test(u)) return { ok: false, status: 404 };
+    return ok({}); };
+  world.ai = (model) => { models.push(model); return /llama/.test(model) ? { response: '[]' } : /gemma/.test(model) ? { choices: [{ message: { content: null } }] } : { choices: [{ message: { content: 'Qahramonlar katta sirni ochishga urinadi va xavfga duch keladi.' } }] }; };
+  await tap(OWNER, 'a:aig'); await runQueue(); assert.match(texts(), /4 ta<\/b>|3 ta<\/b>/);
+  await tap(OWNER, btn('roʻyxat qilib yozish (3)')); assert.match(texts(), /<pre>Bilmadim = \nQora oyna = \nTaxt = <\/pre>/);
+  await say(OWNER, 'Bilmadim = \nQora oyna = Black Mirror 2011\nTaxt = https://www.imdb.com/title/tt0944947/?ref_=fn_1\nBoshqa = X'); assert.match(texts(), /2 tasi toʻldirilmoqda[\s\S]*Roʻyxatda yoʻq: Boshqa/);
+  await runQueue();
+  assert.match(texts(), /✅ <b>\d\. Qora oyna<\/b> → 📺 Serial\n<i>Black Mirror, 2011/); assert.match(texts(), /Taxt<\/b> → 📺 Serial\n<i>Game of Thrones, 2011/);
+  assert.ok(models.some((m) => /gpt-oss/.test(m)));
+  // Kino: Boshqarishdan, IMDb raqami Vikidata orqali topiladi
+  await tap(OWNER, 'a:m:4'); await tap(OWNER, btn('IMDb boʻyicha')); await say(OWNER, 'https://m.imdb.com/title/tt1375666'); await runQueue();
+  assert.match(texts(), /Boshlanish<\/b>\nKino\nAsl nomi: <b>Inception<\/b> \(2010\)/); assert.ok(!buttons().some((b) => /Anime/.test(b.text)));
+  await tap(OWNER, 'a:ais');
+  assert.deepEqual((await db.all('SELECT type, year, country, genre, descr IS NOT NULL AS d FROM titles ORDER BY id')).map((r) => Object.values(r).join('|')), ['serial|2011|AQSH|drama, fantastika|1', 'serial|2011||ilmiy fantastika|1', 'serial||||0', 'kino|2010|||1']);
   clean();
 });

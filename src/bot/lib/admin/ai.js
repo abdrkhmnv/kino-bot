@@ -1,8 +1,9 @@
-import { ai, db, http, tasks } from 'sdk';
+import { ai, db, tasks } from 'sdk';
 import { TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, em, send } from '../tg.js';
 import { clearSession, getSetting, setSession, setSetting } from '../store.js';
+import { imdbId, lookup } from '../sources.js';
 import { BACK, CANCEL } from './panel.js';
 
 // AI yordamchi: serialning asl nomini aniqlaydi, Vikipediya matniga tayanib oʻzbekcha tavsif yozadi,
@@ -18,6 +19,12 @@ const COUNTRY = {
   'united states': 'AQSH', usa: 'AQSH', us: 'AQSH', 'united kingdom': 'Buyuk Britaniya', uk: 'Buyuk Britaniya', russia: 'Rossiya', india: 'Hindiston', spain: 'Ispaniya',
   france: 'Fransiya', germany: 'Germaniya', italy: 'Italiya', canada: 'Kanada', mexico: 'Meksika', brazil: 'Braziliya', australia: 'Avstraliya', uzbekistan: 'Oʻzbekiston', kazakhstan: 'Qozogʻiston', ukraine: 'Ukraina', poland: 'Polsha',
 };
+
+const GENRE = {
+  Action: 'jangari', Adventure: 'sarguzasht', Comedy: 'komediya', Crime: 'kriminal', Drama: 'drama', Family: 'oilaviy', Fantasy: 'fantastika', History: 'tarixiy', Horror: 'qoʻrqinchli',
+  Medical: 'tibbiyot', Music: 'musiqiy', Mystery: 'detektiv', Romance: 'romantika', 'Science-Fiction': 'ilmiy fantastika', Sports: 'sport', Supernatural: 'gʻaroyib', Thriller: 'triller', War: 'urush', Western: 'vestern', Legal: 'huquqiy', Espionage: 'josuslik',
+};
+const countryUz = (c) => COUNTRY[String(c || '').toLowerCase().replace(/,.*$/, '').trim()] ?? null;
 
 const textOf = (r) => {
   const v = r?.response ?? r?.choices?.[0]?.message?.content ?? '';
@@ -36,7 +43,7 @@ export async function showAi(chatId, msgId = null) {
   const c = Object.fromEntries((await db.all('SELECT status, count(*) AS n FROM ai_items GROUP BY status')).map((r) => [r.status, r.n]));
   const work = (c.new || 0) + (c.known || 0);
   const pause = await getSetting('ai_pause');
-  const text = '🤖 <b>AI yordamchi</b>\n\nHar bir serial uchun qisqa tavsif yozadi va anime yoki serial ekanini aniqlaydi. Siz tekshirib tasdiqlamaguningizcha hech narsa oʻzgarmaydi.\n\n'
+  const text = '🤖 <b>AI yordamchi</b>\n\nHar bir serial uchun qisqa tavsif yozadi va anime yoki serial ekanini aniqlaydi. Bitta kino yoki serialni Boshqarish orqali ham toʻldirsa boʻladi. Siz tekshirib tasdiqlamaguningizcha hech narsa oʻzgarmaydi.\n\n'
     + `Tavsifsiz seriallar: <b>${fmt(n)}</b>\n${work ? `Ishlanmoqda: <b>${fmt(work)}</b>${pause > nowSec() ? ' (kunlik bepul limit tugadi, ertalab 05:10 da davom etadi)' : ''}\n` : ''}${c.ready ? `Tasdiq kutmoqda: <b>${fmt(c.ready)}</b>` : ''}`;
   const kb = [
     n ? [{ t: `▶️ Boshlash: ${fmt(n)} ta serial`, d: 'a:aig', style: 'success' }] : [],
@@ -84,27 +91,11 @@ async function findBatch(rows) {
     const x = got.get(r.title_id);
     const year = Number(x?.year);
     return ['UPDATE ai_items SET status = :st, original = :o, year = :y, country = :c, kind = :k, sure = :s, tries = 0, updated_at = :now WHERE title_id = :t AND status = \'new\'',
-      { ':t': r.title_id, ':st': x ? 'known' : 'ready', ':o': x?.original ?? null, ':y': year > 1900 && year < 2100 ? year : null, ':c': x ? COUNTRY[String(x.country || '').toLowerCase().trim()] ?? null : null, ':k': x?.kind ?? null, ':s': x?.sure ?? 0, ':now': nowSec() }];
+      { ':t': r.title_id, ':st': x ? 'known' : 'ready', ':o': x?.original ?? null, ':y': year > 1900 && year < 2100 ? year : null, ':c': x ? countryUz(x.country) : null, ':k': x?.kind ?? null, ':s': x?.sure ?? 0, ':now': nowSec() }];
   }));
 }
 
-// ---------- 2: Vikipediya va tavsif ----------
-const key = (s) => norm(s).split(' ').filter((w) => w.length > 2 && !['the', 'and', 'series', 'season'].includes(w));
-async function wiki(item) {
-  const q = `${item.original} ${item.kind === 'anime' ? 'anime' : 'television series'} ${item.year || ''}`.trim();
-  const url = `https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=4&gsrsearch=${encodeURIComponent(q)}&prop=extracts%7Cinfo&inprop=url&exintro=1&explaintext=1&exlimit=4`;
-  const res = await http(url, { headers: { 'user-agent': 'kino-bot/1.0 (https://github.com/abdrkhmnv/kino-bot)' } });
-  if (!res.ok) throw new Error(`Vikipediya: HTTP ${res.status}`);
-  const pages = Object.values((await res.json()).query?.pages || {}).sort((a, b) => a.index - b.index);
-  const want = key(item.original);
-  // Sahifa haqiqatan shu serial haqida boʻlsin: nomi mos va matni serial/anime haqida
-  return pages.find((p) => {
-    const have = new Set(key(p.title));
-    const hit = want.length ? want.filter((w) => have.has(w)).length / want.length : Number(norm(p.title).startsWith(norm(item.original)));
-    return hit >= 0.6 && !/^(?:list of|.*\b(?:season|episode)\b)/i.test(p.title) && /\b(?:series|anime|drama|manga|sitcom|show|cartoon)\b/i.test(p.extract || '');
-  }) || null;
-}
-
+// ---------- 2: manba va tavsif ----------
 const WRITE = `Sen oʻzbek tilida toʻgʻri va ravon yozadigan kino muharririsan. Berilgan manbaga tayanib, serial uchun qisqa tavsif yoz.
 Qoidalar: lotin alifbosi; 2-3 ta sodda jumla, 280 belgigacha; faqat voqea nima haqida ekani va boshlanishi, spoylersiz; manbada yoʻq narsani qoʻshma; aktyor, rejissyor, kanal, sana va reytinglarni yozma; serial nomini takrorlama.
 Faqat tavsifning oʻzini yoz.`;
@@ -119,15 +110,22 @@ export function cleanDescr(s) {
   return t;
 }
 
+const good = (s) => s.length >= 40 && !/[а-яё]{4}/i.test(s);
 async function describe(item) {
-  const page = await wiki(item);
+  const src = await lookup({ original: item.original, year: item.year, kind: item.kind, film: !item.multi });
   let descr = null;
-  if (page) {
-    const out = cleanDescr(await ask(WRITER, WRITE, `Serial: ${item.name} (${item.original})\nManba:\n${cut(page.extract, 1800)}`, 3000));
-    if (out.length >= 40 && !/[а-яё]{4}/i.test(out)) descr = out;
+  if (src?.text) {
+    const user = `${item.multi ? 'Serial' : 'Kino'}: ${item.name} (${src.name})\nManba:\n${cut(src.text, 2400)}`;
+    for (const model of [WRITER, SECOND]) { // birinchisi baʼzan boʻsh javob qaytaradi
+      const out = cleanDescr(await ask(model, WRITE, user, 4000));
+      if (good(out)) { descr = out; break; }
+    }
   }
-  await db.run(`UPDATE ai_items SET status = 'ready', descr = :d, source = :u, ok = :ok, updated_at = :now WHERE title_id = :t AND status = 'known'`,
-    { ':t': item.title_id, ':d': descr, ':u': page?.fullurl || null, ':ok': descr && item.sure >= 80 ? 1 : 0, ':now': nowSec() });
+  const byId = !!imdbId(item.original);
+  await db.run(`UPDATE ai_items SET status = 'ready', descr = :d, source = :u, ok = :ok, original = :o, year = coalesce(:y, year), country = coalesce(country, :c), genre = :g, kind = coalesce(kind, :k), updated_at = :now
+    WHERE title_id = :t AND status = 'known'`, {
+    ':t': item.title_id, ':d': descr, ':u': src?.url || null, ':ok': descr && item.sure >= 80 ? 1 : 0, ':o': byId && src ? src.name : item.original, ':y': item.year ? null : src?.year ?? null,
+    ':c': countryUz(src?.country), ':g': (src?.genres || []).map((g) => GENRE[g]).filter(Boolean).slice(0, 3).join(', ') || null, ':k': item.multi ? src?.kind || 'serial' : null, ':now': nowSec() });
 }
 
 // Fon vazifasi: bir chaqiruvda 10 ta nom yoki bitta tavsif. one: qayta yozilayotgan bitta serial
@@ -138,7 +136,7 @@ export async function runAi({ chat, one = null }) {
   await db.run("UPDATE ai_items SET status = 'ready', ok = 0 WHERE status IN ('new', 'known') AND tries >= 3");
   const fresh = await db.all(`SELECT a.title_id, t.name, (SELECT p.cap FROM episodes e JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id WHERE e.title_id = t.id LIMIT 1) AS cap
     FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'new' ORDER BY a.title_id LIMIT ${BATCH}`);
-  const next = fresh.length ? null : await db.get("SELECT a.*, t.name FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
+  const next = fresh.length ? null : await db.get("SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
   const ids = fresh.length ? fresh.map((r) => r.title_id) : next ? [next.title_id] : [];
   if (!ids.length) { await (one ? showItem(chat, one) : showList(chat, 1)); return; }
   const j = JSON.stringify(ids);
@@ -192,22 +190,23 @@ export async function showList(chatId, page = 1, msgId = null) {
     ...chunk(rows.map((r, i) => ({ t: `${r.ok ? '' : '⚠️'}${off + i + 1}`, d: `a:aii:${r.title_id}:${p}` })), 4),
     pages > 1 ? [{ t: '⬅️', d: `a:ail:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:ail:${p < pages ? p + 1 : 1}` }] : [],
     c.other ? [{ t: more ? '✅ Drama va multfilmlar ham ajratiladi' : `💞 Drama va multfilmni ham ajratish (${fmt(c.other)})`, d: `a:aim:${p}` }] : [],
+    c.n > c.ok ? [{ t: `📝 ⚠️ larning asl nomini roʻyxat qilib yozish (${fmt(c.n - c.ok)})`, d: 'a:aiw' }] : [],
     c.ok ? [{ t: `✅ Hammasini saqlash (${fmt(c.ok)} ta)`, d: 'a:ais', style: 'success' }] : [], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
 export const toggleMore = async () => setSetting('ai_more', (await getSetting('ai_more')) ? null : true);
 
-const getItem = (id) => db.get(`SELECT a.*, t.name, t.type ${READY} AND a.title_id = :t`, { ':t': id });
+const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND a.title_id = :t`, { ':t': id });
 
 export async function showItem(chatId, id, page = 1, msgId = null) {
   const r = await getItem(id);
   if (!r) return showList(chatId, page, msgId);
-  const text = `<b>${esc(r.name)}</b>\nAsl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.source ? `\nManba: <a href="${esc(r.source)}">Vikipediya</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
+  const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
   const kb = [
     r.descr || r.kind ? [{ t: r.ok ? '⚠️ Saqlanmasin' : '✅ Toʻgʻri, saqlansin', d: `a:aio:${id}:${page}`, ...(r.ok ? {} : { style: 'success' }) }] : [],
-    ...chunk(Object.entries(KINDS).map(([k, t]) => ({ t: r.kind === k ? `• ${t} •` : t, d: `a:aik:${id}:${k}:${page}` })), 2),
-    [{ t: '🔄 Asl nomini aytaman', d: `a:ain:${id}` }], [{ t: '✏️ Tavsifni oʻzim yozaman', d: `a:aid:${id}` }],
+    ...chunk(!r.multi ? [] : Object.entries(KINDS).map(([k, t]) => ({ t: r.kind === k ? `• ${t} •` : t, d: `a:aik:${id}:${k}:${page}` })), 2),
+    [{ t: '🔄 Asl nomi yoki IMDb havolasi', d: `a:ain:${id}` }], [{ t: '✏️ Tavsifni oʻzim yozaman', d: `a:aid:${id}` }],
     [{ t: '⬅️ Roʻyxat', d: `a:ail:${page}` }],
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
@@ -217,32 +216,67 @@ export async function setKind(id, kind) {
   if (Object.hasOwn(KINDS, kind)) await db.run("UPDATE ai_items SET kind = :k WHERE title_id = :t AND status = 'ready'", { ':k': kind, ':t': id });
 }
 
+// "Squid Game 2021" -> nom va yil; IMDb havolasi -> faqat raqami
+function parseOriginal(text) {
+  const id = imdbId(text);
+  if (id) return { original: id, year: null };
+  const s = text.trim();
+  const y = s.match(/^(.+?)[\s,(]+((?:19|20)\d\d)\)?$/);
+  return { original: cut(y ? y[1].trim() : s, 100), year: y ? Number(y[2]) : null };
+}
+const HELP = 'Asl (inglizcha) nomini yozing, yilini ham qoʻshsangiz aniqroq topadi: <code>Squid Game 2021</code>\n\nIMDb havolasini yuborsangiz ham boʻladi: <code>https://www.imdb.com/title/tt10919420/</code>';
+
 export async function askOriginal(chatId, userId, id) {
-  const r = await getItem(id);
-  if (!r) return null;
+  const t = await db.get('SELECT name FROM titles WHERE id = :t', { ':t': id });
+  if (!t) return null;
   await setSession(userId, 'ai_name', { id });
-  await send(chatId, `🔄 <b>${esc(r.name)}</b>\n\nAsl (inglizcha) nomini yozing, yilini ham qoʻshsangiz aniqroq topadi. Masalan: <code>Squid Game 2021</code>`, { kb: [CANCEL] });
+  await send(chatId, `🔄 <b>${esc(t.name)}</b>\n\n${HELP}`, { kb: [CANCEL] });
   return true;
 }
+// Taklifdagi yoki Boshqarishdan tanlangan media (kino ham) shu nom boʻyicha qayta toʻldiriladi
+const restart = (id, o) => [`INSERT INTO ai_items (title_id, status, original, year, sure, updated_at) VALUES (:t, 'known', :o, :y, 100, :now)
+  ON CONFLICT(title_id) DO UPDATE SET status = 'known', original = :o, year = :y, country = NULL, genre = NULL, kind = NULL, sure = 100, descr = NULL, source = NULL, ok = 0, tries = 0, updated_at = :now`,
+{ ':t': id, ':o': o.original, ':y': o.year, ':now': nowSec() }];
+
 export async function gotOriginal(chatId, userId, id, text) {
   await clearSession(userId);
-  const y = text.match(/\b((?:19|20)\d\d)\s*$/);
-  const original = cut((y ? text.slice(0, y.index) : text).trim() || text.trim(), 100);
-  await db.run("UPDATE ai_items SET status = 'known', original = :o, year = :y, country = NULL, kind = coalesce(kind, 'serial'), sure = 100, descr = NULL, source = NULL, ok = 0, tries = 0, updated_at = :now WHERE title_id = :t AND status = 'ready'",
-    { ':o': original, ':y': y ? Number(y[1]) : null, ':t': id, ':now': nowSec() });
+  await db.batch([restart(id, parseOriginal(text))]);
   await tasks.enqueue('aiRun', { chat: chatId, one: id });
-  return send(chatId, '🤖 Qayta yozilmoqda, yarim daqiqacha kuting.');
+  return send(chatId, '🤖 Maʼlumot qidirilib, oʻzbekchaga oʻgirilmoqda. Yarim daqiqacha kuting.');
+}
+
+// Koʻpini birdaniga: bot nomlarni tayyorlab beradi, admin "=" dan keyin asl nomini yozib qaytaradi
+export async function askOriginals(chatId, userId) {
+  const rows = await db.all(`SELECT t.name ${READY} AND a.ok = 0 ORDER BY t.name COLLATE NOCASE LIMIT 40`);
+  if (!rows.length) return null;
+  await setSession(userId, 'ai_names');
+  await send(chatId, `📝 Quyidagi roʻyxatni nusxalang, <b>=</b> dan keyin asl nomini yoki IMDb havolasini yozib, bitta xabarda yuboring. Bilmaganlaringizni boʻsh qoldiring.\n\nMasalan: <code>Kalmar oʻyini = Squid Game 2021</code>`);
+  await send(chatId, `<pre>${rows.map((r) => `${esc(r.name)} = `).join('\n')}</pre>`, { kb: [CANCEL] });
+  return true;
+}
+export async function gotOriginals(chatId, userId, text) {
+  const pairs = text.split('\n').map((l) => { const i = l.indexOf('='); return i < 0 ? null : [norm(l.slice(0, i)), l.slice(i + 1).trim(), l.slice(0, i).trim()]; }).filter((x) => x && x[0] && x[1]);
+  if (!pairs.length) return send(chatId, 'Har qator <code>Nomi = Asl nomi</code> koʻrinishida boʻlsin.', { kb: [CANCEL] });
+  await clearSession(userId);
+  const rows = await db.all(`SELECT a.title_id AS id, t.search ${READY} AND t.search IN (SELECT value FROM json_each(:j))`, { ':j': JSON.stringify(pairs.map((p) => p[0])) });
+  const jobs = []; const miss = [];
+  for (const [key, original, name] of pairs) {
+    const r = rows.find((x) => x.search === key);
+    if (r) jobs.push(restart(r.id, parseOriginal(original))); else miss.push(name);
+  }
+  if (jobs.length) { await db.batch(jobs); await tasks.enqueue('aiRun', { chat: chatId }); }
+  return send(chatId, `${jobs.length ? `🤖 ${jobs.length} tasi toʻldirilmoqda (taxminan ${Math.ceil(jobs.length / 2)} daqiqa). Tugagach roʻyxat keladi.` : 'Hech biri topilmadi.'}${miss.length ? `\n\n❌ Roʻyxatda yoʻq: ${esc(cut(miss.join(', '), 500))}` : ''}`);
 }
 
 export async function saveAi(chatId, msgId) {
   const more = !!(await getSetting('ai_more'));
   const rows = await db.all(`SELECT a.*, t.type ${READY} AND a.ok = 1`);
   if (!rows.length) return null;
-  const j = JSON.stringify(rows.map((r) => [r.title_id, r.descr, r.type === 'serial' ? target(r.kind, more) : r.type, r.country, r.year ? String(r.year) : null]));
+  const j = JSON.stringify(rows.map((r) => [r.title_id, r.descr, r.type === 'serial' ? target(r.kind, more) : r.type, r.country, r.year ? String(r.year) : null, r.genre]));
   // Admin oʻzi yozgan maʼlumotlar ustidan yozilmaydi
   await db.batch([
-    [`UPDATE titles SET descr = coalesce(j.d, titles.descr), type = j.t, country = coalesce(titles.country, j.c), year = coalesce(titles.year, j.y)
-      FROM (SELECT json_extract(value, '$[0]') AS i, json_extract(value, '$[1]') AS d, json_extract(value, '$[2]') AS t, json_extract(value, '$[3]') AS c, json_extract(value, '$[4]') AS y FROM json_each(:j)) AS j
+    [`UPDATE titles SET descr = coalesce(j.d, titles.descr), type = j.t, country = coalesce(titles.country, j.c), year = coalesce(titles.year, j.y), genre = coalesce(titles.genre, j.g)
+      FROM (SELECT json_extract(value, '$[0]') AS i, json_extract(value, '$[1]') AS d, json_extract(value, '$[2]') AS t, json_extract(value, '$[3]') AS c, json_extract(value, '$[4]') AS y, json_extract(value, '$[5]') AS g FROM json_each(:j)) AS j
       WHERE titles.id = j.i`, { ':j': j }],
     ["UPDATE ai_items SET status = 'done' WHERE title_id IN (SELECT json_extract(value, '$[0]') FROM json_each(:j))", { ':j': j }],
   ]);

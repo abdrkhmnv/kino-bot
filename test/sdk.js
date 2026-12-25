@@ -81,7 +81,7 @@ function validate(method, p) {
     for (const [, end, tag] of t.matchAll(/<(\/?)([a-z-]+)[^>]*>/g)) {
       if (!end) open.push(tag); else if (open.pop() !== tag) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
     }
-    if (open.length || /<(?!\/?(b|i|code|pre|tg-emoji|blockquote|a)\b)/.test(t)) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
+    if (open.length || /<(?!\/?(b|i|code|pre|tg-emoji|blockquote|a|pre)\b)/.test(t)) throw new BotApiError(400, `Bad Request: can't parse entities: ${t}`);
   }
 }
 export const api = new Proxy({}, {
