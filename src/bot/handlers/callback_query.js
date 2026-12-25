@@ -3,7 +3,7 @@ import { EMOJI_SLOTS } from '../lib/config.js';
 import { mapPlain } from '../lib/emoji.js';
 import { edit, loadEmojis, remove, send } from '../lib/tg.js';
 import { clearSession, getSession, getSetting, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
-import { gateView, missingChannels } from '../lib/gate.js';
+import { gateItems, gateView, missingChannels } from '../lib/gate.js';
 import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
@@ -134,7 +134,14 @@ async function adminAction(q, args, answer) {
     case 'cha': return manage.askChannel(chatId, userId, msgId);
     case 'chk': { const d = need('ch_kind'); return d ? manage.pickEntry(chatId, d, id === 1) : answer(OLD, true); }
     case 'chn': { const d = need('ch_name'); return d ? manage.saveLink(chatId, d, d.name) : answer(OLD, true); }
-    case 'cht': await manage.toggleChannel(id); return manage.showChannels(chatId, msgId);
+    case 'chi': return manage.showChannel(chatId, id, msgId);
+    case 'cht': await manage.toggleChannel(id); return manage.showChannel(chatId, id, msgId);
+    case 'chv': { // adminning oʻzi sinab koʻrishi uchun: “Tekshirish” ham haqiqiy ishlaydi
+      const list = await gateItems(userId);
+      if (!list.length) return answer('Hozir hech narsa yoqilmagan.', true);
+      const v = gateView(list);
+      return send(chatId, v.text, { kb: v.kb });
+    }
     case 'chd': await manage.deleteChannel(id); await answer('Roʻyxatdan olindi'); return manage.showChannels(chatId, msgId);
 
     case 'em': return manage.showEmojis(chatId, msgId);

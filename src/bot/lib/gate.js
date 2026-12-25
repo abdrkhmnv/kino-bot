@@ -69,6 +69,9 @@ export async function missingChannels(userId, fresh = false) {
   return missing;
 }
 
+// Yoqilgan hamma shartlar, bajarilganidan qatʼi nazar (admin koʻrib chiqishi uchun)
+export const gateItems = async (userId) => Promise.all((await activeChannels()).map(async (c) => (isLink(c) ? { ...c, url: await goUrl(c.id, userId) || c.url } : c)));
+
 async function warnOwner(channel, error) {
   if (error?.code === 429) return;
   if (!(await cache.add(`warn:${channel.chat_id}`, 1, { ttl: 21600 }))) return;

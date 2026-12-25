@@ -37,13 +37,28 @@ const KIND_ICON = { channel: '📢', group: '👥', bot: '🤖', link: '🔗' };
 export async function showChannels(chatId, msgId) {
   const rows = await db.all(`SELECT c.*, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id AND j.joined_at IS NOT NULL) AS joins FROM channels c ORDER BY c.id`);
   const text = '🔗 <b>Majburiy obuna</b>\n\n' + (rows.length
-    ? '🟢 soʻraladi, ⚪️ oʻchirilgan. Bosib almashtiring.\nYonidagi son: bot orqali qoʻshilganlar, bot va havolalarda esa bosganlar.\n\n📢 kanal, 👥 guruh, 🤖 bot, 🔗 havola'
+    ? '🟢 soʻraladi, ⚪️ oʻchirilgan. Ochish yoki sozlash uchun bosing.\nYonidagi son: bot orqali qoʻshilganlar, bot va havolalarda esa bosganlar.\n\n📢 kanal, 👥 guruh, 🤖 bot, 🔗 havola'
     : 'Hali hech narsa yoʻq, bot hammaga ochiq.');
   const kb = [
-    ...rows.map((c) => [{ t: `${c.active ? '🟢' : '⚪️'} ${KIND_ICON[c.kind]} ${cut(c.title, 26)}: +${fmt(c.joins)}`, d: `a:cht:${c.id}` }, { t: '🗑', d: `a:chd:${c.id}` }]),
-    [{ t: '➕ Qoʻshish', d: 'a:cha' }], BACK,
+    ...rows.map((c) => [{ t: `${c.active ? '🟢' : '⚪️'} ${KIND_ICON[c.kind]} ${cut(c.title, 26)}: +${fmt(c.joins)}`, d: `a:chi:${c.id}` }]),
+    [{ t: '➕ Qoʻshish', d: 'a:cha' }], rows.some((c) => c.active) ? [{ t: '👁 Odamlarga koʻrinishi', d: 'a:chv' }] : [], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+const OPEN_TEXT = { channel: 'Kanalga oʻtish', group: 'Guruhga oʻtish', bot: 'Botga oʻtish', link: 'Havolani ochish' };
+export async function showChannel(chatId, id, msgId) {
+  const c = await db.get(`SELECT c.*, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id AND j.joined_at IS NOT NULL) AS joins FROM channels c WHERE c.id = :id`, { ':id': id });
+  if (!c) return showChannels(chatId, msgId);
+  const chat = c.kind === 'channel' || c.kind === 'group';
+  const bad = chat ? (await checkChannel(c.chat_id, false, true)).error : null;
+  const text = `${KIND_ICON[c.kind]} <b>${esc(c.title)}</b>\n\nHolati: ${c.active ? '🟢 soʻraladi' : '⚪️ oʻchirilgan, odamlardan soʻralmaydi'}\n`
+    + `Tekshiruv: ${!chat ? 'havolasi bosilsa kifoya' : c.req ? 'aʼzolik yoki yuborilgan zayavka' : 'aʼzolik'}\n`
+    + `${chat ? 'Bot orqali qoʻshilgan' : 'Bosgan'}: ${fmt(c.joins)}${bad ? '\n\n⚠️ Bot u yerda admin emas, tekshira olmaydi.' : ''}`;
+  return edit(chatId, msgId, text, { kb: [
+    [{ s: 'ulash', t: OPEN_TEXT[c.kind], url: c.url }],
+    [c.active ? { t: '⚪️ Oʻchirib turish', d: `a:cht:${id}` } : { t: '🟢 Yoqish', d: `a:cht:${id}`, style: 'success' }, { t: '🗑 Roʻyxatdan olish', d: `a:chd:${id}` }],
+    [{ t: '⬅️ Majburiy obuna', d: 'a:ch' }],
+  ] });
 }
 export async function askChannel(chatId, userId, msgId) {
   await setSession(userId, 'ch_add');

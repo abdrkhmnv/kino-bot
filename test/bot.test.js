@@ -99,9 +99,14 @@ test('majburiy obuna: havola obunadan keyin aynan oʻsha kinoni ochadi', async (
   await tap(USER, 'sub');
   assert.equal(of('sendVideo')[0].video, 'f-Tungi reys');
   await tap(OWNER, 'a:ch');
-  assert.match(btn('🟢 📢 Kanal 1: +1'), /a:cht:1/);
-  await tap(OWNER, 'a:cht:1');
-  btn('⚪️ 📢 Kanal 1');
+  // Roʻyxatda bosish kanalni oʻchirib qoʻymaydi: kartasi ochiladi
+  await tap(OWNER, btn('🟢 📢 Kanal 1: +1')); assert.equal((await db.get('SELECT active FROM channels')).active, 1);
+  assert.ok(buttons().some((b) => b.url === 'https://t.me/kanal')); assert.match(texts(), /Tekshiruv: aʼzolik/);
+  // Admin foydalanuvchi koʻrinishini sinab koʻradi
+  await tap(OWNER, 'a:chv'); btn('Tekshirish'); assert.ok(buttons().some((b) => b.url === 'https://t.me/kanal'));
+  await tap(OWNER, 'sub'); assert.equal(of('answerCallbackQuery')[0].show_alert, true, 'admin ham aʼzo boʻlmasa oʻtmaydi');
+  await tap(OWNER, 'a:cht:1'); btn('🟢 Yoqish'); assert.match(texts(), /oʻchirilgan/); await tap(OWNER, 'a:chv'); assert.equal(of('sendMessage').length, 0);
+  await tap(OWNER, 'a:ch'); btn('⚪️ 📢 Kanal 1');
   await say(888, '/start');
   assert.match(texts(), /Assalomu alaykum/);
   clean();
