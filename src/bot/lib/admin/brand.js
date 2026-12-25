@@ -60,6 +60,8 @@ async function report(k, st) {
   } catch (_) { st.msg = null; }
 }
 
+export const startPack = async (chat, k) => (await exists(await setName(k)) ? showBrand(chat) : begin(chat, k, false));
+
 export async function startBrand(chatId, k, msgId) {
   if (!Object.hasOwn(SETS, k)) return null;
   if (await exists(await setName(k))) return showBrand(chatId, msgId);

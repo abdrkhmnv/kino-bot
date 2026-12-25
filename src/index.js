@@ -4,7 +4,7 @@ import callbackQuery from './bot/handlers/callback_query.js';
 import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
 import { OWNER_ID } from './bot/lib/config.js';
-import { startApply } from './bot/lib/admin/brand.js';
+import { startPack } from './bot/lib/admin/brand.js';
 import { setMenus } from './bot/lib/commands.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
@@ -33,8 +33,8 @@ async function setup(origin) {
     max_connections: 40,
   });
   await setMenus();
-  // Bir marta: CineGo emojilari botga qoʻyiladi
-  if (await kv.add('brand:apply4', 1)) await startApply(OWNER_ID);
+  // Bir marta: CineGo stikerlari toʻplami yaratiladi
+  if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }
