@@ -31,6 +31,6 @@ jobs:
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Navbat xatolari (jonli)
         run: |
-          (timeout 20 npx wrangler tail kino-bot --format json || true) | node -e '
+          (timeout 170 npx wrangler tail kino-bot --format json || true) | node -e '
             let b="";process.stdin.on("data",d=>{b+=d;let i;while((i=b.indexOf("\n}\n"))>=0){const t=b.slice(0,i+2);b=b.slice(i+3);try{const e=JSON.parse(t);
             if(e.event&&(e.event.queue||e.event.cron))console.log(e.event.queue?"queue":"cron "+e.event.cron,e.outcome,"cpu",e.cpuTime,"wall",e.wallTime,JSON.stringify(e.exceptions.map(x=>x.message)),JSON.stringify(e.logs.map(l=>l.message)).slice(0,300))}catch{}}})'
