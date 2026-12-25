@@ -151,6 +151,8 @@ export async function runAi({ chat, one = null }) {
       return;
     }
     console.error('ai', String(e?.message || e));
+    await tasks.enqueue('aiRun', { chat, one }, { delay: 60 }); // manba yoki model band: bir daqiqadan keyin qayta
+    return;
   }
   // Bitta serial qayta yozilganda boshqalarini kutmaydi
   if (one && next?.title_id === one && (await db.get('SELECT status FROM ai_items WHERE title_id = :t', { ':t': one }))?.status === 'ready') { await showItem(chat, one); if (!(await waiting())) return; await tasks.enqueue('aiRun', { chat }); return; }
