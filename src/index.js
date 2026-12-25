@@ -1,8 +1,9 @@
-import { api, bind, sweep, webhookSecret } from './platform.js';
+import { api, bind, kv, sweep, tasks, webhookSecret } from './platform.js';
 import message from './bot/handlers/message.js';
 import callbackQuery from './bot/handlers/callback_query.js';
 import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
+import { OWNER_ID } from './bot/lib/config.js';
 import { setMenus } from './bot/lib/commands.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
@@ -31,6 +32,8 @@ async function setup(origin) {
     max_connections: 40,
   });
   await setMenus();
+  // Bir marta: CineGo emojilari botga qoʻyiladi
+  if (await kv.add('brand:apply', 1)) await tasks.enqueue('brand', { chat: OWNER_ID, k: 'e', ids: [], apply: true });
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }

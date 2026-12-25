@@ -1,11 +1,11 @@
-import { db } from 'sdk';
+import { db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
-import { button, deepLink, edit, editCaption, editKb, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
+import { button, deepLink, edit, editCaption, editKb, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 
-// Pastki menyu. Tugma yonidagi son /start bosilganda yangilanadi.
+// Asosiy menyu: /start xabari tagidagi tugmalar
 const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['drama', 'anime'], ['mult', 'top'], ['saqla', 'qosh']];
 const SECTIONS = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.many]));
 const MENU_TEXT = { ...SECTIONS, qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar', qosh: 'Qoʻshimcha' };
@@ -32,10 +32,19 @@ export const soonSections = async () => (await getSetting('soon')) || {};
 
 export async function menuKeyboard(userId, c = null) {
   const n = c || await counts(userId);
-  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s] })));
+  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
 }
 
-export const DEFAULT_START = 'Bu bot orqali kino, serial, drama, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki pastdagi boʻlimni tanlang.';
+export const DEFAULT_START = 'Bu bot orqali kino, serial, drama, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki boʻlimni tanlang.';
+
+// Avvalgi versiyadan qolgan pastki tugmalarni bir marta olib tashlaydi
+export async function dropOldMenu(chatId) {
+  if (!(await kv.add(`nomenu:${chatId}`, 1))) return;
+  try {
+    const m = await send(chatId, 'Menyu yangilandi ✅', { dropMenu: true });
+    await remove(chatId, m.message_id);
+  } catch (e) { if (isGone(e)) throw e; }
+}
 
 // /start ekrani: salom, katalog, yangi qoʻshilganlar. Rasmi va matnini admin Sozlamalardan oʻzgartiradi.
 export async function home(chatId, from) {
@@ -54,7 +63,7 @@ export async function home(chatId, from) {
   if (fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const view = { rk: await menuKeyboard(userId, c) };
+  const view = { kb: await menuKeyboard(userId, c) };
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
     try { return await sendPhoto(chatId, look.photo, caption, view); } catch (e) { if (isGone(e)) throw e; }
@@ -79,7 +88,7 @@ export const banners = async () => (await getSetting('banners')) || {};
 export const banner = async (slot) => { const b = await banners(); return b[slot] || b.umumiy || null; };
 
 export async function showSearchPrompt(chatId) {
-  return show(chatId, null, `${em('qidiruv')} Kino, serial, drama, anime yoki multfilm nomini yozing.`, undefined, await banner('qidiruv'));
+  return show(chatId, null, `${em('qidiruv')} Kino, serial, drama, anime yoki multfilm nomini yozing.`, [[MENU_BTN]], await banner('qidiruv'));
 }
 
 export const getTitle = (id) => (Number.isSafeInteger(id) && id > 0
@@ -169,7 +178,7 @@ async function cardKb(userId, t) {
 export async function showStars(chatId, msgId, userId, titleId) {
   const mine = await db.get('SELECT stars FROM ratings WHERE title_id = :t AND user_id = :u', { ':t': titleId, ':u': userId });
   return editKb(chatId, msgId, { kb: [
-    ...[5, 4, 3, 2, 1].map((n) => [{ t: `${mine?.stars === n ? '✅ ' : ''}${'⭐'.repeat(n)}`, d: `rs:${titleId}:${n}` }]),
+    [1, 2, 3, 4, 5].map((n) => ({ s: 'baho', t: mine?.stars === n ? `◆ ${n}` : String(n), d: `rs:${titleId}:${n}` })),
     [{ s: 'oldin', t: 'Orqaga', d: `k:${titleId}` }],
   ] });
 }
@@ -187,6 +196,14 @@ export async function restoreCard(chatId, msgId, userId, titleId) {
 async function logView(userId, titleId) {
   await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :now)', { ':u': userId, ':t': titleId, ':now': nowSec() });
   await db.run('UPDATE titles SET views = views + 1 WHERE id = :t', { ':t': titleId });
+}
+
+// Bosh menyudagi boʻlim: yangi xabar boʻlib ochiladi
+export async function openSection(chatId, userId, key) {
+  if (key === 'qidiruv') return showSearchPrompt(chatId);
+  if (key === 'top') return showTop(chatId);
+  if (key === 'saqla') return showFavorites(chatId, userId);
+  return showCatalog(chatId, key);
 }
 
 export async function openTitle(chatId, userId, id) {

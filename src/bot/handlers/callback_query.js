@@ -7,9 +7,9 @@ import { gateView, missingChannels } from '../lib/gate.js';
 import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
-import { DEFAULT_HELP, extraAction, PAGES } from '../lib/extra.js';
+import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
@@ -20,7 +20,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -82,6 +82,7 @@ async function adminAction(q, args, answer) {
     case 'ima': await im.toggleAuto(id); return im.showImport(chatId, msgId);
     case 'imn': return im.askNames(chatId, userId, msgId);
     case 'br': return brand.showBrand(chatId, msgId);
+    case 'bra': return brand.startApply(chatId, msgId);
     case 'bro': await brand.dropOld(); return brand.showBrand(chatId, msgId);
     case 'brg': return brand.startBrand(chatId, a, msgId);
     case 'ai': await clearSession(userId); return ai.showAi(chatId, msgId);
@@ -223,15 +224,19 @@ export default async function (q) {
     const n = args.map(Number);
     if (cmd === 'c') await showCatalog(chatId, args[0], n[1] || 1, msgId);
     else if (cmd === 'fav') await showFavorites(chatId, userId, n[0] || 1, msgId);
-    else if (cmd === 't') await openTitle(chatId, userId, n[0]);
-    else if (cmd === 's') await openTitle(chatId, userId, n[0]); // eski tugmalar
-    else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar
+    else if (cmd === 't' || cmd === 's') {
+      await openTitle(chatId, userId, n[0]);
+      if (args[1] !== 'k') await remove(chatId, msgId); // tanlandi: roʻyxat kerak emas (k: Boshqarishdan koʻrish)
+    } else if (cmd === 'm') {
+      if (args[0] === 'qosh') await showExtra(chatId); else await openSection(chatId, userId, args[0]);
+      await remove(chatId, msgId);
+    } else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar
     else if (cmd === 'eg') await pageEpisodes(chatId, msgId, n[0], args[1] === undefined ? null : n[1]);
     else if (cmd === 'ef') await showSeasons(chatId, msgId, n[0]);
     else if (cmd === 'x') await remove(chatId, msgId);
     else if (cmd === 'home') {
-      if (!q.message.video && !q.message.document) await remove(chatId, msgId); // kinoning oʻzi chatda qoladi
       await home(chatId, q.from);
+      if (!q.message.video && !q.message.document) await remove(chatId, msgId); // kinoning oʻzi chatda qoladi
     } else if (cmd === 'q') await extraAction(chatId, msgId, q.from, args[0], args[1]);
     else if (cmd === 'r') await showStars(chatId, msgId, userId, n[0]);
     else if (cmd === 'k') await restoreCard(chatId, msgId, userId, n[0]);
@@ -240,7 +245,10 @@ export default async function (q) {
       await answer(`Rahmat! Bahoyingiz: ${n[1]} ⭐`);
       await restoreCard(chatId, msgId, userId, n[0]);
     }
-    else if (cmd === 'e') await openEpisode(chatId, userId, n[0]);
+    else if (cmd === 'e') {
+      await openEpisode(chatId, userId, n[0]);
+      if (q.message.video || q.message.document) await remove(chatId, msgId); // avvalgi qism oʻchadi, serial kartasi qoladi
+    }
     else if (cmd === 'f') {
       const t = await getTitle(n[0]);
       if (!t) return void await answer('Bu media oʻchirilgan.', true);

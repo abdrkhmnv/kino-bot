@@ -20,9 +20,8 @@ export function button(b, plain = false) {
   return out;
 }
 
-function markup({ kb, rk }, plain) {
-  // Menyu faqat qoʻlda yopiladi va ochiladi (yozish maydoni yonidagi belgi)
-  if (rk) return { keyboard: rk.map((r) => r.map((b) => button(b, plain))), resize_keyboard: true };
+function markup({ kb, dropMenu }, plain) {
+  if (dropMenu) return { remove_keyboard: true };
   if (kb) return { inline_keyboard: kb.filter((r) => r.length).map((r) => r.map((b) => button(b, plain))) };
   return undefined;
 }

@@ -1,6 +1,7 @@
-import { api, InputFile, tasks } from 'sdk';
-import { OWNER_ID } from '../config.js';
-import { edit, getMe, send } from '../tg.js';
+import { api, db, InputFile, tasks } from 'sdk';
+import { EMOJI_SLOTS, OWNER_ID } from '../config.js';
+import { bare } from '../emoji.js';
+import { edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { esc } from '../util.js';
 import { BACK } from './panel.js';
 import { EMOJI, STICKERS } from './brandAssets.js';
@@ -32,8 +33,9 @@ export async function showBrand(chatId, msgId = null) {
     lines.push(`${ready ? '✅' : '▫️'} <b>${s.name}</b>: ${s.items.length} ta${ready ? '' : ', hali yaratilmagan'}`);
     kb.push([ready ? { t: `📥 ${s.name}ni olish`, url: `https://t.me/${s.url}/${name}` } : { t: `➕ ${s.name}ni yaratish`, d: `a:brg:${k}`, style: 'success' }]);
   }
+  kb.push([{ t: '✨ Botdagi emojilarga qoʻyish', d: 'a:bra' }]);
   if (await exists(await oldName())) kb.push([{ t: '🗑 Eski harakatsiz emojilarni oʻchirish', d: 'a:bro' }]);
-  const text = `🎨 <b>CineGo toʻplami</b>\n\n${lines.join('\n')}\n\nBotdagi tugma va emojilar oʻzgarmaydi. Toʻplam yaratilgach, havolasini ochib, Telegramingizga qoʻshib olasiz.`;
+  const text = `🎨 <b>CineGo toʻplami</b>\n\n${lines.join('\n')}\n\nToʻplam yaratilgach, havolasini ochib, Telegramingizga qoʻshib olasiz. Emojilarni botning oʻziga ham bitta tugma bilan qoʻyasiz.`;
   return msgId ? edit(chatId, msgId, text, { kb: [...kb, BACK] }) : send(chatId, text, { kb: [...kb, BACK] });
 }
 
@@ -44,23 +46,49 @@ export async function startBrand(chatId, k, msgId) {
   return edit(chatId, msgId, `⏳ ${SETS[k].name} yaratilmoqda, yarim daqiqacha kuting.`);
 }
 
+// ---------- Botning oʻziga qoʻyish ----------
+// Toʻplamdagi tartib: avval joylar (EMOJI_SLOTS dagi nomlar), keyin umumiy emojilar
+const ORDER = ['kino', 'serial', 'mult', 'anime', 'drama', 'qidiruv', 'top', 'saqla', 'salom', 'yangi', 'nomi', 'davlat', 'til', 'yil', 'janr', 'qism', 'kanal', 'ok', 'ulash', 'kormoq', 'baho', 'menyu',
+  'fasl', 'fasllar', 'yopish', 'oldin', 'keyin', 'royxat', 'sahifa', 'jami', 'qosh', 'random', 'yordam', 'kabinet', 'referal', 'donat', 'c:⏳', 'c:⏪', 'c:⏩', 'c:➕'];
+// Maʼnosi yaqin boshqa emojilar ham shu toʻplamdan oladi
+const ALIKE = { qidiruv: '🔎', oldin: '⬅↩', keyin: '➡', nomi: '✏', yopish: '❌', kanal: '📣', royxat: '🗂', sahifa: '📃📋📖', saqla: '🤍', ok: '☑', ulash: '🔗', fasllar: '♻', jami: '🗄', yangi: '✨' };
+
+export async function startApply(chatId, msgId = null) {
+  await tasks.enqueue('brand', { chat: chatId, k: 'e', ids: [], apply: true });
+  return msgId ? edit(chatId, msgId, '⏳ Emojilar qoʻyilmoqda, yarim daqiqacha kuting.') : null;
+}
+async function applyBrand(chat) {
+  const { stickers = [] } = await api.getStickerSet({ name: await setName('e') });
+  if (stickers.length < ORDER.length || stickers.some((x) => !x.custom_emoji_id)) throw new Error('toʻplam toʻliq emas');
+  const map = new Map();
+  ORDER.forEach((key, i) => {
+    const id = stickers[i].custom_emoji_id;
+    map.set(key, id);
+    if (EMOJI_SLOTS[key]) for (const c of [EMOJI_SLOTS[key][0], ...(ALIKE[key] || '')]) map.set(`c:${bare(c)}`, id);
+  });
+  await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
+  await loadEmojis();
+  await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin, <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [BACK] });
+}
+
 // Fon vazifasi: rasmlar 20 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
-export async function runBrand({ chat, k, ids }) {
+export async function runBrand({ chat, k, ids, apply = false }) {
   const s = SETS[k];
   try {
+    if (await exists(await setName(k))) { await (apply ? applyBrand(chat) : showBrand(chat)); return; }
     const next = [...ids];
     for (const [, data] of s.items.slice(ids.length, ids.length + PART)) {
       const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
       const f = await api.uploadStickerFile({ user_id: OWNER_ID, sticker_format: s.format, sticker: new InputFile(bytes, `s.${s.ext}`, { type: s.mime }) });
       next.push(f.file_id);
     }
-    if (next.length < s.items.length) { await tasks.enqueue('brand', { chat, k, ids: next }); return; }
+    if (next.length < s.items.length) { await tasks.enqueue('brand', { chat, k, ids: next, apply }); return; }
     const name = await setName(k);
     if (!(await exists(name))) {
       await api.createNewStickerSet({ user_id: OWNER_ID, name, title: s.title, sticker_type: s.type,
         stickers: next.map((id, i) => ({ sticker: id, format: s.format, emoji_list: [s.items[i][0]] })) });
     }
-    await showBrand(chat);
+    await (apply ? applyBrand(chat) : showBrand(chat));
   } catch (e) {
     console.error('brand', e?.description || e);
     await send(chat, `❌ ${s.name} yaratilmadi: ${esc(e?.description || e?.message)}`, { kb: [[{ t: '🔄 Qayta urinish', d: `a:brg:${k}` }], BACK] });

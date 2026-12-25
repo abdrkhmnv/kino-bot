@@ -5,7 +5,7 @@ import { bare, charValue, slotValue } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { setAdminMenu } from '../commands.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
-import { BANNER_SLOTS, banners, menuKeyboard, soonSections } from '../catalog.js';
+import { BANNER_SLOTS, banners, soonSections } from '../catalog.js';
 import { BACK, CANCEL } from './panel.js';
 
 // ---------- Kanalni aniqlash: @username yoki kanaldan forward ----------
@@ -112,7 +112,6 @@ function emojisIn(text, entities = [], from = 0) {
   }));
 }
 const saveEmoji = (key, e) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': key, ':i': e ? e.id || `=${e.char}` : '=' }];
-const menuNote = async (chatId, userId, text) => send(chatId, text, { rk: await menuKeyboard(userId) });
 const backTo = (chatId, ref) => (EMOJI_SLOTS[ref] ? showEmojis(chatId) : showEmojiList(chatId, String(ref).split('-')[0]));
 
 export async function gotEmoji(chatId, userId, message, ref) {
@@ -123,7 +122,7 @@ export async function gotEmoji(chatId, userId, message, ref) {
   await db.batch([saveEmoji(t.key, e)]);
   await clearSession(userId);
   await loadEmojis();
-  await menuNote(chatId, userId, `${target(ref).show} <b>${t.name}</b>: almashtirildi. Foydalanuvchilarning pastki menyusi keyingi /start da yangilanadi.`);
+  await send(chatId, `${target(ref).show} <b>${t.name}</b>: almashtirildi.`);
   return backTo(chatId, ref);
 }
 export async function hideEmoji(chatId, userId, ref) {
@@ -132,7 +131,7 @@ export async function hideEmoji(chatId, userId, ref) {
   await db.batch([saveEmoji(t.key, null)]);
   await clearSession(userId);
   await loadEmojis();
-  await menuNote(chatId, userId, `<b>${t.name}</b>: endi emojisiz chiqadi.`);
+  await send(chatId, `<b>${t.name}</b>: endi emojisiz chiqadi.`);
   return backTo(chatId, ref);
 }
 
@@ -159,7 +158,7 @@ export async function gotEmojiBulk(chatId, userId, message) {
   await db.batch(jobs.slice(0, 90));
   await clearSession(userId);
   await loadEmojis();
-  await menuNote(chatId, userId, `Emojilar almashtirildi.${miss.length ? ` Botda yoʻq: ${miss.join(' ')}` : ''}`);
+  await send(chatId, `Emojilar almashtirildi.${miss.length ? ` Botda yoʻq: ${miss.join(' ')}` : ''}`);
   return showEmojis(chatId);
 }
 export async function resetEmoji(ref = null) {

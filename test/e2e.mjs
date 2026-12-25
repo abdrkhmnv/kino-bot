@@ -33,7 +33,7 @@ await say(USER, 'Kinolar'); check(/Tez orada qoʻshiladi/.test(calls().at(-1).p.
 await tap(OWNER, 'a:snt:kino');
 await say(USER, '/start');
 const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id === USER).at(-1);
-check(menu?.p.reply_markup?.keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
+check(menu?.p.reply_markup?.inline_keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
 await tap(USER, 't:1');
 check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.p.chat_id === USER), 'video yuborildi');
 await say(USER, 'тунги');

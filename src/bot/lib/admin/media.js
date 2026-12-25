@@ -288,7 +288,7 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
       [{ t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
       [{ t: '🤖 Asl nomi yoki IMDb boʻyicha toʻldirish', d: `a:ain:${id}` }],
       [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
-      [{ t: '👁 Koʻrish', d: `t:${id}` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
+      [{ t: '👁 Koʻrish', d: `t:${id}:k` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
       BACK,
     ],
   };

@@ -4,7 +4,7 @@ import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, tou
 import { gateView, missingChannels } from '../lib/gate.js';
 import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { home, menuKey, showSearchPrompt, openTitle, search, showCatalog, showFavorites, showTop } from '../lib/catalog.js';
+import { dropOldMenu, home, menuKey, openSection, openTitle, search } from '../lib/catalog.js';
 import { setAdminMenu } from '../lib/commands.js';
 import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
@@ -155,7 +155,7 @@ export default async function (message) {
   try {
     await loadEmojis();
     const [cmd, arg] = text.split(/\s+/);
-    const isNew = cmd === '/start' && arg && !(await db.get('SELECT 1 AS x FROM users WHERE tg_id = :u', { ':u': userId }));
+    const isNew = cmd === '/start' && !(await db.get('SELECT 1 AS x FROM users WHERE tg_id = :u', { ':u': userId }));
     await touchUser(message.from);
     if (isNew) await saveReferral(userId, arg, true);
     const admin = await isAdmin(userId);
@@ -181,15 +181,15 @@ export default async function (message) {
     if (session) await clearSession(userId);
 
     if (cmd === '/start') {
+      if (!isNew) await dropOldMenu(chatId);
       await home(chatId, message.from);
       if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
       return;
     }
-    if (key === 'qidiruv') return await showSearchPrompt(chatId);
-    if (key === 'top') return await showTop(chatId);
-    if (key === 'saqla') return await showFavorites(chatId, userId);
+    // Pastki menyudan qolgan eski tugma bosilgan boʻlishi mumkin
+    if (key) await dropOldMenu(chatId);
     if (key === 'qosh') return await showExtra(chatId);
-    if (key) return await showCatalog(chatId, key);
+    if (key) return await openSection(chatId, userId, key);
     if (!text || text.startsWith('/')) return await home(chatId, message.from);
 
     if (await search(chatId, userId, text)) return;
