@@ -35,7 +35,10 @@ async function adminAction(q, args, answer) {
   const need = (...steps) => (s && steps.includes(s.step) ? s.data : null);
 
   switch (act) {
-    case 'home': await clearSession(userId); return showPanel(chatId, userId, msgId);
+    case 'home':
+      await clearSession(userId);
+      if (q.message.photo) { await remove(chatId, msgId); return showPanel(chatId, userId); } // rasmli /start xabari
+      return showPanel(chatId, userId, msgId);
     case 'cancel':
       await clearSession(userId);
       await media.clearInbox(userId);
@@ -228,7 +231,9 @@ export default async function (q) {
       await openTitle(chatId, userId, n[0]);
       if (args[1] !== 'k') await remove(chatId, msgId); // tanlandi: roʻyxat kerak emas (k: Boshqarishdan koʻrish)
     } else if (cmd === 'm') {
-      if (args[0] === 'qosh') await showExtra(chatId); else await openSection(chatId, userId, args[0]);
+      if (args[0] === 'qosh') await showExtra(chatId);
+      else if (args[0] === 'drama') await home(chatId, q.from); // olib tashlangan boʻlimning eski tugmasi
+      else await openSection(chatId, userId, args[0]);
       await remove(chatId, msgId);
     } else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar
     else if (cmd === 'eg') await pageEpisodes(chatId, msgId, n[0], args[1] === undefined ? null : n[1]);

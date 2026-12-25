@@ -5,7 +5,7 @@ import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
 import { OWNER_ID } from './bot/lib/config.js';
 import { startPack } from './bot/lib/admin/brand.js';
-import { setMenus } from './bot/lib/commands.js';
+import { clearMenus } from './bot/lib/commands.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
 import brand from './bot/tasks/brand.js';
@@ -32,7 +32,7 @@ async function setup(origin) {
     allowed_updates: Object.keys(HANDLERS),
     max_connections: 40,
   });
-  await setMenus();
+  await clearMenus();
   // Bir marta: CineGo stikerlari toʻplami yaratiladi
   if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
   const me = await api.getMe();

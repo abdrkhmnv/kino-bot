@@ -370,10 +370,10 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   await say(USER, { text: '/start', from: { id: USER, first_name: 'Ali <3' } });
   const m = of('sendMessage')[0];
   assert.match(m.text, /Assalomu alaykum, <b>Ali &lt;3<\/b>/);
-  assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta\n🧸 Multfilmlar: <b>0<\/b> ta\n🌸 Animelar: <b>0<\/b> ta\n💞 Dramalar: <b>0<\/b> ta\n🎞 Jami qismlar: <b>1<\/b> ta/);
+  assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta\n🧸 Multfilmlar: <b>0<\/b> ta\n🌸 Animelar: <b>0<\/b> ta\n🎞 Jami qismlar: <b>1<\/b> ta/);
   assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.inline_keyboard.map((r) => r.map((b) => b.text));
-  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['💞 Dramalar (0)', '🌸 Animelar (0)'], ['🧸 Multfilmlar (0)', '🔥 Top'], ['❤️ Saqlanganlar (0)', '🧩 Qoʻshimcha']]);
+  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🌸 Animelar (0)', '🧸 Multfilmlar (0)'], ['🔥 Top', '❤️ Saqlanganlar (0)'], ['🧩 Qoʻshimcha']]);
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /Jami: 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
@@ -527,14 +527,15 @@ test('yopiq bot: foydalanuvchi faqat “tez orada” koʻradi, admin ishlayverad
   assert.deepEqual(errors, []);
 });
 
-test('kod bilan qidiruv yoʻq, anime va drama boʻlimlari, “tez orada” boʻlimi, boʻlim almashtirish', async () => {
+test('kod bilan qidiruv yoʻq, anime boʻlimi, drama yoʻq, “tez orada” boʻlimi, boʻlim almashtirish', async () => {
   await addFilm('Tungi reys');
   await say(USER, '101'); assert.equal(of('sendVideo').length, 0); assert.match(texts(), /topilmadi/);
   await say(OWNER, video('A1')); await say(OWNER, 'Naruto'); btn('Anime film'); await tap(OWNER, 'a:type:animes'); await tap(OWNER, 'a:epdone');
-  await addFilm('Goblin', 'drama', 'D1'); await tap(OWNER, 'a:epdone');
-  assert.deepEqual((await db.all('SELECT type, multi FROM titles ORDER BY id')).map((r) => `${r.type}${r.multi}`), ['kino0', 'anime1', 'drama1']);
+  await addFilm('Goblin', 'multi', 'D1'); await tap(OWNER, 'a:epdone');
+  assert.deepEqual((await db.all('SELECT type, multi FROM titles ORDER BY id')).map((r) => `${r.type}${r.multi}`), ['kino0', 'anime1', 'mult1']);
   await say(USER, '🌸 Animelar (1)'); assert.match(texts(), /Animelar roʻyxati<\/b>[\s\S]*Jami: 1 ta[\s\S]*Naruto/);
-  await say(USER, 'Dramalar'); assert.match(texts(), /Goblin/);
+  await say(USER, '/start'); assert.doesNotMatch(texts() + JSON.stringify(homeMsg().reply_markup), /[Dd]rama/); assert.doesNotMatch(JSON.stringify(homeMsg().reply_markup), /Admin panel/);
+  await tap(USER, 'm:drama'); assert.match(texts(), /Assalomu alaykum/); await say(USER, 'Dramalar'); assert.doesNotMatch(texts(), /Dramalar roʻyxati/);
 
   await tap(OWNER, 'a:snt:kino'); assert.ok(buttons().some((b) => /Kinolar: ⏳ tez orada/.test(b.text)));
   await say(USER, 'Kinolar'); assert.match(texts(), /Tez orada qoʻshiladi!/); assert.doesNotMatch(texts(), /Tungi reys/);
@@ -731,7 +732,7 @@ test('kanalni koʻrish: Telegram kuttirsa xabar chiqadi, buzuq post jarayonni to
 test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
   for (const n of ['Iblislar qotili', 'Kalmar oʻyini', 'Pingvin', 'Nomaʼlum serial']) { await addFilm(n, 'serial', `F${n}`); await tap(OWNER, 'a:epdone'); }
   await db.run("UPDATE titles SET country = 'Koreya' WHERE id = 2");
-  const known = { 'Iblislar qotili': ['Demon Slayer', 2019, 'Japan', 'anime', 95], 'Kalmar oʻyini': ['Squid Game', 2021, 'South Korea', 'drama', 100] };
+  const known = { 'Iblislar qotili': ['Demon Slayer', 2019, 'Japan', 'anime', 95], 'Kalmar oʻyini': ['Squid Game', 2021, 'South Korea', 'cartoon', 100] };
   const asked = [];
   world.ai = (model, { messages }) => {
     const user = messages[1].content; asked.push(model);
@@ -750,7 +751,7 @@ test('AI: asl nom, tavsif, takliflarni tekshirish va saqlash', async () => {
   await tap(OWNER, 'a:aii:3:1'); await tap(OWNER, btn('Toʻgʻri, saqlansin')); assert.match(texts(), /✅ Saqlanadi/);
   await tap(OWNER, btn('Asl nomi yoki IMDb')); await say(OWNER, 'Squid Game 2021'); await runQueue(); assert.match(texts(), /Asl nomi: <b>Squid Game<\/b> \(2021\)/);
   await tap(OWNER, 'a:aii:4:1'); await tap(OWNER, btn('Tavsifni oʻzim')); await say(OWNER, 'Oʻzim yozdim'); assert.match(texts(), /Oʻzim yozdim[\s\S]*✅ Saqlanadi/);
-  await tap(OWNER, 'a:ail:1'); await tap(OWNER, btn('Drama va multfilmni')); assert.match(texts(), /Kalmar oʻyini<\/b> → 💞 Drama/); await tap(OWNER, btn('Drama va multfilmlar ham ajratiladi'));
+  await tap(OWNER, 'a:ail:1'); await tap(OWNER, btn('Multfilmlarni ham')); assert.match(texts(), /Kalmar oʻyini<\/b> → 🧸 Multfilm/); await tap(OWNER, btn('Multfilmlar ham ajratiladi'));
   await tap(OWNER, btn('Hammasini saqlash (4 ta)')); assert.match(texts(), /4 ta tavsif, 1 ta serial/);
   assert.deepEqual((await db.all('SELECT type, country, year FROM titles ORDER BY id')).map((r) => `${r.type}|${r.country}|${r.year}`), ['anime|Yaponiya|2019', 'serial|Koreya|2021', 'serial|null|2021', 'serial|null|null']);
   await tap(USER, 't:1'); assert.match(texts(), /<i>Oʻsmir yigit/);
@@ -796,12 +797,13 @@ test('AI: IMDb havolasi, kino, roʻyxat bilan asl nomlar, boʻsh javobda ikkinch
   clean();
 });
 
-test('/admin buyrugʻi menyuda faqat adminlarda koʻrinadi', async () => {
-  await say(USER, '/start'); assert.equal(of('setMyCommands').length, 0);
+test('pastki Menu tugmasi yoʻq, Admin panel tugmasi faqat adminlarda', async () => {
+  await say(USER, '/start'); assert.ok(!buttons().some((b) => /Admin panel/.test(b.text)));
   await say(USER, '/admin'); assert.ok(!/Admin panel/.test(texts()));
-  await say(OWNER, '/start'); assert.deepEqual(of('setMyCommands').map((c) => [c.scope, c.commands.map((x) => x.command)]), [[{ type: 'chat', chat_id: OWNER }, ['start', 'admin']]]);
-  await tap(OWNER, 'a:ada'); await say(OWNER, String(USER)); assert.equal(of('setMyCommands')[0].scope.chat_id, USER);
-  await tap(OWNER, `a:add_x:${USER}`); assert.equal(of('deleteMyCommands')[0].scope.chat_id, USER);
+  await say(OWNER, '/start'); assert.equal(btn('Admin panel'), 'a:home');
+  assert.equal(of('setMyCommands').length, 0);
+  await tap(OWNER, 'a:home', { photo: [{ file_id: 'P' }] }); assert.ok(of('deleteMessage').length); assert.match(texts(), /Admin panel/);
+  await say(OWNER, '/admin'); assert.match(texts(), /Admin panel/);
   clean();
 });
 

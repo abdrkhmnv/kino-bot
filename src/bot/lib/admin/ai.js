@@ -13,7 +13,7 @@ const SECOND = '@cf/openai/gpt-oss-120b'; // birinchisi tanimaganlari uchun
 const WRITER = '@cf/google/gemma-4-26b-a4b-it'; // oʻzbekchasi eng ravon
 const BATCH = 10;
 const PAGE = 8;
-const KINDS = { anime: '🌸 Anime', serial: '📺 Serial', drama: '💞 Drama', mult: '🧸 Multfilm' };
+const KINDS = { anime: '🌸 Anime', serial: '📺 Serial', mult: '🧸 Multfilm' };
 const COUNTRY = {
   'south korea': 'Janubiy Koreya', korea: 'Janubiy Koreya', japan: 'Yaponiya', china: 'Xitoy', taiwan: 'Tayvan', thailand: 'Tailand', turkey: 'Turkiya', 'türkiye': 'Turkiya',
   'united states': 'AQSH', usa: 'AQSH', us: 'AQSH', 'united kingdom': 'Buyuk Britaniya', uk: 'Buyuk Britaniya', russia: 'Rossiya', india: 'Hindiston', spain: 'Ispaniya',
@@ -61,8 +61,8 @@ export async function startAi(chatId, msgId) {
 
 // ---------- 1: asl nomini aniqlash ----------
 const FIND = `You identify TV titles from their Uzbek names (Latin or Cyrillic, often a literal translation of the original title). A hint from the post caption may follow the name.
-Answer ONLY a JSON array, one object per line of input: {"n":number,"original":"official English title","year":number|null,"country":"main country in English","kind":"anime|drama|cartoon|serial","sure":0-100}
-kind: anime = Japanese animation; cartoon = any other animation; drama = Korean, Chinese, Japanese, Taiwanese or Thai live action; serial = everything else, including Turkish, Russian, Uzbek and Western series.
+Answer ONLY a JSON array, one object per line of input: {"n":number,"original":"official English title","year":number|null,"country":"main country in English","kind":"anime|cartoon|serial","sure":0-100}
+kind: anime = Japanese animation; cartoon = any other animation; serial = everything else, all live action.
 If you do not know the title, use "original":"" and "sure":0. Never guess.`;
 
 function parseList(s) {
@@ -70,7 +70,7 @@ function parseList(s) {
   if (a < 0 || b < a) return [];
   try { const l = JSON.parse(s.slice(a, b + 1)); return Array.isArray(l) ? l.filter((x) => x && typeof x === 'object') : []; } catch (_) { return []; }
 }
-const kindOf = (k) => ({ anime: 'anime', drama: 'drama', cartoon: 'mult', serial: 'serial' }[String(k || '').toLowerCase()] || null);
+const kindOf = (k) => ({ anime: 'anime', cartoon: 'mult', serial: 'serial' }[String(k || '').toLowerCase()] || null);
 
 async function findBatch(rows) {
   const line = (r, i) => `${i + 1}. ${r.name}${r.cap ? ` | hint: ${cut(r.cap.replace(/\s+/g, ' '), 160)}` : ''}`;
@@ -170,12 +170,12 @@ export async function resumeAi(owner) {
 }
 
 // ---------- Takliflar ----------
-// Drama va multfilm alohida soʻralganda ajratiladi, aks holda Seriallarda qoladi
-const target = (kind, more) => (kind === 'anime' ? 'anime' : more && (kind === 'drama' || kind === 'mult') ? kind : 'serial');
+// Multfilm alohida soʻralganda ajratiladi, aks holda Seriallarda qoladi
+const target = (kind, more) => (kind === 'anime' ? 'anime' : more && kind === 'mult' ? 'mult' : 'serial');
 const READY = "FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'ready'";
 
 export async function showList(chatId, page = 1, msgId = null) {
-  const c = await db.get(`SELECT count(*) AS n, coalesce(sum(a.ok), 0) AS ok, coalesce(sum(a.kind = 'anime'), 0) AS anime, coalesce(sum(a.kind IN ('drama', 'mult')), 0) AS other ${READY}`);
+  const c = await db.get(`SELECT count(*) AS n, coalesce(sum(a.ok), 0) AS ok, coalesce(sum(a.kind = 'anime'), 0) AS anime, coalesce(sum(a.kind = 'mult'), 0) AS other ${READY}`);
   if (!c.n) return showAi(chatId, msgId);
   const more = !!(await getSetting('ai_more'));
   const pages = Math.ceil(c.n / PAGE);
@@ -191,7 +191,7 @@ export async function showList(chatId, page = 1, msgId = null) {
   const kb = [
     ...chunk(rows.map((r, i) => ({ t: `${r.ok ? '' : '⚠️'}${off + i + 1}`, d: `a:aii:${r.title_id}:${p}` })), 4),
     pages > 1 ? [{ t: '⬅️', d: `a:ail:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:ail:${p < pages ? p + 1 : 1}` }] : [],
-    c.other ? [{ t: more ? '✅ Drama va multfilmlar ham ajratiladi' : `💞 Drama va multfilmni ham ajratish (${fmt(c.other)})`, d: `a:aim:${p}` }] : [],
+    c.other ? [{ t: more ? '✅ Multfilmlar ham ajratiladi' : `🧸 Multfilmlarni ham ajratish (${fmt(c.other)})`, d: `a:aim:${p}` }] : [],
     c.n > c.ok ? [{ t: `📝 ⚠️ larning asl nomini roʻyxat qilib yozish (${fmt(c.n - c.ok)})`, d: 'a:aiw' }] : [],
     c.ok ? [{ t: `✅ Hammasini saqlash (${fmt(c.ok)} ta)`, d: 'a:ais', style: 'success' }] : [], BACK,
   ];

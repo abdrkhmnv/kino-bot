@@ -6,7 +6,7 @@ import { button, deepLink, edit, editCaption, editKb, em, isGone, remove, send, 
 import { getSetting, isAdmin, storageId } from './store.js';
 
 // Asosiy menyu: /start xabari tagidagi tugmalar
-const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['drama', 'anime'], ['mult', 'top'], ['saqla', 'qosh']];
+const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['anime', 'mult'], ['top', 'saqla'], ['qosh']];
 const SECTIONS = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.many]));
 const MENU_TEXT = { ...SECTIONS, qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar', qosh: 'Qoʻshimcha' };
 export const MENU_BTN = { s: 'menyu', t: 'Asosiy menyu', d: 'home' };
@@ -35,15 +35,13 @@ export async function menuKeyboard(userId, c = null) {
   return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
 }
 
-export const DEFAULT_START = 'Bu bot orqali kino, serial, drama, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki boʻlimni tanlang.';
+export const DEFAULT_START = 'Bu bot orqali kino, serial, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki boʻlimni tanlang.';
 
-// Avvalgi versiyadan qolgan pastki tugmalarni bir marta olib tashlaydi
+// Avvalgi versiyadan qolgan pastki tugmalarni bir marta olib tashlaydi. Xabar oʻchirilmaydi:
+// darhol oʻchirilsa, ayrim telefonlarda tugmalar joyida qolib ketadi.
 export async function dropOldMenu(chatId) {
-  if (!(await kv.add(`nomenu:${chatId}`, 1))) return;
-  try {
-    const m = await send(chatId, 'Menyu yangilandi ✅', { dropMenu: true });
-    await remove(chatId, m.message_id);
-  } catch (e) { if (isGone(e)) throw e; }
+  if (!(await kv.add(`nomenu2:${chatId}`, 1))) return;
+  try { await send(chatId, 'Pastdagi menyu olib tashlandi ✅', { dropMenu: true }); } catch (e) { if (isGone(e)) throw e; }
 }
 
 // /start ekrani: salom, katalog, yangi qoʻshilganlar. Rasmi va matnini admin Sozlamalardan oʻzgartiradi.
@@ -63,7 +61,9 @@ export async function home(chatId, from) {
   if (fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${fresh.map((t) => `• <code>${esc(t.name)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const view = { kb: await menuKeyboard(userId, c) };
+  const kb = await menuKeyboard(userId, c);
+  if (await isAdmin(userId)) kb.push([{ t: '🛠 Admin panel', d: 'a:home' }]); // faqat adminlarda
+  const view = { kb };
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
     try { return await sendPhoto(chatId, look.photo, caption, view); } catch (e) { if (isGone(e)) throw e; }
@@ -88,7 +88,7 @@ export const banners = async () => (await getSetting('banners')) || {};
 export const banner = async (slot) => { const b = await banners(); return b[slot] || b.umumiy || null; };
 
 export async function showSearchPrompt(chatId) {
-  return show(chatId, null, `${em('qidiruv')} Kino, serial, drama, anime yoki multfilm nomini yozing.`, [[MENU_BTN]], await banner('qidiruv'));
+  return show(chatId, null, `${em('qidiruv')} Kino, serial, anime yoki multfilm nomini yozing.`, [[MENU_BTN]], await banner('qidiruv'));
 }
 
 export const getTitle = (id) => (Number.isSafeInteger(id) && id > 0

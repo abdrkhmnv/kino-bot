@@ -15,7 +15,6 @@ export const TYPES = {
   serial: { slot: 'serial', one: 'Serial', many: 'Seriallar' },
   mult: { slot: 'mult', one: 'Multfilm', many: 'Multfilmlar' },
   anime: { slot: 'anime', one: 'Anime', many: 'Animelar' },
-  drama: { slot: 'drama', one: 'Drama', many: 'Dramalar' },
 };
 
 // Almashtirish mumkin boʻlgan emojilar: admin panel → Emojilar
@@ -24,7 +23,6 @@ export const EMOJI_SLOTS = {
   serial: ['📺', 'Seriallar'],
   mult: ['🧸', 'Multfilmlar'],
   anime: ['🌸', 'Animelar'],
-  drama: ['💞', 'Dramalar'],
   qidiruv: ['🔍', 'Qidiruv'],
   top: ['🔥', 'Top'],
   saqla: ['❤️', 'Saqlanganlar'],
@@ -69,5 +67,5 @@ export const EMOJI_ADMIN = [
   ['🔗', 'Majburiy obuna'], ['👥', 'Adminlar'], ['🗄', 'Zaxira kanal'], ['💾', 'Zaxiralash'], ['♻️', 'Tiklash, takror'], ['🔒', 'Yopish, himoya'], ['🔓', 'Ochish'], ['🟢', 'Yoqilgan'], ['⚪️', 'Oʻchirilgan'],
   ['🔔', 'Avtomatik: yoqilgan'], ['🔕', 'Avtomatik: oʻchirilgan'], ['▫️', 'Belgilanmagan'], ['☑️', 'Hammasini belgilash'], ['🔄', 'Yangilash'], ['↩️', 'Qaytarish'], ['✖️', 'Bekor qilish'], ['❌', 'Topilmadi, xato'],
   ['⚠️', 'Ogohlantirish'], ['❓', 'Shubhali'], ['⏹', 'Toʻxtatish'], ['⏱', 'Vaqt'], ['👁', 'Koʻrish'], ['👆', 'Tepadagi xabar'], ['🟩', 'Jarayon: bajarilgan'], ['⬜', 'Jarayon: qolgan'],
-  ['🛠', 'Admin panel'], ['✨', 'Emojilar'], ['🚫', 'Emojisiz'], ['⚡', 'Birdaniga almashtirish'], ['🔥', 'Koʻp koʻrilgan'], ['📺', 'AI: serial'], ['🌸', 'AI: anime'], ['💞', 'AI: drama'], ['🧸', 'AI: multfilm'], ['👤', 'Foydalanuvchi'],
+  ['🛠', 'Admin panel'], ['✨', 'Emojilar'], ['🚫', 'Emojisiz'], ['⚡', 'Birdaniga almashtirish'], ['🔥', 'Koʻp koʻrilgan'], ['📺', 'AI: serial'], ['🌸', 'AI: anime'], ['🧸', 'AI: multfilm'], ['👤', 'Foydalanuvchi'],
 ];

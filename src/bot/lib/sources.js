@@ -61,12 +61,11 @@ export async function lookup(q) {
   }
   const intro = page?.extract || '';
   const anime = show?.genres.includes('Anime') || (show ? show.animation && show.language === 'Japanese' : /\banime\b/i.test(intro.slice(0, 300)));
-  const asian = show ? ['Korean', 'Chinese', 'Japanese', 'Thai', 'Mandarin', 'Cantonese'].includes(show.language) : /\b(?:South Korean|Chinese|Japanese|Taiwanese|Thai)\b/.test(intro.slice(0, 200));
   return {
     name: show?.name || page.title.replace(/\s*\([^)]*\)\s*$/, ''),
     year: show?.year || Number(intro.slice(0, 400).match(/\b(?:19|20)\d\d\b/)?.[0]) || null,
     country: show?.country || null, genres: show?.genres || [],
-    kind: anime ? 'anime' : show?.animation ? 'mult' : asian ? 'drama' : 'serial',
+    kind: anime ? 'anime' : show?.animation ? 'mult' : 'serial',
     // Syujet TVmaze matnida toʻliqroq boʻladi, shuning uchun birinchi
     text: [show?.text, intro && cut(intro, 1500)].filter(Boolean).join('\n\n'),
     url: page?.fullurl || show?.url || null,

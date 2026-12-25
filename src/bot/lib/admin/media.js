@@ -72,11 +72,11 @@ export async function gotMedia(chatId, userId, message, session) {
 // Tanlov -> boʻlim va qismli-qismsizligi
 const CHOICES = {
   kino: ['kino', 0, 'Kino'], mult: ['mult', 0, 'Multfilm'], anime: ['anime', 0, 'Anime film'],
-  serial: ['serial', 1, 'Serial'], drama: ['drama', 1, 'Drama'], animes: ['anime', 1, 'Qismli anime'], multi: ['mult', 1, 'Qismli multfilm'],
+  serial: ['serial', 1, 'Serial'], animes: ['anime', 1, 'Qismli anime'], multi: ['mult', 1, 'Qismli multfilm'],
 };
 const typeKb = (many) => {
   const b = (k) => ({ s: CHOICES[k][0], t: CHOICES[k][2], d: `a:type:${k}` });
-  return [...(many ? [] : [[b('kino'), b('mult'), b('anime')]]), [b('serial'), b('drama')], [b('animes'), b('multi')], CANCEL];
+  return [...(many ? [] : [[b('kino'), b('mult'), b('anime')]]), [b('serial')], [b('animes'), b('multi')], CANCEL];
 };
 
 export async function gotName(chatId, userId, name, data) {
