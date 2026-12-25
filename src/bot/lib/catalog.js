@@ -1,6 +1,6 @@
 import { db } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
-import { EMOJI_SLOTS, TYPES, PAGE_SIZE } from './config.js';
+import { TYPES, PAGE_SIZE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
 import { button, deepLink, edit, editCaption, editKb, em, isGone, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
@@ -11,8 +11,10 @@ const SECTIONS = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.
 const MENU_TEXT = { ...SECTIONS, qidiruv: 'Qidiruv', top: 'Top', saqla: 'Saqlanganlar' };
 
 // "🎬 Kinolar (289)", "Kinolar (289)" yoki "Kinolar" -> 'kino' (@kinolar emas)
-const MENU_KEYS = new Map(Object.entries(MENU_TEXT).flatMap(([s, t]) => [[t, s], [`${EMOJI_SLOTS[s][0]} ${t}`, s]]));
-export const menuKey = (text) => MENU_KEYS.get(String(text).replace(/\s*\(\d[\d\s]*\)$/, '')) || null;
+const MENU_KEYS = new Map(Object.entries(MENU_TEXT).map(([s, t]) => [t, s]));
+// Emojini admin almashtirgan boʻlishi mumkin, shuning uchun boshidagi har qanday emoji tashlanadi
+const LEAD = /^(?:[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}]|[#*0-9]?\uFE0F?\u20E3|\uFE0F|\u200D)+\s*/u;
+export const menuKey = (text) => MENU_KEYS.get(String(text).replace(LEAD, '').replace(/\s*\(\d[\d\s]*\)$/, '')) || null;
 
 async function counts(userId) {
   const types = await db.all('SELECT type, count(*) AS n FROM titles GROUP BY type');

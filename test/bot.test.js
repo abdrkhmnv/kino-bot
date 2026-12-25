@@ -207,8 +207,8 @@ test('premium emoji almashadi, rad etilsa oddiy emoji bilan ketadi', async () =>
   await say(USER, '/start');
   assert.equal(of('sendMessage')[1].reply_markup.keyboard[1][0].text, '🎬 Kinolar (0)');
   world.fail = null;
-  await tap(OWNER, 'a:eme:top'); await say(OWNER, '🔥');
-  assert.match(texts(), /oddiy emoji/);
+  await tap(OWNER, 'a:eme:top'); await say(OWNER, 'salom');
+  assert.match(texts(), /Bitta emoji yuboring/);
   clean();
 });
 
@@ -804,4 +804,43 @@ test('/admin buyrugʻi menyuda faqat adminlarda koʻrinadi', async () => {
   await tap(OWNER, 'a:ada'); await say(OWNER, String(USER)); assert.equal(of('setMyCommands')[0].scope.chat_id, USER);
   await tap(OWNER, `a:add_x:${USER}`); assert.equal(of('deleteMyCommands')[0].scope.chat_id, USER);
   clean();
+});
+
+test('emojilar: har qanday emoji oddiy, premium yoki emojisizga almashadi, hamma joyda', async () => {
+  await addFilm('Pingvin', 'serial', 'E1'); await say(OWNER, video('E2')); await tap(OWNER, 'a:epdone');
+  // Joy boʻyicha oddiy emoji, menyu tugmasi ham tanib olinadi
+  await tap(OWNER, 'a:em'); await tap(OWNER, 'a:eme:serial'); await say(OWNER, '🍿');
+  await say(USER, '/start'); assert.equal(of('sendMessage')[0].reply_markup.keyboard[1][1].text, '🍿 Seriallar (1)');
+  await say(USER, '🍿 Seriallar (1)'); assert.match(texts(), /🍿 <b>Seriallar<\/b>/);
+  await say(USER, '@Seriallar'); assert.match(texts(), /topilmadi/);
+  // Belgi boʻyicha premium: matnda teg, tugmada icon
+  await tap(OWNER, 'a:emg:u'); await tap(OWNER, btn('Keyingi qism')); await say(OWNER, { text: '👉', entities: [{ type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '77' }] });
+  await tap(USER, 'e:1'); const nav = of('sendVideo')[0].reply_markup.inline_keyboard[0].at(-1);
+  assert.deepEqual([nav.text, nav.icon_custom_emoji_id], ['Keyingi', '77']);
+  // Birdaniga: oddiy, premium, emojisiz, notanish
+  await tap(OWNER, 'a:emb'); const text = '🛠 🔧\n➕ ⭐\n✨ -\n▶️ 👉\n🦄 🐴';
+  await say(OWNER, { text, entities: [{ type: 'custom_emoji', offset: text.indexOf('⭐'), length: 1, custom_emoji_id: '88' }] }); assert.match(texts(), /Botda yoʻq: 🦄/);
+  await say(OWNER, '/admin');
+  const panel = of('sendMessage').at(-1); const b = panel.reply_markup.inline_keyboard.flat();
+  assert.match(panel.text, /^🔧 <b>Admin panel/); assert.deepEqual([b[0].text, b[0].icon_custom_emoji_id], ['Media qoʻshish', '88']); assert.ok(b.some((x) => x.text === 'Emojilar'));
+  await tap(USER, 'e:1'); assert.equal(of('sendVideo')[0].reply_markup.inline_keyboard[0].at(-1).text, 'Keyingi 👉');
+  // Almashtirilgan emojilar zanjir boʻlib ketmaydi, nusxalanadigan matnga tegilmaydi
+  await tap(OWNER, 'a:eme:salom'); await say(OWNER, '✅'); await tap(OWNER, 'a:emb'); await say(OWNER, '✅ 👌');
+  await db.run("DELETE FROM emojis WHERE slot = 'ok'"); await say(USER, '/start'); assert.match(texts(), /✅ Assalomu/);
+  await tap(OWNER, 'a:eme:ok'); assert.match(texts(), /👌 <b>Tasdiq<\/b>[\s\S]*<code>✅<\/code>/);
+  await tap(OWNER, 'a:emn:salom'); await say(USER, '/start'); assert.match(texts(), /<blockquote>Assalomu/);
+  await tap(OWNER, 'a:eme:a-0'); await tap(OWNER, btn('Asliga')); await tap(OWNER, 'a:emr');
+  await say(OWNER, '/admin'); assert.match(texts(), /🛠 <b>Admin panel/); btn('✨ Emojilar');
+  clean();
+});
+
+test('emojilar: kodda ishlatilgan har bir emoji sozlamada bor', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { EMOJI_ADMIN, EMOJI_SLOTS, EMOJI_USER } = await import('../src/bot/lib/config.js');
+  const root = new URL('../src/bot/', import.meta.url);
+  const known = new Set([...Object.values(EMOJI_SLOTS), ...EMOJI_USER, ...EMOJI_ADMIN].map((x) => x[0].replace(/\uFE0F/g, '')));
+  const skip = new Set(['🎥', '©', '®']); // yordamchi matn va misollar
+  for (const f of readdirSync(root, { recursive: true }).filter((x) => x.endsWith('.js') && !x.endsWith('emoji.js'))) {
+    for (const m of readFileSync(new URL(f.replaceAll('\\\\', '/'), root), 'utf8').matchAll(/\p{Extended_Pictographic}/gu)) assert.ok(known.has(m[0]) || skip.has(m[0]), `${m[0]} (${f})`);
+  }
 });

@@ -40,3 +40,17 @@ export const EMOJI_SLOTS = {
   ok: ['✅', 'Tasdiq'],
   ulash: ['↗️', 'Ulashish'],
 };
+
+// Tugma va matnlardagi qolgan emojilar (/admin → Emojilar). Koʻrinishi: [emoji, qayerda uchraydi]
+export const EMOJI_USER = [
+  ['✅', 'Tasdiq, saqlandi'], ['⏳', 'Tez orada'], ['◀️', 'Oldingi qism'], ['▶️', 'Keyingi qism'], ['⬅️', 'Oldingi sahifa, orqaga'], ['➡️', 'Keyingi sahifa'],
+  ['⏪', 'Oldingi qismlar'], ['⏩', 'Keyingi qismlar'], ['💔', 'Saqlanganlardan olish'], ['🙋', 'Soʻrov yuborish'], ['🤍', '“Tez orada” xabari'], ['⚙️', 'Boshqarish, sozlamalar'],
+];
+export const EMOJI_ADMIN = [
+  ['➕', 'Qoʻshish'], ['➖', 'Qismni oʻchirish'], ['🗑', 'Oʻchirish'], ['✏️', 'Tahrirlash'], ['📝', 'Yozish'], ['📖', 'Tavsif'], ['🖼', 'Rasm, afisha'], ['🗂', 'Boʻlim, fasl'],
+  ['📥', 'Kanaldan yuklash'], ['📃', 'Seriallar roʻyxati'], ['📋', 'Hisobot, takliflar'], ['🤖', 'AI yordamchi'], ['🔎', 'Qidirilmoqda'], ['📊', 'Statistika'], ['📣', 'Broadcast'], ['📢', 'Kanalga post'],
+  ['🔗', 'Majburiy obuna'], ['👥', 'Adminlar'], ['🗄', 'Zaxira kanal'], ['💾', 'Zaxiralash'], ['♻️', 'Tiklash, takror'], ['🔒', 'Yopish, himoya'], ['🔓', 'Ochish'], ['🟢', 'Yoqilgan'], ['⚪️', 'Oʻchirilgan'],
+  ['🔔', 'Avtomatik: yoqilgan'], ['🔕', 'Avtomatik: oʻchirilgan'], ['▫️', 'Belgilanmagan'], ['☑️', 'Hammasini belgilash'], ['🔄', 'Yangilash'], ['↩️', 'Qaytarish'], ['✖️', 'Bekor qilish'], ['❌', 'Topilmadi, xato'],
+  ['⚠️', 'Ogohlantirish'], ['❓', 'Shubhali'], ['⏹', 'Toʻxtatish'], ['⏱', 'Vaqt'], ['👁', 'Koʻrish'], ['👆', 'Tepadagi xabar'], ['🟩', 'Jarayon: bajarilgan'], ['⬜', 'Jarayon: qolgan'],
+  ['🛠', 'Admin panel'], ['✨', 'Emojilar'], ['🚫', 'Emojisiz'], ['⚡', 'Birdaniga almashtirish'], ['🔥', 'Koʻp koʻrilgan'], ['📺', 'AI: serial'], ['🌸', 'AI: anime'], ['💞', 'AI: drama'], ['🧸', 'AI: multfilm'], ['👤', 'Foydalanuvchi'],
+];

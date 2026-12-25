@@ -1,4 +1,4 @@
-import { api, db, kv } from 'sdk';
+import { db } from 'sdk';
 import { TYPES } from '../config.js';
 import { esc, fmt, fmtDate, nowSec, todayStart } from '../util.js';
 import { edit, send } from '../tg.js';
@@ -27,15 +27,6 @@ export async function showPanel(chatId, userId, msgId = null) {
     + 'Videoni shunchaki shu chatga yuborsangiz ham qoʻshish boshlanadi. '
     + 'Mediani tahrirlash uchun uni nomi bilan toping va <b>Boshqarish</b> tugmasini bosing.';
   if (msgId) return edit(chatId, msgId, text, { kb });
-  // /admin buyrugʻi faqat adminning oʻz menyusida koʻrinadi
-  if (await kv.add(`cmds:${userId}`, 1)) {
-    try {
-      await api.setMyCommands({
-        commands: [{ command: 'start', description: 'Bosh menyu' }, { command: 'admin', description: 'Admin panel' }],
-        scope: { type: 'chat', chat_id: chatId },
-      });
-    } catch (_) { /* muhim emas */ }
-  }
   return send(chatId, text, { kb });
 }
 

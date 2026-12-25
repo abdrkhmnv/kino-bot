@@ -1,32 +1,19 @@
 import { api, db } from 'sdk';
 import { getSetting } from './store.js';
-import { EMOJI_SLOTS } from './config.js';
+import { em, mapButton, mapHtml, setEmojis } from './emoji.js';
 
-// ---------- Premium emoji ----------
-let custom = {}; // slot -> custom_emoji_id
+export { em };
 
+// ---------- Emojilar: hamma xabar va tugma shu yerdan oʻtadi (emoji.js) ----------
 export async function loadEmojis() {
-  const rows = await db.all('SELECT slot, custom_id FROM emojis');
-  custom = Object.fromEntries(rows.map((r) => [r.slot, r.custom_id]));
-}
-
-export const customId = (slot) => custom[slot] || null;
-
-// Matn ichida: ${em('kino')}
-export function em(slot) {
-  const plain = EMOJI_SLOTS[slot][0];
-  return custom[slot] ? `<tg-emoji emoji-id="${custom[slot]}">${plain}</tg-emoji>` : plain;
+  setEmojis(await db.all('SELECT slot, custom_id FROM emojis'));
 }
 
 // Tugma: { t: matn, s: emoji joyi, d: callback_data, url, style }
 export function button(b, plain = false) {
-  const out = {};
-  if (b.s && custom[b.s] && !plain) {
-    out.text = b.t;
-    out.icon_custom_emoji_id = custom[b.s];
-  } else {
-    out.text = b.s ? `${EMOJI_SLOTS[b.s][0]} ${b.t}` : b.t;
-  }
+  const { text, icon } = mapButton(b, plain);
+  const out = { text };
+  if (icon) out.icon_custom_emoji_id = icon;
   if (b.style && !plain) out.style = b.style;
   if (b.d) out.callback_data = b.d;
   if (b.url) out.url = b.url;
@@ -51,7 +38,9 @@ export const isGone = (e) => e?.code === 403
 
 // Bezakli tugmalar rad etilsa (masalan, bot egasining Premiumi tugasa),
 // oʻsha xabar oddiy emojilar bilan qayta yuboriladi.
-async function call(method, params, view) {
+async function call(method, input, view) {
+  const params = { ...input };
+  for (const k of ['text', 'caption']) if (params[k]) params[k] = mapHtml(params[k]);
   const rich = markup(view, false);
   try {
     return await api[method]({ ...params, ...(rich ? { reply_markup: rich } : {}) });

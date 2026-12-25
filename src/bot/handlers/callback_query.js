@@ -1,4 +1,6 @@
 import { api, db } from 'sdk';
+import { EMOJI_SLOTS } from '../lib/config.js';
+import { mapPlain } from '../lib/emoji.js';
 import { edit, loadEmojis, remove, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
@@ -126,7 +128,10 @@ async function adminAction(q, args, answer) {
 
     case 'em': return manage.showEmojis(chatId, msgId);
     case 'eme': return manage.askEmoji(chatId, userId, a, msgId);
-    case 'emx': await clearSession(userId); await manage.resetEmoji(a); return manage.showEmojis(chatId, msgId);
+    case 'emx': await clearSession(userId); await manage.resetEmoji(a); return EMOJI_SLOTS[a] ? manage.showEmojis(chatId, msgId) : manage.showEmojiList(chatId, String(a).split('-')[0], msgId);
+    case 'emg': return manage.showEmojiList(chatId, a, msgId);
+    case 'emn': return manage.hideEmoji(chatId, userId, a);
+    case 'emb': return manage.askEmojiBulk(chatId, userId, msgId);
     case 'emr': await manage.resetEmoji(); return manage.showEmojis(chatId, msgId);
 
     case 'rq': return showRequests(chatId, msgId);
@@ -170,7 +175,7 @@ export default async function (q) {
   const answer = async (text, alert = false) => {
     if (answered) return;
     answered = true;
-    try { await api.answerCallbackQuery({ callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) }); } catch (_) { /* eskirgan */ }
+    try { await api.answerCallbackQuery({ callback_query_id: q.id, ...(text ? { text: mapPlain(text), show_alert: alert } : {}) }); } catch (_) { /* eskirgan */ }
   };
 
   try {

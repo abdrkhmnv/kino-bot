@@ -84,6 +84,7 @@ async function adminStep(message, text, session) {
     case 'bc_msg': await confirmBroadcast(chatId, userId, message); return true;
     case 'bc_ready': if (message.media_group_id) return true; break; // albomning qolgan qismi
     case 'ch_add': await manage.gotChannel(chatId, userId, message); return true;
+    case 'emoji_bulk': await manage.gotEmojiBulk(chatId, userId, message); return true;
     case 'emoji': await manage.gotEmoji(chatId, userId, message, data.slot); return true;
     case 'admin_add': await needText(() => manage.gotAdmin(chatId, userId, text)); return true;
     case 'set_channel': await manage.gotSettingChannel(chatId, userId, message, data.key); return true;

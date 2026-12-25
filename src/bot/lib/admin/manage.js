@@ -1,7 +1,8 @@
 import { api, db } from 'sdk';
-import { EMOJI_SLOTS, TYPES } from '../config.js';
+import { EMOJI_ADMIN, EMOJI_SLOTS, EMOJI_USER, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, nowSec } from '../util.js';
-import { customId, edit, em, getMe, loadEmojis, send } from '../tg.js';
+import { bare, charValue, slotValue } from '../emoji.js';
+import { edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { setAdminMenu } from '../commands.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { BANNER_SLOTS, banners, menuKeyboard, soonSections } from '../catalog.js';
@@ -64,34 +65,105 @@ export const toggleChannel = (id) => db.run('UPDATE channels SET active = 1 - ac
 export const deleteChannel = (id) => db.run('DELETE FROM channels WHERE id = :id', { ':id': id });
 
 // ---------- Emojilar ----------
+const LISTS = { u: EMOJI_USER, a: EMOJI_ADMIN };
+const LIST_NAMES = { u: '👤 Foydalanuvchi koʻradigan boshqa emojilar', a: '🛠 Admin paneldagi emojilar' };
+// "kino" yoki "u:3" (roʻyxatdagi oʻrni) -> { key, name, plain, value }
+function target(ref) {
+  if (EMOJI_SLOTS[ref]) return { key: ref, plain: EMOJI_SLOTS[ref][0], name: EMOJI_SLOTS[ref][1], value: slotValue(ref), show: em(ref), back: 'a:em' };
+  const [list, i] = String(ref).split('-');
+  const row = Object.hasOwn(LISTS, list) ? LISTS[list][Number(i)] : null;
+  return row ? { key: `c:${bare(row[0])}`, plain: row[0], name: row[1], value: charValue(row[0]), show: row[0], back: `a:emg:${list}` } : null;
+}
+
 export async function showEmojis(chatId, msgId) {
-  const n = Object.keys(EMOJI_SLOTS).filter(customId).length;
+  const { n } = await db.get('SELECT count(*) AS n FROM emojis');
   const kb = [
     ...chunk(Object.entries(EMOJI_SLOTS).map(([s, [, t]]) => ({ s, t, d: `a:eme:${s}` })), 2),
+    [{ t: LIST_NAMES.u, d: 'a:emg:u' }], [{ t: LIST_NAMES.a, d: 'a:emg:a' }],
+    [{ t: '⚡ Bir nechtasini birdaniga', d: 'a:emb' }],
     n ? [{ t: '↩️ Hammasini asliga qaytarish', d: 'a:emr' }] : [], BACK,
   ];
-  const text = `✨ <b>Emojilar</b>\n\nQaysi birini almashtiramiz? Hozir ${n} tasi premium.`;
+  const text = `✨ <b>Emojilar</b>\n\nQaysi birini almashtiramiz? Hozir ${n} tasi almashtirilgan.\n\nOddiy emoji ham, premium emoji ham qoʻysa boʻladi.`;
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
-export async function askEmoji(chatId, userId, slot, msgId) {
-  if (!EMOJI_SLOTS[slot]) return null;
-  await setSession(userId, 'emoji', { slot });
-  return edit(chatId, msgId, `${em(slot)} <b>${EMOJI_SLOTS[slot][1]}</b>\n\nYangi premium emojini yuboring.`, {
-    kb: [customId(slot) ? [{ t: '↩️ Asliga qaytarish', d: `a:emx:${slot}` }] : [], CANCEL],
+export async function showEmojiList(chatId, list, msgId = null) {
+  if (!Object.hasOwn(LISTS, list)) return null;
+  const kb = [
+    ...chunk(LISTS[list].map(([c, name], i) => ({ t: `${c} ${cut(name, 24)}`, d: `a:eme:${list}-${i}` })), 2),
+    [{ t: '⬅️ Emojilar', d: 'a:em' }],
+  ];
+  const text = `<b>${LIST_NAMES[list]}</b>\n\nBittasini almashtirsangiz, u botning hamma joyida almashadi.`;
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+export async function askEmoji(chatId, userId, ref, msgId) {
+  const t = target(ref);
+  if (!t) return null;
+  await setSession(userId, 'emoji', { slot: ref });
+  return edit(chatId, msgId, `${t.show} <b>${t.name}</b>\n\nAsli: <code>${t.plain}</code>\n\nYangi emojini yuboring: oddiy yoki premium.`, {
+    kb: [[{ t: '🚫 Emojisiz qoldirish', d: `a:emn:${ref}` }], t.value ? [{ t: '↩️ Asliga qaytarish', d: `a:emx:${ref}` }] : [], CANCEL],
   });
 }
-export async function gotEmoji(chatId, userId, message, slot) {
-  const id = (message.entities || []).find((e) => e.type === 'custom_emoji')?.custom_emoji_id
-    || message.sticker?.custom_emoji_id;
-  if (!id) return send(chatId, 'Bu oddiy emoji. Premium emoji yuboring: uni faqat Telegram Premium bor akkauntdan yuborish mumkin.', { kb: [CANCEL] });
-  await db.run('INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': slot, ':i': id });
+
+// Matndagi emojilar tartib bilan: { char, id } (id: premium boʻlsa)
+const RGI = new RegExp('\\p{RGI_Emoji}|\\p{Extended_Pictographic}', 'gv');
+function emojisIn(text, entities = [], from = 0) {
+  return [...text.matchAll(RGI)].map((m) => ({
+    char: m[0], id: entities.find((e) => e.type === 'custom_emoji' && from + m.index >= e.offset && from + m.index < e.offset + e.length)?.custom_emoji_id || null,
+  }));
+}
+const saveEmoji = (key, e) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': key, ':i': e ? e.id || `=${e.char}` : '=' }];
+const menuNote = async (chatId, userId, text) => send(chatId, text, { rk: await menuKeyboard(userId) });
+const backTo = (chatId, ref) => (EMOJI_SLOTS[ref] ? showEmojis(chatId) : showEmojiList(chatId, String(ref).split('-')[0]));
+
+export async function gotEmoji(chatId, userId, message, ref) {
+  const t = target(ref);
+  const e = message.sticker?.custom_emoji_id ? { id: message.sticker.custom_emoji_id } : emojisIn(message.text || '', message.entities)[0]
+    || ((id) => id && { id })((message.entities || []).find((x) => x.type === 'custom_emoji')?.custom_emoji_id);
+  if (!t || !e) return send(chatId, 'Bitta emoji yuboring: oddiy yoki premium.', { kb: [CANCEL] });
+  await db.batch([saveEmoji(t.key, e)]);
   await clearSession(userId);
   await loadEmojis();
-  await send(chatId, `${em(slot)} Almashtirildi. Menyu yangilandi, foydalanuvchilarda keyingi /start da chiqadi.`, { rk: await menuKeyboard(userId) });
+  await menuNote(chatId, userId, `${target(ref).show} <b>${t.name}</b>: almashtirildi. Foydalanuvchilarning pastki menyusi keyingi /start da yangilanadi.`);
+  return backTo(chatId, ref);
+}
+export async function hideEmoji(chatId, userId, ref) {
+  const t = target(ref);
+  if (!t) return null;
+  await db.batch([saveEmoji(t.key, null)]);
+  await clearSession(userId);
+  await loadEmojis();
+  await menuNote(chatId, userId, `<b>${t.name}</b>: endi emojisiz chiqadi.`);
+  return backTo(chatId, ref);
+}
+
+// "🔥 ⚡" har qatorda bitta juftlik: birinchisi oʻrniga ikkinchisi. "🔥 -" emojisiz
+export async function askEmojiBulk(chatId, userId, msgId) {
+  await setSession(userId, 'emoji_bulk');
+  return edit(chatId, msgId, '⚡ <b>Bir nechtasini birdaniga</b>\n\nHar qatorda ikkita emoji yozing: avval botdagisi, keyin yangisi.\n\n<code>🎬 🎥\n🔥 ⚡\n🤍 -</code>\n\n<code>-</code> yozilsa, emojisiz qoladi. Yangisi premium ham boʻlishi mumkin.', { kb: [CANCEL] });
+}
+export async function gotEmojiBulk(chatId, userId, message) {
+  const known = new Set([...Object.values(EMOJI_SLOTS), ...EMOJI_USER, ...EMOJI_ADMIN].map((x) => bare(x[0])));
+  const jobs = []; const miss = [];
+  let pos = 0;
+  for (const line of (message.text || '').split('\n')) {
+    const [a, b] = emojisIn(line, message.entities, pos);
+    pos += line.length + 1;
+    if (!a || (!b && !/-\s*$/.test(line))) continue;
+    const c = bare(a.char);
+    if (!known.has(c)) { miss.push(a.char); continue; }
+    // Shu emojining alohida joylari ham birga almashadi
+    for (const [s, [plain]] of Object.entries(EMOJI_SLOTS)) if (bare(plain) === c) jobs.push(saveEmoji(s, b));
+    jobs.push(saveEmoji(`c:${c}`, b));
+  }
+  if (!jobs.length) return send(chatId, `${miss.length ? `Botda bunday emoji yoʻq: ${miss.join(' ')}\n\n` : ''}Har qator <code>🔥 ⚡</code> koʻrinishida boʻlsin: avval botdagi emoji, keyin yangisi.`, { kb: [CANCEL] });
+  await db.batch(jobs.slice(0, 90));
+  await clearSession(userId);
+  await loadEmojis();
+  await menuNote(chatId, userId, `Emojilar almashtirildi.${miss.length ? ` Botda yoʻq: ${miss.join(' ')}` : ''}`);
   return showEmojis(chatId);
 }
-export async function resetEmoji(slot = null) {
-  if (slot) await db.run('DELETE FROM emojis WHERE slot = :s', { ':s': slot });
+export async function resetEmoji(ref = null) {
+  if (ref) await db.run('DELETE FROM emojis WHERE slot = :s', { ':s': target(ref)?.key || '' });
   else await db.run('DELETE FROM emojis');
   await loadEmojis();
 }
