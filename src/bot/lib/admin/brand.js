@@ -1,4 +1,4 @@
-import { api, db, InputFile, tasks } from 'sdk';
+import { api, db, InputFile, kv, tasks } from 'sdk';
 import { EMOJI_SLOTS, OWNER_ID } from '../config.js';
 import { bare } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, send } from '../tg.js';
@@ -68,12 +68,14 @@ async function applyBrand(chat) {
   });
   await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
   await loadEmojis();
+  await kv.set('brand:log', 'qoʻyildi');
   await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin, <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [BACK] });
 }
 
 // Fon vazifasi: rasmlar 20 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
 export async function runBrand({ chat, k, ids, apply = false }) {
   const s = SETS[k];
+  await kv.set('brand:log', `boshlandi ${k} ${ids.length} ${apply}`);
   try {
     if (await exists(await setName(k))) { await (apply ? applyBrand(chat) : showBrand(chat)); return; }
     const next = [...ids];
@@ -91,6 +93,7 @@ export async function runBrand({ chat, k, ids, apply = false }) {
     await (apply ? applyBrand(chat) : showBrand(chat));
   } catch (e) {
     console.error('brand', e?.description || e);
+    await kv.set('brand:log', `xato (${ids.length}): ${e?.method || ''} ${e?.description || e?.message || e}`);
     await send(chat, `❌ ${s.name} yaratilmadi: ${esc(e?.description || e?.message)}`, { kb: [[{ t: '🔄 Qayta urinish', d: `a:brg:${k}` }], BACK] });
   }
 }

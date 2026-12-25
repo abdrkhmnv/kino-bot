@@ -33,7 +33,7 @@ async function setup(origin) {
   });
   await setMenus();
   // Bir marta: CineGo emojilari botga qoʻyiladi
-  if (await kv.add('brand:apply2', 1)) await tasks.enqueue('brand', { chat: OWNER_ID, k: 'e', ids: [], apply: true });
+  if (await kv.add('brand:apply3', 1)) await tasks.enqueue('brand', { chat: OWNER_ID, k: 'e', ids: [], apply: true });
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }
