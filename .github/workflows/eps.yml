@@ -1,0 +1,26 @@
+# Qoʻlda ishga tushiriladi: qaysi serialning qaysi qismida muammo bor. Logga faqat raqamlar chiqadi.
+name: Qismlar tekshiruvi
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  eps:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          id=$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log(l.find(x=>x.name==="kino-bot").uuid)})')
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+          npx wrangler d1 execute kino-bot --remote --json --command "SELECT e.title_id AS t, e.season AS s, e.number AS n, e.file_id AS f, p.season AS ps, p.num AS pn, p.size FROM episodes e LEFT JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id ORDER BY 1, 2, 3" > /tmp/eps.json 2>/dev/null
+          npx wrangler d1 execute kino-bot --remote --json --command "SELECT t.id, t.parts, a.original, coalesce(a.year, CAST(t.year AS INTEGER)) AS year FROM titles t LEFT JOIN ai_items a ON a.title_id = t.id WHERE t.multi = 1" > /tmp/items.json 2>/dev/null
+          node scripts/diag-eps.mjs
