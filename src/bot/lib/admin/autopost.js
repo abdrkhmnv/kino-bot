@@ -1,10 +1,10 @@
 import { api, cache, db, kv, tasks } from 'sdk';
 import { OWNER_ID, TYPES, TZ_OFFSET_SEC } from '../config.js';
 import { cut, esc, fmt, fmtDate, nowSec } from '../util.js';
-import { edit, em, remove, send, sendPhoto } from '../tg.js';
+import { edit, em, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, setSetting } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
-import { postText } from '../post.js';
+import { postText, toChannel } from '../post.js';
 import { showInfo } from '../sources.js';
 import { autoDescribe, genresOf, genreUz } from './ai.js';
 import { fillOne, hasKey } from './imdb.js';
@@ -82,12 +82,6 @@ async function enrich(id) {
   return t;
 }
 
-// Bot kanalga oʻzi yozsa yoki nusxalasa (copyMessage), Telegram premium emojilarni olib tashlaydi (Fragment dan username olgan botdan tashqari).
-// Uzatilgan xabarda ular saqlanadi: post egasining chatida ovozsiz tayyorlanadi, kanalga uzatiladi va chatdan oʻchiriladi
-async function toChannel(channel, photo, text) {
-  const src = await sendPhoto(OWNER_ID, photo, text, { extra: { disable_notification: true } });
-  try { return await api.forwardMessage({ chat_id: channel, from_chat_id: OWNER_ID, message_id: src.message_id }); } finally { await remove(OWNER_ID, src.message_id); }
-}
 // ---------- Yangi media: toʻldirish va tasdiqlash ----------
 export async function prepare(id, chat) {
   if (!(await getTitle(id))?.pending) return;
@@ -127,7 +121,7 @@ export async function runAutopost({ id, force = false, chat = OWNER_ID }) {
   const own = await db.run('UPDATE titles SET posted_at = :now WHERE id = :t AND posted_at IS :o', { ':now': nowSec(), ':t': id, ':o': old.posted_at });
   if (!own.rowsAffected) return;
   try {
-    const m = await toChannel(ch.id, t.poster, text);
+    const m = await toChannel(ch.id, OWNER_ID, (extra) => sendPhoto(OWNER_ID, t.poster, text, { extra }));
     await db.run('UPDATE titles SET post_msg = :m WHERE id = :t', { ':m': m?.message_id ?? null, ':t': id });
     await kv.set('ap:last', nowSec());
     if (force) await send(chat, `${em('ok')} <b>${esc(t.name)}</b> kanalga chiqdi.`, { kb: [[{ t: '📢 Avtopost', d: 'a:ap' }]] });

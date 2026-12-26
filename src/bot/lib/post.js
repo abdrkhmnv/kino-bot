@@ -1,7 +1,7 @@
 import { api, db } from 'sdk';
 import { TYPES } from './config.js';
 import { codeOf, esc } from './util.js';
-import { deepLink, em } from './tg.js';
+import { deepLink, em, remove } from './tg.js';
 import { qualityOf } from './names.js';
 
 // Kanal posti: rasm, nomi, maʼlumotlar, yigʻiladigan tavsif, “Tomosha qilish” havolasi va kanal nomi
@@ -44,4 +44,11 @@ export async function postText(t, ch, c = null) {
     `${em('fasl')} <a href="${await deepLink(codeOf(t.id))}"><b>Tomosha qilish</b></a>`,
     `${em('kanal')} ${await channelLink(ch, c?.main)} - <b>Asosiy kanalimiz</b>`,
   ].filter(Boolean).join('\n\n');
+}
+
+// Bot kanalga oʻzi yozsa yoki nusxalasa (copyMessage), Telegram premium emojilarni olib tashlaydi (Fragment dan username olgan botdan tashqari).
+// Uzatilgan xabarda ular saqlanadi: post adminning chatida ovozsiz tayyorlanadi, kanalga uzatiladi va chatdan oʻchiriladi
+export async function toChannel(channel, adminChat, make) {
+  const src = await make({ disable_notification: true });
+  try { return await api.forwardMessage({ chat_id: channel, from_chat_id: adminChat, message_id: src.message_id }); } finally { await remove(adminChat, src.message_id); }
 }

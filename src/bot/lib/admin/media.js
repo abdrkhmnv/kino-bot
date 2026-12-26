@@ -6,7 +6,7 @@ import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
 import { logAdmin } from '../audit.js';
 import { altList, findTitles } from '../search.js';
-import { postText } from '../post.js';
+import { postText, toChannel } from '../post.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 
@@ -379,9 +379,9 @@ async function postParts(data) {
   if (!data.text) return { text: await postText(t, await getSetting('post'), await getSetting('autopost')), watch: [] }; // avtopost bilan bir xil koʻrinish
   return { text: esc(data.text), watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
 }
-const sendPost = (chatId, data, p, extra = []) => (data.photo
-  ? sendPhoto(chatId, data.photo, p.text, { kb: [p.watch, ...extra] })
-  : send(chatId, p.text, { kb: [p.watch, ...extra] }));
+const sendPost = (chatId, data, p, rows = [], extra = undefined) => (data.photo
+  ? sendPhoto(chatId, data.photo, p.text, { kb: [p.watch, ...rows], extra })
+  : send(chatId, p.text, { kb: [p.watch, ...rows], extra }));
 
 export async function previewPost(chatId, userId, data) {
   const p = await postParts(data);
@@ -397,8 +397,8 @@ export async function publishPost(chatId, userId, data) {
   const p = await postParts(data);
   if (!ch || !p) return send(chatId, 'Post chiqmadi: kanal yoki media topilmadi.');
   try {
-    await sendPost(ch.id, data, p);
-    await db.run('UPDATE titles SET posted_at = :now WHERE id = :t', { ':now': nowSec(), ':t': data.id }); // avtopost takrorlamaydi
+    const m = await toChannel(ch.id, chatId, (extra) => sendPost(chatId, data, p, [], extra));
+    await db.run('UPDATE titles SET posted_at = :now, post_msg = :m WHERE id = :t', { ':now': nowSec(), ':m': m?.message_id ?? null, ':t': data.id }); // avtopost takrorlamaydi
     await logAdmin(userId, 'Kanalga post chiqardi', (await getTitle(data.id))?.name);
     return send(chatId, `Post <b>${esc(ch.title)}</b> kanaliga chiqdi ✅`, { kb: [BACK] });
   } catch (e) {

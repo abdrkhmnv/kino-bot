@@ -284,7 +284,8 @@ test('kanalga post va zaxiradan tiklash', async () => {
   await tap(OWNER, 'a:post:1'); await say(OWNER, { photo: [{ file_id: 'small' }, { file_id: 'big' }], caption: 'Bugun <yangi>' });
   await Promise.all([tap(OWNER, 'a:psend'), tap(OWNER, 'a:psend')]);
   clean();
-  const posts = of('sendPhoto').filter((p) => p.chat_id === -8);
+  assert.equal(of('forwardMessage').filter((p) => p.chat_id === -8 && p.from_chat_id === OWNER).length, 1); assert.equal(of('sendPhoto').filter((p) => p.chat_id === -8).length, 0); assert.equal(of('deleteMessage').length, 1);
+  const posts = of('sendPhoto').filter((p) => p.photo === 'big' && p.disable_notification);
   assert.equal(posts.length, 1); assert.equal(posts[0].photo, 'big'); assert.equal(posts[0].caption, 'Bugun &lt;yangi&gt;');
   assert.equal(posts[0].reply_markup.inline_keyboard[0][0].url, 'https://t.me/kinotest_bot?start=101');
 
@@ -436,7 +437,7 @@ test('afisha: kino muqovasi, serial rasmi, kod bilan tez yuklash, kanal posti', 
   await tap(OWNER, 'a:setc:post'); await say(OWNER, '@kinolar');
   await tap(OWNER, 'a:post:1'); await tap(OWNER, btn('Afishadan'));
   await tap(OWNER, 'a:psend');
-  assert.equal(of('sendPhoto').find((p) => p.chat_id === -8).photo, 'POSTER1');
+  assert.equal(of('sendPhoto')[0].photo, 'POSTER1'); assert.equal(of('forwardMessage')[0].chat_id, -8);
   await tap(OWNER, 'a:psx:1');
   assert.equal((await db.get('SELECT poster FROM titles WHERE id = 1')).poster, null);
   clean();
