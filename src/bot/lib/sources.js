@@ -6,7 +6,8 @@ import { prepare, score } from './fuzzy.js';
 // IMDb sahifasini avtomatik oʻqish taqiqlangan, lekin IMDb raqami (tt...) bu bazalarda ham bor.
 const UA = { headers: { 'user-agent': 'kino-bot/1.0 (https://github.com/abdrkhmnv/kino-bot)' } };
 async function get(url) {
-  const r = await http(url, UA);
+  let r = await http(url, UA);
+  if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); r = await http(url, UA); } // manba band: bir marta kutib qayta
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${new URL(url).hostname}`);
   return r.json();
@@ -23,6 +24,7 @@ const bare = (s) => String(s || '').replace(/\s*\([^)]*\)\s*$/, '');
 function alike(title, original) {
   const [a, b] = [bare(title), bare(original)];
   if (norm(a) === norm(b)) return 1;
+  if (norm(b).length >= 4 && norm(a.split(/[:.–—]|\s-\s/)[0]) === norm(b)) return 0.82; // "Money Heist: Korea" ham mos, lekin aynan nomi boʻlsa, oʻsha afzal
   const [x, y] = [prepare(a), prepare(b)];
   const n = Math.min(x.all.length, y.all.length) / Math.max(x.all.length, y.all.length, 1);
   return n < 0.5 ? 0 : Math.min(score(x, y), score(y, x));
@@ -43,9 +45,9 @@ function fromShow(s) {
 async function tvmaze({ original, year, imdb }) {
   if (imdb) { const s = await get(`https://api.tvmaze.com/lookup/shows?imdb=${imdb}`); return s?.name ? fromShow(s) : null; }
   const list = (await get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(original)}`)) || [];
-  const fit = list.map((x) => x.show).filter((s) => s && same(s.name, original)).map(fromShow);
-  if (!year) return fit[0] || null;
-  return fit.find((s) => s.year && Math.abs(s.year - year) <= 1) || null;
+  return list.map((x) => x.show).filter((s) => s && (alike(s.name, original) >= NEAR || (words(original).length > 1 && same(s.name, original) && same(original, s.name))))
+    .map((s) => ({ ...fromShow(s), fit: alike(s.name, original) })).sort((a, b) => b.fit - a.fit)
+    .find((s) => !year || (s.year && Math.abs(s.year - year) <= 1)) || null;
 }
 
 // ---------- Vikipediya ----------
@@ -128,51 +130,45 @@ async function wikidata(text, year) {
     return { id: imdbId(e.claims?.P345?.[0]?.mainsnak?.datavalue?.value), name: names[0], fit: Math.max(0, ...names.map((n) => alike(n, text))), ok: !year || !years.length || years.some((y) => Math.abs(y - year) <= 1) };
   }).filter((x) => x.id && x.ok && x.fit >= NEAR).sort((a, b) => b.fit - a.fit);
 }
-// Nomi boʻyicha IMDb dagi toʻliq yozuv. Bosqichma-bosqich, birinchi ishonchlisi olinadi; bitta manba topolmasa yoki ishlamasa, keyingisi sinaladi.
+// Nomi boʻyicha IMDb dagi toʻliq yozuv. Manbalar ketma-ket soʻraladi; aynan mos va taniqlisi topilsa, darhol olinadi,
+// aks holda hammasidan nomi, yili va ovozlar soni boʻyicha eng mosi tanlanadi (bir xil nomli nomaʼlum film oʻrniga kutilgani chiqsin).
 export async function findImdb(q, key) {
-  const film = !!q.film;
-  const type = film ? 'movie' : 'series';
-  let down = 0;
-  const quiet = async (f) => { try { return await f(); } catch (e) { if (/HTTP 401/.test(e?.message)) throw e; down++; console.error('imdb', String(e?.message || e)); return null; } };
-  const seen = new Set();
-  const byId = async (id, trust) => {
-    if (!id || seen.has(id)) return null;
-    seen.add(id);
-    const r = await omdb({ i: id, plot: 'full' }, key);
-    return r && (trust || (r.Type === 'episode' ? false : (r.Type === 'movie') === film)) ? r : null;
+  const film = !!q.film; const type = film ? 'movie' : 'series';
+  const id = imdbId(q.original);
+  if (id) return omdb({ i: id, plot: 'full' }, key);
+  const pool = new Map(); let down = 0;
+  const votes = (r) => Number(String(r.imdbVotes || '').replace(/\D/g, '')) || 0;
+  const add = (r, fit) => {
+    if (!r || r.Type === 'episode' || (r.Type === 'movie') !== film || !nearYear(r.Year, q.year)) return;
+    const gap = q.year ? Math.abs(Number(String(r.Year).slice(0, 4)) - q.year) : 0;
+    const top = Math.max(fit, alike(r.Title, q.original));
+    if (top < NEAR) return;
+    const rank = top * 4 + Math.min(6, Math.log10(votes(r) + 1)) / 2 + (q.year && !gap && top === 1 ? 1.5 : 0) - gap * 0.3;
+    if (!(pool.get(r.imdbID)?.rank >= rank)) pool.set(r.imdbID, { r, rank, sure: top === 1 && votes(r) >= 5000 });
   };
+  const seen = new Set();
+  const byId = async (x, fit) => { if (x && !seen.has(x)) { seen.add(x); add(await omdb({ i: x, plot: 'full' }, key), fit); } };
   const steps = [
-    () => byId(imdbId(q.original), true),
-    async () => (film ? null : byId((await tvmaze(q))?.imdb)),
-    async () => { // aynan nomi
-      for (const y of q.year ? [q.year, q.year - 1, q.year + 1] : [null]) {
-        const r = await omdb({ t: q.original, type, plot: 'full', ...(y ? { y: String(y) } : {}) }, key);
-        if (r && nearYear(r.Year, q.year) && alike(r.Title, q.original) >= NEAR) return r;
-      }
-      return null;
-    },
-    async () => { // topilgan Vikipediya sahifasi
-      const title = /en\.wikipedia\.org\/wiki\/([^?#]+)/.exec(q.source || '')?.[1];
-      const name = title && decodeURIComponent(title).replace(/_/g, ' ');
-      if (!name || alike(name, q.original) < NEAR) return null;
-      const j = await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&sites=enwiki&normalize=1&props=claims&titles=${encodeURIComponent(name)}`);
-      return byId(imdbId(Object.values(j?.entities || {})[0]?.claims?.P345?.[0]?.mainsnak?.datavalue?.value));
-    },
+    async () => { if (!film) { const s = await tvmaze(q); if (s) await byId(s.imdb, s.fit); } },
+    async () => { for (const y of q.year ? [q.year, q.year - 1, q.year + 1] : [null]) { const r = await omdb({ t: q.original, type, plot: 'full', ...(y ? { y: String(y) } : {}) }, key); if (r) { seen.add(r.imdbID); add(r, 0); } if ([...pool.values()].some((x) => x.sure)) return; } },
     async () => { // nomida shu soʻzlar borlari
-      const list = (await omdb({ s: q.original, type, ...(q.year ? { y: String(q.year) } : {}) }, key))?.Search || (q.year ? (await omdb({ s: q.original, type }, key))?.Search : null) || [];
-      const best = list.filter((x) => nearYear(x.Year, q.year)).map((x) => ({ id: x.imdbID, fit: alike(x.Title, q.original) })).filter((x) => x.fit >= NEAR).sort((a, b) => b.fit - a.fit)[0];
-      return byId(best?.id);
+      const list = (await omdb({ s: q.original, type }, key))?.Search || [];
+      for (const x of list.filter((c) => nearYear(c.Year, q.year)).map((c) => ({ id: c.imdbID, fit: alike(c.Title, q.original) })).filter((c) => c.fit >= NEAR).sort((a, b) => b.fit - a.fit).slice(0, 2)) await byId(x.id, x.fit);
     },
-    async () => { for (const x of (await wikidata(q.original, q.year)).slice(0, 3)) { const r = await byId(x.id); if (r && nearYear(r.Year, q.year)) return r; } return null; },
+    async () => { for (const x of (await wikidata(q.original, q.year)).slice(0, 3)) await byId(x.id, x.fit); },
     async () => { // imlo xatosi: Vikipediya oʻzi toʻgʻrilaydi
-      const p = pagesOf(await get(`${API}%7Cpageprops&ppprop=wikibase_item&generator=search&gsrlimit=3&gsrenablerewrites=1&gsrsearch=${encodeURIComponent(`${q.original} ${film ? 'film' : 'television series'}`)}`)).find((x) => alike(x.title, q.original) >= 0.74);
-      const item = p?.pageprops?.wikibase_item;
-      const e = item && (await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=${item}`))?.entities?.[item];
-      const r = await byId(imdbId(e?.claims?.P345?.[0]?.mainsnak?.datavalue?.value));
-      return r && nearYear(r.Year, q.year) ? r : null;
+      if (pool.size && [...pool.values()].some((x) => votes(x.r) >= 1000)) return;
+      const p = pagesOf(await get(`${API}%7Cpageprops&ppprop=wikibase_item&generator=search&gsrlimit=3&gsrenablerewrites=1&gsrsearch=${encodeURIComponent(q.original)}`)).map((x) => ({ item: x.pageprops?.wikibase_item, fit: alike(x.title, q.original) })).filter((x) => x.item && x.fit >= NEAR).sort((a, b) => b.fit - a.fit)[0];
+      const e = p && (await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=${p.item}`))?.entities?.[p.item];
+      await byId(imdbId(e?.claims?.P345?.[0]?.mainsnak?.datavalue?.value), p?.fit);
     },
   ];
-  for (const step of steps) { const r = await quiet(step); if (r) return r; }
+  for (const step of steps) {
+    try { await step(); } catch (e) { if (/HTTP 401/.test(e?.message)) throw e; down++; console.error('imdb', String(e?.message || e)); } // 401: OMDb kunlik chegarasi
+    if ([...pool.values()].some((x) => x.sure)) break;
+  }
+  const best = [...pool.values()].sort((a, b) => b.rank - a.rank)[0]?.r;
+  if (best) return best;
   if (down) throw new Error('manbalar javob bermadi'); // vaqtinchalik xato: keyinroq qayta uriniladi
   return null;
 }
