@@ -23,7 +23,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apm', 'apr']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -123,6 +123,9 @@ async function adminAction(q, args, answer) {
     case 'ap': await clearSession(userId); return q.message.photo ? autopost.showAutopost(chatId) : autopost.showAutopost(chatId, msgId);
     case 'apt': await autopost.toggleAutopost(); return autopost.showAutopost(chatId, msgId);
     case 'apg': await autopost.nextGap(); return autopost.showAutopost(chatId, msgId);
+    case 'apw': await autopost.nextWay(); return autopost.showAutopost(chatId, msgId);
+    case 'apd': return (await autopost.startDrafts()) ? answer() : answer('Navbat boʻsh yoki allaqachon tayyorlanmoqda.', true);
+    case 'apx': return (await autopost.replaceOld()) ? answer() : answer('Almashtiradigan post yoʻq yoki allaqachon tayyorlanmoqda.', true);
     case 'apl': return autopost.askLang(chatId, userId);
     case 'apr': return askImdb(chatId, userId);
     case 'apm': return autopost.askMain(chatId, userId);

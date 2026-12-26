@@ -1060,6 +1060,7 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   world.http = async () => ({ ok: true, status: 200, json: async () => [{ show: { name: 'Game of Thrones', premiered: '2011-04-17', rating: { average: 8.9 }, genres: ['Drama', 'Fantasy'], summary: '' } }] });
   await db.run("INSERT INTO ai_items (title_id, status, original, sure, updated_at) VALUES (2, 'done', 'Game of Thrones', 100, 0)");
   later(1); queue.length = 0; await initAutopost();
+  await tap(OWNER, 'a:apw'); btn('Usul: oʻzi, oddiy emoji');
   assert.deepEqual(await db.get("SELECT value FROM settings WHERE key = 'post'"), { value: '{"id":-500,"title":"CineGo"}' });
   calls.length = 0; await postTask(queue.shift().input); assert.match(texts(), /Avtopost yoqildi/); assert.match(texts(), /Navbatda: <b>2<\/b> ta/); assert.match(texts(), /chiqmaydi: Afishasiz/); assert.equal(posts().length, 0);
 
@@ -1095,20 +1096,27 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   clean();
 });
 
-test('avtopost: “uzatilgan” yozuvisiz chiqadi, premium emoji saqlanishi bir marta tekshiriladi', async () => {
-  const { setSetting } = await import('../src/bot/lib/store.js'); const { cache, kv } = await import('./sdk.js');
-  for (const n of ['Pingvin', 'Taxtlar', 'Uchinchi']) { await addFilm(n, 'serial', n); await tap(OWNER, 'a:epdone'); }
-  await db.run("UPDATE titles SET poster = 'P', descr = 'd', genre = 'g'"); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('serial', '555')");
-  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: 9e9 }); await cache.delete('emojis');
+test('avtopost usullari: tayyorlab berish, oʻzi chiqarish, uzatish, eskilarini almashtirish', async () => {
+  const { setSetting } = await import('../src/bot/lib/store.js'); const { cache } = await import('./sdk.js');
+  for (const n of ['Pingvin', 'Taxtlar', 'Uchinchi', 'Toʻrtinchi']) { await addFilm(n, 'serial', n); await tap(OWNER, 'a:epdone'); }
+  await db.run("UPDATE titles SET poster = 'P' || id, descr = 'd', genre = 'g', created_at = 5"); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('serial', '555')");
+  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: 9e8, way: 'forward' }); await cache.delete('emojis');
   const toChannel = () => calls.filter((c) => c.params?.chat_id === -500 && c.method !== 'getChat').map((c) => c.method);
-  calls.length = 0; await postTask({ id: 1 });
-  assert.deepEqual(toChannel(), ['copyMessage']); assert.equal(of('forwardMessage')[0].chat_id, OWNER); assert.equal(of('deleteMessage').filter((p) => p.chat_id === OWNER).length, 2);
-  assert.equal(await kv.get('ap:way'), 'copy');
-  calls.length = 0; await postTask({ id: 2 }); assert.deepEqual(toChannel(), ['copyMessage']); assert.equal(of('forwardMessage').length, 0);
-  // Nusxada emoji saqlanmasa: keyingilari toʻgʻridan-toʻgʻri, baribir yozuvsiz
-  await kv.delete('ap:way'); world.keepsEmoji = false; await db.run('UPDATE titles SET posted_at = NULL'); calls.length = 0; await postTask({ id: 3 }); assert.equal(await kv.get('ap:way'), 'direct');
-  calls.length = 0; await postTask({ id: 1 }); assert.deepEqual(toChannel(), ['sendPhoto']);
-  world.keepsEmoji = true; clean();
+  const drain = async () => { let n = 0; while (queue.length && n++ < 20) { const j = queue.shift(); if (j.name === 'autopost') await postTask(j.input); } };
+  calls.length = 0; await postTask({ id: 1 }); assert.deepEqual(toChannel(), ['forwardMessage']);
+  await setSetting('autopost', { on: true, since: 9e8, way: 'auto' }); calls.length = 0; await postTask({ id: 2 }); assert.deepEqual(toChannel(), ['sendPhoto']);
+  // Tayyorlab berish: kanalga hech narsa chiqmaydi, tugmasiz premium emojili postlar adminga keladi
+  await setSetting('autopost', { on: true, since: 9e8 }); queue.length = 0;
+  await tap(OWNER, 'a:ap'); btn('Usul: tayyorlab beradi'); await tap(OWNER, btn('Hammasini tayyorlash (2)')); await tap(OWNER, 'a:apd'); assert.equal(of('answerCallbackQuery')[0].show_alert, true, 'ikki marta boshlanmaydi');
+  queue.splice(1); calls.length = 0; await drain();
+  assert.deepEqual(toChannel(), []); const got = of('sendPhoto'); assert.deepEqual(got.map((p) => p.photo).sort(), ['P3', 'P4']); assert.ok(got.every((p) => p.chat_id === OWNER && !p.reply_markup && /<tg-emoji emoji-id="555">/.test(p.caption)));
+  assert.match(texts(), /2 ta post tayyor[\s\S]*nomini yashirish/);
+  // Bot chiqargan ikki post kanaldan oʻchirilib, qayta tayyorlanadi
+  await tap(OWNER, 'a:ap'); await tap(OWNER, btn('eski 2 tasini almashtirish')); assert.deepEqual(toChannel(), ['deleteMessage', 'deleteMessage']); calls.length = 0; await drain(); assert.deepEqual(of('sendPhoto').map((p) => p.photo).sort(), ['P1', 'P2']);
+  // Yangi media: bitta post xabar bilan
+  await db.run('UPDATE titles SET posted_at = NULL WHERE id = 3'); calls.length = 0; await postTask({ id: 3 }); assert.match(texts(), /Pingvin|Uchinchi<\/b> uchun post tayyor/); assert.deepEqual(toChannel(), []);
+  await tap(USER, 'a:apd'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  clean();
 });
 
 test('havola bilan kirganda start xabari chiqmaydi, media darhol ochiladi', async () => {
