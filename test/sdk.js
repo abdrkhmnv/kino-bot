@@ -9,7 +9,7 @@ export async function reset() {
   const dir = new URL('../migrations/', import.meta.url);
   for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
-  world.fail = null; world.files.clear(); world.posts = {}; world.dims = {}; world.ai = () => ({ response: '{"ids":[]}' });
+  world.fail = null; world.files.clear(); world.posts = {}; world.dims = {}; world.onSleep = null; world.ai = () => ({ response: '{"ids":[]}' });
 }
 const plain = (r) => (r ? { ...r } : null);
 export const db = {
@@ -41,6 +41,7 @@ export const kv = store(stores.kv);
 export const queue = [];
 export const tasks = { async enqueue(name, input = {}, options = {}) { queue.push({ name, input: JSON.parse(JSON.stringify(input)), options }); } };
 export const ai = { run: async (model, input) => world.ai(model, input) };
+export const sleep = async () => { await world.onSleep?.(); };
 export const http = async (url) => world.http(url);
 export const secret = (name) => world.secrets?.[name] || null;
 export class InputFile { constructor(bytes, name) { this.bytes = bytes; this.name = name; } }

@@ -17,6 +17,7 @@ import nameTask from '../src/bot/tasks/nameList.js';
 import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
 import { setSetting } from '../src/bot/lib/store.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
+import settleRun from '../src/bot/tasks/epSettle.js';
 import backupEpisodesTask from '../src/bot/tasks/backupEpisodes.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
 import { episodeNumber, norm } from '../src/bot/lib/util.js';
@@ -598,6 +599,40 @@ test('qism qoʻshishda fasl soʻraladi, yangi fasl qoʻshish', async () => {
   await say(OWNER, '5'); assert.match(texts(), /5-fasl/);
   await say(OWNER, video('G1')); await tap(OWNER, 'a:epdone');
   assert.deepEqual(await eps(), ['1.1E1', '1.2E2', '1.3E3', '1.4E4', '2.1F1', '2.2F2', '5.1G1']);
+  clean();
+});
+
+test('birdaniga tashlangan qismlar: kechikkanlari kutiladi, tartibi buzilmaydi, oʻzi joylanadi; faslni oʻchirish', async () => {
+  const eps = async (w = '') => (await db.all(`SELECT season, number, file_id FROM episodes ${w} ORDER BY season, number`)).map((r) => `${r.season}.${r.number}${r.file_id}`);
+  const at = (n, date) => { calls.length = 0; return onMessage({ message_id: 90000 + n, date, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, video: { file_id: `V${n}` } }); };
+  const want = (k) => Array.from({ length: k }, (_, i) => `1.${i + 1}V${i + 1}`);
+  const settle = async () => { while (queue.some((q) => q.name === 'epSettle')) { const i = queue.findIndex((q) => q.name === 'epSettle'); const [q] = queue.splice(i, 1); await settleRun(q.input); } };
+  await addFilm('Serial', 'serial', 'X'); await tap(OWNER, 'a:epdone'); await db.run('DELETE FROM episodes'); queue.length = 0;
+  // Yarmi keldi, Tugatish bosildi, qolgan yarmi (aralash) kutish paytida yetib keldi
+  await tap(OWNER, 'a:ser:1'); await tap(OWNER, 'a:se:1:1');
+  for (let i = 1; i <= 20; i += 2) await at(i, 100);
+  assert.deepEqual(await eps(), [], 'kelishi bilan joylanmaydi'); assert.equal(queue.filter((q) => q.name === 'epSettle').length, 1);
+  let late = [20, 18, 16, 14, 12, 10, 8, 6, 4, 2];
+  world.onSleep = async () => { const c = calls.slice(); for (const n of late.splice(0, 4)) await at(n, 100); calls.unshift(...c); };
+  await tap(OWNER, 'a:epdone'); world.onSleep = null;
+  assert.deepEqual(await eps(), want(20)); assert.equal((await db.get('SELECT count(*) AS n FROM inbox')).n, 0); assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 1);
+  // Tugatishdan ham keyin yetib kelgani (oldin yuborilgan): yangi media deb olinmaydi
+  await at(21, 1); assert.doesNotMatch(texts(), /Nomini yozing/); await settle(); assert.deepEqual(await eps(), want(21)); assert.match(texts(), /Kechikib kelganlari ham/);
+  await at(500, 9e9); assert.match(texts(), /Nomini yozing/); await tap(OWNER, 'a:cancel'); queue.length = 0;
+  // Tugatish bosilmasa ham joylanadi, 10 daqiqadan keyin yakunlanadi
+  await tap(OWNER, 'a:sadd:1'); for (const n of [32, 31, 33]) await at(n, 9e9); await settle();
+  assert.deepEqual(await eps('WHERE season = 2'), ['2.1V31', '2.2V32', '2.3V33']); assert.equal((await db.get('SELECT step FROM sessions WHERE user_id = :u', { ':u': OWNER })).step, 'add_ep');
+  await at(34, 9e9); await settle(); assert.equal((await eps('WHERE season = 2')).at(-1), '2.4V34'); assert.ok(of('deleteMessage').length, 'eski holat xabari oʻchadi');
+  await watchdog(); assert.ok(await db.get('SELECT 1 FROM sessions WHERE user_id = :u', { ':u': OWNER }));
+  await db.run('UPDATE sessions SET updated_at = 0'); await watchdog(); assert.match(texts(), /yuklashni oʻzim tugatdim/); assert.equal(await db.get('SELECT 1 FROM sessions WHERE user_id = :u', { ':u': OWNER }), null);
+  // Faslni oʻchirish: avval soʻraladi, boshqa faslga tegmaydi
+  await tap(USER, 'a:sdx:1:2'); assert.equal((await eps()).length, 25);
+  await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Faslni oʻchirish')); btn('1-fasl (21 qism)'); await tap(OWNER, btn('2-fasl (4 qism)')); assert.match(texts(), /4 ta qismi oʻchirilsinmi/); assert.equal((await eps()).length, 25);
+  await tap(OWNER, btn('Ha, oʻchirish')); assert.match(texts(), /2-fasl oʻchirildi/); assert.deepEqual(await eps(), want(21));
+  assert.match((await db.get("SELECT detail FROM admin_log WHERE action = 'Faslni oʻchirdi'")).detail, /Serial: 2-fasl/);
+  await tap(OWNER, 'a:sdx:1:2'); assert.match(of('answerCallbackQuery')[0].text, /allaqachon/);
+  // “1-fasl” deb yozilsa, 1-qism emas, butun fasl soʻraladi
+  await tap(OWNER, 'a:epdel:1'); await say(OWNER, '1-fasl'); assert.match(texts(), /yagona fasli/); assert.equal((await eps()).length, 21);
   clean();
 });
 

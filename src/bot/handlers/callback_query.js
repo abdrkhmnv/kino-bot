@@ -1,4 +1,4 @@
-import { api, db } from 'sdk';
+import { api, db, kv } from 'sdk';
 import { EMOJI_SLOTS } from '../lib/config.js';
 import { mapPlain } from '../lib/emoji.js';
 import { edit, loadEmojis, remove, send } from '../lib/tg.js';
@@ -77,7 +77,15 @@ async function adminAction(q, args, answer) {
       await media.processInbox(chatId, userId, d);
       return media.startEpisodes(chatId, userId, d.titleId, id, true, d.q || 0);
     }
-    case 'epdone': { const d = need('add_ep'); return d ? media.finishEpisodes(chatId, userId, d) : answer(OLD, true); }
+    case 'epdone': {
+      const d = need('add_ep');
+      if (!d) return answer(OLD, true);
+      if (!(await kv.add(`epfin:${userId}`, 1, { ttl: 60 }))) return answer('Qolgan qismlar kelishini kutyapman, bir necha soniya…');
+      try { return await media.finishEpisodes(chatId, userId, d); } finally { await kv.delete(`epfin:${userId}`); }
+    }
+    case 'sdl': return (await media.askSeasonDel(chatId, id, msgId)) || answer('Oʻchiriladigan fasl yoʻq.', true);
+    case 'sdq': return (await media.confirmSeasonDel(chatId, id, Number(args[2]), msgId)) || answer('Bu fasl allaqachon oʻchirilgan.', true);
+    case 'sdx': return (await media.deleteSeason(chatId, id, Number(args[2]), msgId)) || answer('Bu fasl allaqachon oʻchirilgan.', true);
     case 'm': return media.showManage(chatId, id);
     case 'name': await setSession(userId, 'name', { id }); return send(chatId, 'Yangi nomini yozing.', { kb: [CANCEL] });
     case 'info': case 'meta': {

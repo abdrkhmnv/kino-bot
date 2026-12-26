@@ -17,6 +17,7 @@ const T = 'title'; // tafsilot: media nomi
 const ACTS = {
   okt: ['Tasdiqlab, botga joyladi', T], okall: ['Hamma tayyor mediani tasdiqladi'],
   qx: ['Sifatini olib tashladi', T],
+  sdx: ['Faslni oʻchirdi', 'fasl'],
   lock: ['Botni yopdi'], open: ['Botni ochdi'], delok: ['Mediani oʻchirdi', T], mts: ['Boʻlimini almashtirdi', T], bmm: ['Boʻlimini almashtirdi', T, 1], psx: ['Afishani olib tashladi', T],
   bsend: ['Broadcast yubordi'], bstop: ['Broadcastni toʻxtatdi'], cht: ['Majburiy obunani yoqdi/oʻchirdi', 'chan'], chd: ['Majburiy obunadan olib tashladi', 'chan'],
   emx: ['Emojini asliga qaytardi'], emr: ['Hamma emojini asliga qaytardi'], emn: ['Emojini yashirdi'], bra: ['CineGo emojilarini qoʻydi'], rqd: ['Soʻrovni yopdi'], add_x: ['Adminni olib tashladi', 'arg'],
@@ -37,7 +38,7 @@ export async function trackAct(adminId, act, args) {
   const [action, kind, pos = 0] = ACTS[act] || [];
   if (!action) return null;
   const v = args[pos + 1];
-  const detail = kind === T ? await nameOf(v) : kind === 'chan' ? (await db.get('SELECT title FROM channels WHERE id = :i', { ':i': Number(v) }))?.title : kind === 'onoff' ? (v === '1' ? 'yoqildi' : 'oʻchirildi') : kind === 'arg' ? v : null;
+  const detail = kind === T ? await nameOf(v) : kind === 'fasl' ? `${await nameOf(v)}: ${args[2]}-fasl` : kind === 'chan' ? (await db.get('SELECT title FROM channels WHERE id = :i', { ':i': Number(v) }))?.title : kind === 'onoff' ? (v === '1' ? 'yoqildi' : 'oʻchirildi') : kind === 'arg' ? v : null;
   return () => logAdmin(adminId, action, detail);
 }
 export async function trackStep(adminId, session, text) {

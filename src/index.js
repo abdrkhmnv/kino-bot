@@ -20,11 +20,12 @@ import broadcast from './bot/tasks/broadcast.js';
 import watchdog from './bot/tasks/watchdog.js';
 import backup from './bot/tasks/backup.js';
 import backupEpisodes from './bot/tasks/backupEpisodes.js';
+import epSettle from './bot/tasks/epSettle.js';
 
 const HANDLERS = {
   message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest, channel_post: channelPost,
 };
-const TASKS = { broadcast, watchdog, backup, backupEpisodes, scan, importRun, nameList, aiRun, altRun, autopost, brand };
+const TASKS = { broadcast, watchdog, backup, backupEpisodes, scan, importRun, nameList, aiRun, altRun, autopost, brand, epSettle };
 
 // Cron vaqtlari wrangler.jsonc bilan bir xil boʻlsin
 const CRONS = { '*/5 * * * *': 'watchdog', '0 22 * * *': 'backup' };

@@ -36,6 +36,7 @@ async function adminStep(message, text, session) {
   const { step, data } = session || {};
   if (OWNER_STEPS.has(step) && !isOwner(userId)) return false;
 
+  if (await media.gotLate(userId, message, step)) return true;
   // Boshqa bosqichda turib video yuborilsa, bu yangi yuklash
   if (mediaOf(message) && step && !MEDIA_STEPS.has(step)) {
     if (step === 'ql') await quality.leave(data);
@@ -92,6 +93,8 @@ async function adminStep(message, text, session) {
       return media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');
     }); return true;
     case 'epdel': await needText(async () => {
+      const only = /^\s*(\d+)\s*-?\s*(?:fasl|mavsum|sezon)\s*$/i.exec(text); // faqat fasl yozilsa, butun fasl soʻraladi
+      if (only && await media.confirmSeasonDel(chatId, data.id, Number(only[1]))) { await clearSession(userId); return null; }
       const done = await media.deleteEpisode(data.id, text);
       if (!done) return send(chatId, 'Bunday qism topilmadi. Masalan: 1-fasl 5-qism', { kb: [CANCEL] });
       await clearSession(userId);

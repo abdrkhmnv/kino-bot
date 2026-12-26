@@ -10,7 +10,7 @@ const post = async (u, headers = { 'x-telegram-bot-api-secret-token': KEY }) => 
   return r.status;
 };
 const from = (id) => ({ id, first_name: `U${id}`, username: `u${id}` });
-const say = (id, b) => post({ message: { message_id: ++mid, date: 0, chat: { id, type: 'private' }, from: from(id), ...(typeof b === 'string' ? { text: b } : b) } });
+const say = (id, b) => post({ message: { message_id: ++mid, date: Math.floor(Date.now() / 1000), chat: { id, type: 'private' }, from: from(id), ...(typeof b === 'string' ? { text: b } : b) } });
 const tap = (id, data) => post({ callback_query: { id: 'q', data, from: from(id), message: { message_id: 1, chat: { id, type: 'private' } } } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { console.log(ok ? 'OK ' : 'XATO', what); if (!ok) process.exitCode = 1; };
@@ -64,7 +64,7 @@ await tap(OWNER, 'a:rpf:u'); check(calls().some((c) => c.m === 'sendDocument' ||
 
 // serial: batch orqali tartiblash
 await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla'); await tap(OWNER, 'a:type:serial');
-for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });
+for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: Math.floor(Date.now() / 1000), chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });
 await tap(OWNER, 'a:epdone'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, 'a:qdone:2');
 await tap(USER, 't:2'); check(/topilmadi/.test(calls().filter((c) => c.p.chat_id === USER && c.p.text).at(-1).p.text), 'tasdiqlanmagan serial yashirin');
 await confirm(2); await tap(USER, 't:2');
@@ -81,10 +81,24 @@ check(calls().filter((c) => c.method === 'sendVideo').slice(-2).map((c) => c.p.v
 const asked = () => calls().filter((c) => /Nomini yozing/.test(c.p.text || '')).length;
 const before = asked();
 const nums = Array.from({ length: 25 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
-await Promise.all(nums.map((n) => post({ message: { message_id: 3000 + n, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: `B${n}` } } })));
+await Promise.all(nums.map((n) => post({ message: { message_id: 3000 + n, date: Math.floor(Date.now() / 1000), chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: `B${n}` } } })));
 check(asked() - before === 1, 'nom bir marta soʻraldi');
 await say(OWNER, 'Katta serial'); await tap(OWNER, 'a:type:serial');
 check(calls().some((c) => /25 ta qism saqlandi \(1–25\)/.test(c.p.text || '')), '25 ta qism toʻliq, tartib bilan');
+// 20 ta qism ikki boʻlakda: ikkinchi yarmi Tugatish bosilgandan keyin yetib keladi
+{
+  await tap(OWNER, 'a:epdone'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, 'a:cancel'); await sleep(1100);
+  const n0 = asked(); const now = Math.floor(Date.now() / 1000);
+  const part = (list) => Promise.all(list.map((n) => post({ message: { message_id: 5000 + n, date: now, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: `W${n}` } } })));
+  await tap(OWNER, 'a:se:3:7'); await part([1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
+  const done = tap(OWNER, 'a:epdone'); await sleep(1500); await part([20, 18, 16, 14, 12]); await sleep(1500); await part([10, 8, 6, 4, 2]); await done;
+  check(calls().some((c) => /7-fasl: 20 ta qism saqlandi \(1–20\)/.test(c.p.text || '')) && asked() === n0, 'kechikkan qismlar kutildi');
+  await tap(OWNER, 'a:cancel'); await tap(OWNER, 'a:sdl:3'); await tap(OWNER, 'a:sdq:3:7'); await tap(OWNER, 'a:sdx:3:7'); check(calls().some((c) => /7-fasl oʻchirildi ✅ \(20 ta qism\)/.test(c.p.text || '')), 'fasl oʻchirildi');
+  // Tugatish bosilmasa, navbat orqali oʻzi joylaydi
+  await tap(OWNER, 'a:se:3:8'); await part([33, 31, 32]); let ok = false;
+  for (let i = 0; i < 50 && !ok; i++) { await sleep(500); ok = calls().some((c) => /8-fasl: 3 ta qism saqlandi \(1–3\)/.test(c.p.text || '')); }
+  check(ok, 'Tugatishsiz oʻzi joyladi'); await tap(OWNER, 'a:sdx:3:8'); await tap(OWNER, 'a:cancel');
+}
 await tap(OWNER, 'a:epdone');
 
 // afisha: rasm ostiga kod, keyin video muqova bilan ketadi
@@ -104,7 +118,7 @@ const saveBtn = rep?.p.reply_markup.inline_keyboard.flat().find((b) => /Saqlash:
 check(saveBtn, 'hisobot: 3 serial, 45 qism');
 if (saveBtn) await tap(OWNER, saveBtn.callback_data);
 check(await until(/Saqlandi:<\/b> 3 ta serial, 45 ta qism/), 'import saqlandi');
-await post({ channel_post: { message_id: 60, date: 0, chat: { id: -100, type: 'channel' }, caption: 'Import1 1-fasl 60-qism', video: { file_id: 'CH60' } } });
+await post({ channel_post: { message_id: 60, date: Math.floor(Date.now() / 1000), chat: { id: -100, type: 'channel' }, caption: 'Import1 1-fasl 60-qism', video: { file_id: 'CH60' } } });
 check(calls().some((c) => /60-qism kanaldan qoʻshildi/.test(c.p.text || '')), 'yangi post oʻzi qoʻshildi');
 await tap(OWNER, 'a:imuk:1');
 

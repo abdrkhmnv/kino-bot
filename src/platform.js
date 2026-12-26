@@ -139,6 +139,7 @@ export const ai = {
     return env.AI.run(model, input);
   },
 };
+export const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 export const http = (url, options) => fetch(url, options);
 export const secret = (name) => env[name] || null; // ixtiyoriy kalitlar
 

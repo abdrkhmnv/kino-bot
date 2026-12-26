@@ -1,8 +1,8 @@
-import { api, db, kv, tasks } from 'sdk';
+import { api, db, kv, sleep, tasks } from 'sdk';
 import { TYPES } from '../config.js';
 import { chunk, codeOf, cut, episodeNumber, esc, fmt, norm, nowSec } from '../util.js';
-import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
-import { clearSession, getSetting, setSession, storageId } from '../store.js';
+import { deepLink, edit, mediaOf, remove, send, sendPhoto } from '../tg.js';
+import { clearSession, getSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
 import { logAdmin } from '../audit.js';
 import { altList, findTitles } from '../search.js';
@@ -46,6 +46,58 @@ async function toInbox(userId, message) {
 const inboxRows = (userId) => db.all('SELECT * FROM inbox WHERE admin_id = :a ORDER BY msg_id', { ':a': userId });
 export const clearInbox = (userId) => db.run('DELETE FROM inbox WHERE admin_id = :a', { ':a': userId });
 
+// Telegram birdaniga tashlangan 20 ta videoni boʻlib-boʻlib yetkazadi. Yangi video kelmay qolguncha (4 soniya) kutiladi,
+// aks holda yarmi oldin joylanib, qolganlarining raqami adashadi.
+const QUIET = 5;
+const inboxState = (userId) => db.get('SELECT count(*) AS n, max(created_at) AS at FROM inbox WHERE admin_id = :a', { ':a': userId });
+async function calm(chatId, userId) {
+  let was = await inboxState(userId);
+  if (!was.n || was.at < nowSec() - QUIET) return;
+  const note = await send(chatId, '⏳ Qolgan videolar kelishini kutyapman…', { extra: { disable_notification: true } });
+  for (let i = 0, same = 0; i < 14 && same < 2; i++) {
+    await sleep(2000);
+    const now = await inboxState(userId);
+    same = now.n === was.n ? same + 1 : 0;
+    was = now;
+    if (!was.n) break; // boshqa joyda joylandi
+  }
+  if (note?.message_id) await remove(chatId, note.message_id);
+}
+// Bitta adminning qutisini bir vaqtda ikki joy (tugma va fon vazifasi) joylamasin
+async function alone(userId, fn) {
+  const key = `epbusy:${userId}`;
+  for (let i = 0; i < 12; i++) {
+    if (await kv.add(key, 1, { ttl: 60 })) { try { return await fn(); } finally { await kv.delete(key); } }
+    await sleep(1500);
+  }
+  return fn();
+}
+// Tugatish bosilmasa ham: qismlar kelib boʻlgach fonda joylanadi
+const watchBox = async (userId) => { if (await kv.add(`epwait:${userId}`, 1, { ttl: 240 })) await tasks.enqueue('epSettle', { user: userId }, { delay: 5 }); };
+export async function settleTask({ user, n = -1, round = 0 }) {
+  const box = await inboxState(user);
+  if (box.n && box.n !== n && round < 40) { await tasks.enqueue('epSettle', { user, n: box.n, round: round + 1 }, { delay: 4 }); return; }
+  await kv.delete(`epwait:${user}`);
+  if (!box.n) return;
+  await calm(user, user);
+  // Kutish paytida boshqa fasl yoki media tanlangan boʻlishi mumkin: holat aynan joylash oldidan oʻqiladi
+  await alone(user, async () => {
+    const s = await getSession(user);
+    if (s?.step === 'add_ep') { await placeInbox(user, user, s.data, ''); return; }
+    const late = NAMING.has(s?.step) ? null : (await kv.get(`eplast:${user}`))?.data; // Tugatishdan keyin yetib kelganlari
+    if (late) await placeInbox(user, user, late, '📥 Kechikib kelganlari ham qoʻshildi.\n');
+  });
+}
+// Tugatishdan oldin yuborilgan, lekin keyin yetib kelgan qism yangi media deb olinmaydi
+export async function gotLate(userId, message, step) {
+  if (!mediaOf(message) || step === 'add_ep' || step === 'add_media' || NAMING.has(step)) return false;
+  const last = await kv.get(`eplast:${userId}`);
+  if (!last || !(message.date <= last.at)) return false;
+  await toInbox(userId, message);
+  await watchBox(userId);
+  return true;
+}
+
 export async function askMedia(chatId, userId, msgId) {
   await setSession(userId, 'add_media');
   return edit(chatId, msgId, '➕ <b>Media qoʻshish</b>\n\nVideoni yuboring yoki forward qiling. Serial boʻlsa, hamma qismini birdaniga tashlang.', { kb: [CANCEL] });
@@ -54,8 +106,10 @@ export async function askMedia(chatId, userId, msgId) {
 export async function gotMedia(chatId, userId, message, session) {
   if (!mediaOf(message)) return send(chatId, 'Video kerak. Video yoki video fayl yuboring.', { kb: [CANCEL] });
   const step = session?.step;
+  if (await gotLate(userId, message, step)) return null;
   if (step === 'add_ep') {
     await toInbox(userId, message);
+    await watchBox(userId);
     return episodeNotice(chatId, userId, session.data);
   }
   if (!NAMING.has(step)) {
@@ -109,6 +163,7 @@ export async function askType(chatId, userId, clean) {
 export async function gotReadyCard(chatId, userId, id, data, msgId) {
   const card = await getReady(id);
   if (!card || card.title_id) return null;
+  await calm(chatId, userId);
   const rows = await inboxRows(userId);
   return gotType(chatId, userId, `${card.type}${rows.length > 1 && !sameFilm(rows) ? 's' : ''}`, { ...data, title: card.name }, msgId, card);
 }
@@ -116,6 +171,7 @@ export async function gotType(chatId, userId, choice, data, msgId, card = null) 
   if (!Object.hasOwn(CHOICES, choice)) return null;
   const [type, multi, , parts = 0] = CHOICES[choice];
   // Ikki marta bosilsa, ikkinchi nusxa yaratilmasin: sessiyani olgan soʻrov davom etadi
+  if (!card) await calm(chatId, userId);
   const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'add_type'", { ':u': userId });
   if (!own.rowsAffected) return null;
   const rows = await inboxRows(userId);
@@ -232,7 +288,17 @@ export async function startEpisodes(chatId, userId, titleId, season, announce = 
 // Qismlar kelayotganda adminga bitta xabar (har biriga emas)
 async function episodeNotice(chatId, userId, s) {
   if (!(await kv.add(`epnote:${userId}`, 1, { ttl: 30 }))) return null;
-  return send(chatId, `📥 Qismlar qabul qilinmoqda. Hammasini yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s) });
+  await showBox(chatId, userId, '📥 Qismlar qabul qilinmoqda. Hammasi kelib boʻlgach oʻzim tartibi bilan joylayman. Yuborib boʻlgach <b>Tugatish</b> ni bosing.', s);
+  return true;
+}
+
+// Yuklash holati bitta xabarda: yangisi pastga tushadi, eskisi oʻchadi
+async function showBox(chatId, userId, text, s) {
+  const key = `epmsg:${userId}`;
+  const old = await kv.get(key);
+  const m = await send(chatId, text, { kb: epKb(s) });
+  if (m?.message_id) await kv.set(key, m.message_id, { ttl: 3600 });
+  if (old) await remove(chatId, old);
 }
 
 // 1,2,3,4,7 -> "1–4, 7"
@@ -254,6 +320,10 @@ export const toParts = (id) => db.batch([
 
 // Qutidagi videolarni serialga qoʻshadi: hammasi bitta soʻrovda.
 export async function processInbox(chatId, userId, s, prefix = '') {
+  await calm(chatId, userId);
+  return alone(userId, () => placeInbox(chatId, userId, s, prefix));
+}
+async function placeInbox(chatId, userId, s, prefix) {
   const rows = await inboxRows(userId);
   await kv.delete(`epnote:${userId}`);
   if (!rows.length) {
@@ -302,7 +372,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
   ]);
   // Tugatishda sifati shu qismlar uchun soʻraladi
   s.nums = [...new Set([...(s.nums || []), ...mains.map((p) => p.n)])];
-  await db.run("UPDATE sessions SET data = json_set(data, '$.nums', json(:n)) WHERE user_id = :u AND step = 'add_ep' AND json_extract(data, '$.titleId') = :t AND json_extract(data, '$.season') = :s", { ...args, ':n': JSON.stringify(s.nums), ':u': userId });
+  await db.run("UPDATE sessions SET data = json_set(data, '$.nums', json(:n)), updated_at = :now WHERE user_id = :u AND step = 'add_ep' AND json_extract(data, '$.titleId') = :t AND json_extract(data, '$.season') = :s", { ...args, ':n': JSON.stringify(s.nums), ':u': userId, ':now': nowSec() });
   await logAdmin(userId, 'Qism yukladi', `${owner.name}: ${what ? `${what}, ` : ''}${rows.length} ta qism (${ranges(new Set(plan.map((p) => p.n)))})`);
   // Zaxira kanalga nusxa fon vazifasida, 10 tadan
   if (await storageId()) {
@@ -311,7 +381,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     const more = extras.length ? (await db.all('SELECT x.id FROM extra_files x JOIN episodes e ON e.id = x.ep_id WHERE x.title_id = :t AND e.season = :s AND x.storage_msg_id IS NULL ORDER BY e.number', args)).map((r) => r.id) : [];
     if (more.length) await tasks.enqueue('backupEpisodes', { chat: chatId, ids: more, extra: true });
   }
-  await send(chatId, `${prefix}✅ ${what ? `${what}: ` : ''}${rows.length} ta qism saqlandi (${ranges(new Set(plan.map((p) => p.n)))}).${!s.q && extras.length ? `\n🎞 Shulardan ${extras.length} tasi bor qismlarning boshqa sifati boʻlib qoʻshildi.` : ''}\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s) });
+  await showBox(chatId, userId, `${prefix}✅ ${what ? `${what}: ` : ''}${rows.length} ta qism saqlandi (${ranges(new Set(plan.map((p) => p.n)))}).${!s.q && extras.length ? `\n🎞 Shulardan ${extras.length} tasi bor qismlarning boshqa sifati boʻlib qoʻshildi.` : ''}\n\nYana yuborsangiz, davomiga qoʻshiladi. Tugagan boʻlsa, <b>Tugatish</b> ni bosing.`, s);
   return rows.length;
 }
 
@@ -340,8 +410,14 @@ const prepare = (id, chat) => tasks.enqueue('autopost', { prep: id, chat });
 const FILLING = '🤖 Tavsif va maʼlumotlari toʻldirilmoqda, yarim daqiqacha kuting. Tayyor boʻlgach karta qaytadan keladi.\n\n';
 
 export async function finishEpisodes(chatId, userId, s) {
+  const { nums, ...data } = s;
+  await kv.set(`eplast:${userId}`, { at: nowSec(), data }, { ttl: 300 });
   const n = await processInbox(chatId, userId, s);
+  // Kutish paytida fon vazifasi joylagan boʻlsa, qismlar roʻyxati sessiyada
+  const cur = await getSession(userId);
+  if (cur?.step === 'add_ep' && cur.data.titleId === s.titleId && cur.data.season === s.season) s.nums = [...new Set([...(s.nums || []), ...(cur.data.nums || [])])];
   await clearSession(userId);
+  await kv.delete(`epmsg:${userId}`);
   if (s.q) return askMore(chatId, s.titleId, s.season);
   if (s.nums?.length) return askLevel(chatId, userId, { id: s.titleId, season: s.season, nums: s.nums });
   return finishNew(chatId, s.titleId, null, n ? '' : 'Tayyor ✅\n');
@@ -365,6 +441,15 @@ export async function flushStaleInboxes() {
     await writeQuality(d.titleId);
     if ((await getTitle(d.titleId))?.pending) await prepare(d.titleId, r.user_id);
   }
+  // Qismlari joylangan, lekin 10 daqiqadan beri Tugatish bosilmagan yuklash yakunlanadi
+  const idle = await db.all(`SELECT user_id, data FROM sessions WHERE step = 'add_ep' AND updated_at < :t AND json_extract(data, '$.nums') IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.admin_id = sessions.user_id) LIMIT 3`, { ':t': nowSec() - 600 });
+  for (const r of idle) {
+    const d = JSON.parse(r.data);
+    await clearSession(r.user_id);
+    await writeQuality(d.titleId);
+    await finishNew(r.user_id, d.titleId, null, '⏱ 10 daqiqadan beri yangi qism kelmadi, yuklashni oʻzim tugatdim.\n');
+  }
 }
 
 // ---------- Boshqarish ----------
@@ -382,7 +467,7 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
       t.pending && !need.length ? [{ t: '✅ Tasdiqlash va botga joylash', d: `a:okt:${id}`, style: 'success' }] : [],
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
       t.multi && !t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [{ t: `➕ ${t.multi ? 'Qism' : 'Davomini (2-qism)'} qoʻshish`, d: `a:pa:${id}` }],
-      t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
+      t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }, ...(!t.parts && n ? [{ t: '🗑 Faslni oʻchirish', d: `a:sdl:${id}` }] : [])] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       t.multi && !n ? [] : [{ t: '🎞 Sifat qoʻshish', d: `a:qm:${id}` }],
       [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
@@ -431,6 +516,33 @@ export async function deleteTitle(id) {
   await db.run('UPDATE ready SET title_id = NULL WHERE title_id = :id', { ':id': id }); // tayyor posti yana kutadi
   await db.batch([['episodes', 'title_id'], ['extra_files', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]
     .map(([tbl, col]) => [`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id }]));
+}
+// ---------- Faslni oʻchirish ----------
+export async function askSeasonDel(chatId, id, msgId, prefix = '') {
+  const t = await getTitle(id);
+  const rows = t?.multi && !t.parts ? await seasonRows(id) : [];
+  if (!rows.length) return null;
+  return edit(chatId, msgId, `${prefix}🗑 <b>${esc(t.name)}</b>\n\nQaysi fasl oʻchirilsin?`, {
+    kb: [...chunk(rows.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:sdq:${id}:${r.season}` })), 2), [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]],
+  });
+}
+export async function confirmSeasonDel(chatId, id, season, msgId = null) {
+  const t = await getTitle(id);
+  const rows = t?.multi && !t.parts ? await seasonRows(id) : [];
+  const r = rows.find((x) => x.season === season);
+  if (!r) return null;
+  const text = `🗑 <b>${esc(t.name)}</b>\n\n<b>${season}-fasl</b> va uning ${fmt(r.n)} ta qismi oʻchirilsinmi? Qaytarib boʻlmaydi, kerak boʻlsa qaytadan yuklanadi.${rows.length === 1 ? '\n\n⚠️ Bu yagona fasli: oʻchirilsa, serialda birorta ham qism qolmaydi.' : ''}`;
+  const view = { kb: [[{ t: '🗑 Ha, oʻchirish', d: `a:sdx:${id}:${season}`, style: 'danger' }, { t: 'Yoʻq', d: `a:sdl:${id}` }]] };
+  return msgId ? edit(chatId, msgId, text, view) : send(chatId, text, view);
+}
+export async function deleteSeason(chatId, id, season, msgId) {
+  const t = await getTitle(id);
+  if (!t?.multi || t.parts) return null;
+  const r = await db.run('DELETE FROM episodes WHERE title_id = :t AND season = :s', { ':t': id, ':s': season });
+  if (!r.rowsAffected) return null;
+  await db.run('DELETE FROM extra_files WHERE title_id = :t AND ep_id > 0 AND ep_id NOT IN (SELECT id FROM episodes WHERE title_id = :t)', { ':t': id });
+  await writeQuality(id);
+  return showManage(chatId, id, msgId, `${season}-fasl oʻchirildi ✅ (${fmt(r.rowsAffected)} ta qism)\n\n`);
 }
 // "2-fasl 5-qism", "2 5" yoki "5"
 export async function deleteEpisode(titleId, text) {
