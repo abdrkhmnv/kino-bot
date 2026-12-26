@@ -40,7 +40,7 @@ export async function autoPoster(t) {
 async function step(r) {
   if (r.st === 0) {
     const key = secret('OMDB_KEY');
-    const x = key ? await omdbFind({ original: r.orig, year: r.year, film: true, animation: r.type === 'mult' }, key) : null;
+    const x = key ? await omdbFind(r.imdb_id ? { id: r.imdb_id } : { original: r.orig, year: r.year, film: true, animation: r.type === 'mult' }, key) : null;
     const file = !r.poster && x?.poster ? await photoId(x.poster) : null;
     if (!x && r.tries < 2) throw new Error('topilmadi');
     await db.run('UPDATE ready SET imdb = coalesce(:r, imdb), imdb_id = coalesce(:i, imdb_id), genre = coalesce(genre, :g), country = coalesce(country, :c), poster = coalesce(poster, :p), st = CASE WHEN descr IS NULL THEN 1 ELSE 2 END, tries = 0, at = 0 WHERE id = :id', {
