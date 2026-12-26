@@ -1,0 +1,32 @@
+# Vaqtinchalik: tayyor postlar matni. Repo ochiq, shuning uchun logga faqat shifrlangan holda chiqadi.
+name: Tayyor postlar matni
+on:
+  workflow_dispatch:
+    inputs:
+      pub: { description: Ochiq kalit (base64 PEM), required: true }
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      PUB: ${{ inputs.pub }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: |
+          id=$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log(l.find(x=>x.name==="kino-bot").uuid)})')
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+          npx wrangler d1 execute kino-bot --remote --json --command "SELECT id, type, orig, year, name, descr, genre, country, imdb, imdb_id, poster IS NOT NULL AS poster, st, title_id FROM ready ORDER BY type, year DESC, id" > /tmp/r.json 2>/dev/null
+          node -e '
+            const c=require("crypto"),fs=require("fs"),z=require("zlib");
+            const key=c.randomBytes(32),iv=c.randomBytes(12),a=c.createCipheriv("aes-256-gcm",key,iv);
+            const b=Buffer.concat([a.update(z.gzipSync(fs.readFileSync("/tmp/r.json"))),a.final()]);
+            const k=c.publicEncrypt({key:Buffer.from(process.env.PUB,"base64").toString(),oaepHash:"sha256"},key);
+            console.log("ENCK "+k.toString("base64")+" "+iv.toString("base64")+" "+a.getAuthTag().toString("base64"));
+            for(const x of b.toString("base64").match(/.{1,2000}/g)) console.log("ENCD "+x);'
