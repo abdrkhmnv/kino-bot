@@ -120,6 +120,7 @@ export async function gotType(chatId, userId, choice, data, msgId) {
     return processInbox(chatId, userId, s, `Saqlandi ✅ <b>${esc(data.title)}</b>\n${soon}\n`);
   }
   await clearInbox(userId);
+  await nudge();
   const copy = await backup(chatId, first.msg_id, `#${codeOf(id)} ${data.title}`);
   if (copy) await db.run('UPDATE titles SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': id });
   return showManage(chatId, id, msgId, `Saqlandi ✅${soon ? '' : ' Katalogda chiqdi.'}\n${soon}\n`);
@@ -265,9 +266,13 @@ export async function backupEpisodes({ chat, ids }) {
   if (ids.length > now.length) await tasks.enqueue('backupEpisodes', { chat, ids: ids.slice(now.length) }, { delay: 1 });
 }
 
+// Avtopost 1 daqiqadan keyin tekshiradi: oʻchiq boʻlsa yoki afishasi boʻlmasa hech narsa chiqmaydi
+const nudge = () => tasks.enqueue('autopost', { tick: true }, { delay: 62 });
+
 export async function finishEpisodes(chatId, userId, s) {
   const n = await processInbox(chatId, userId, s);
   await clearSession(userId);
+  await nudge();
   return showManage(chatId, s.titleId, null, n ? '' : 'Tayyor ✅\n\n');
 }
 
@@ -313,6 +318,7 @@ export async function setSection(id, type) {
 
 export async function setPoster(id, photo) {
   const r = await db.run('UPDATE titles SET poster = :p WHERE id = :id', { ':p': photo, ':id': id });
+  if (photo && r.rowsAffected) await nudge();
   return r.rowsAffected > 0;
 }
 
@@ -348,7 +354,7 @@ export async function deleteEpisode(titleId, text) {
 // ---------- Kanalga post ----------
 export async function askPost(chatId, userId, id) {
   if (!(await getSetting('post'))) {
-    return send(chatId, 'Avval post kanalini belgilang: Panel → Sozlamalar → Post kanali. Buni asosiy admin qiladi.', { kb: [BACK] });
+    return send(chatId, 'Avval post kanalini belgilang: Panel → Sozlamalar → Post kanali.', { kb: [BACK] });
   }
   await setSession(userId, 'post_photo', { id });
   const t = await getTitle(id);

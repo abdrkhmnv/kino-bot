@@ -40,7 +40,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 ## Foydalanuvchi
 
 - **Hisobot paneli (faqat asosiy admin):** media holati va kamchiliklari, admin amallari jurnali, toʻliq statistika, foydalanuvchilar (ID, username, CSV), shubhali yuklab olish haqida ogohlantirish, bloklash yoki vaqtincha cheklash
-- **Avtopost:** botdagi serial va animelar kanalga tasodifiy oraliqda, yangi yuklangan serial va kinolar 15 daqiqadan keyin post boʻlib chiqadi. /admin → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
+- **Avtopost:** botdagi serial va animelar kanalga tasodifiy oraliqda, yangi yuklangan serial va kinolar 1 daqiqada post boʻlib chiqadi. /admin → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
 - Qidiruv: imlo xatosi bilan ham, asl (inglizcha, ruscha) nomi bilan ham topadi. Boshqa nomlar Vikidata va AI’dan fonda yigʻiladi, Boshqarish → **Boshqa nomlari** dan qoʻlda ham yoziladi. Topilmasa, AI taxmin qiladi (kuniga 200 tagacha)
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
 - **Kanaldan yuklash**: bot admin boʻlgan kanaldagi aralash videolarni serial nomlari roʻyxati boʻyicha fasl va qismlarga yigʻadi (takrorlarsiz, eng yaxshi sifatlisi), yangi qismlarni oʻzi qoʻshadi
@@ -63,7 +63,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 | Majburiy obuna | kanal, guruh, bot, ijtimoiy tarmoq qoʻshish, yoqish/oʻchirish, bot orqali kelganlar soni |
 | Emojilar | 10 ta emojini premium emojiga almashtirish |
 | Soʻrovlar | odamlar izlab topolmagan nomlar |
-| Adminlar, Sozlamalar | faqat asosiy admin (`src/bot/lib/config.js` → `OWNER_ID`) |
+| Hisobot paneli | faqat asosiy admin (`src/bot/lib/config.js` → `OWNER_ID`) |
 
 Mediani tahrirlash, oʻchirish yoki kanalga post qilish: uni botda toping → **Boshqarish**.
 

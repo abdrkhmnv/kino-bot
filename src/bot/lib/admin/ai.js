@@ -181,7 +181,7 @@ export async function runAi({ chat, one = null }) {
     if (isQuota(e)) {
       await db.run('UPDATE ai_items SET tries = 0 WHERE title_id IN (SELECT value FROM json_each(:j))', { ':j': j });
       await setSetting('ai_pause', tomorrow());
-      if (!isOwner(chat)) { await send(chat, LIMIT); return; }
+      if (one && !isOwner(chat)) { await send(chat, LIMIT); return; }
       await send(chat, '⏳ AI’ning bugungi bepul limiti tugadi. Qolgan seriallar ertaga soat 05:10 dan keyin oʻzi davom etadi, hech narsa bosish shart emas.', { kb: [[{ t: '📋 Tayyorlarini koʻrish', d: 'a:ail:1' }]] });
       return;
     }
@@ -236,9 +236,9 @@ export const toggleMore = async () => setSetting('ai_more', (await getSetting('a
 
 const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND a.title_id = :t`, { ':t': id });
 
-export async function showItem(chatId, id, page = 1, msgId = null) {
+export async function showItem(chatId, id, page = 0, msgId = null) {
   const r = await getItem(id);
-  const own = isOwner(chatId); // boshqa adminlarda roʻyxat yoʻq: faqat shu bitta media saqlanadi
+  const own = isOwner(chatId) || page > 0; // Boshqarishdan toʻldirilganda: faqat shu bitta media saqlanadi
   if (!r) return own ? showList(chatId, page, msgId) : showManage(chatId, id);
   const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${!own ? (r.descr || r.source ? 'Toʻgʻri boʻlsa, saqlang.' : 'Topilmadi. Nomini yili bilan yoki IMDb havolasini yuborib koʻring.') : r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
   const kb = [

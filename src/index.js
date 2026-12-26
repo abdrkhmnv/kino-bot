@@ -13,7 +13,7 @@ import brand from './bot/tasks/brand.js';
 import aiRun from './bot/tasks/aiRun.js';
 import altRun from './bot/tasks/altRun.js';
 import autopost from './bot/tasks/autopost.js';
-import { initAutopost, moveTo, setMain, startDrafts } from './bot/lib/admin/autopost.js';
+import { initAutopost, moveTo, setMain } from './bot/lib/admin/autopost.js';
 import nameList from './bot/tasks/nameList.js';
 import importRun from './bot/tasks/importRun.js';
 import broadcast from './bot/tasks/broadcast.js';
@@ -43,7 +43,6 @@ async function setup(origin) {
   if (await kv.add('ap:init', 1)) await initAutopost();
   if (await kv.add('ap:main1', 1)) await setMain('cinegouz'); // bir marta: asosiy kanal
   if (await kv.add('ap:move1', 1)) { try { await moveTo('cinegouz'); } catch (e) { console.error('post kanali', e?.description || e); } }
-  if (await kv.add('ap:drafts1', 1)) await startDrafts(); // bir marta: hamma postlar adminga tayyorlab beriladi
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }

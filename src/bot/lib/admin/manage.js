@@ -226,10 +226,10 @@ export async function resetEmoji(ref = null) {
   await loadEmojis(true);
 }
 
-// ---------- Adminlar (faqat asosiy admin) ----------
+// ---------- Adminlar ----------
 export async function showAdmins(chatId, msgId) {
   const rows = await db.all('SELECT * FROM admins ORDER BY created_at');
-  const text = '👥 <b>Adminlar</b>\n\nQoʻshimcha adminlar media, broadcast, kanal va emojilarni boshqaradi. Adminlar va sozlamalar faqat sizda.\n\n'
+  const text = '👥 <b>Adminlar</b>\n\nQoʻshimcha adminlar botning hamma boʻlimini boshqaradi, shu jumladan adminlar va sozlamalarni ham.\n\n'
     + (rows.length ? 'Olib tashlash uchun ustiga bosing.' : 'Hali qoʻshimcha admin yoʻq.');
   const kb = [...rows.map((r) => [{ t: `🗑 ${cut(r.name || String(r.tg_id), 40)}`, d: `a:add_x:${r.tg_id}` }]), [{ t: '➕ Admin qoʻshish', d: 'a:ada' }], BACK];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
@@ -244,7 +244,7 @@ export async function gotAdmin(chatId, userId, text) {
     ? await db.get('SELECT * FROM users WHERE tg_id = :v', { ':v': Number(t) })
     : await db.get('SELECT * FROM users WHERE lower(username) = :v', { ':v': t.replace(/^@/, '').toLowerCase() });
   if (!row) return send(chatId, 'Bu odam botda topilmadi. U avval botga /start bossin.', { kb: [CANCEL] });
-  if (isOwner(row.tg_id)) return send(chatId, 'Siz allaqachon asosiy adminsiz.', { kb: [CANCEL] });
+  if (isOwner(row.tg_id)) return send(chatId, 'Bu odam asosiy admin.', { kb: [CANCEL] });
   await db.run('INSERT INTO admins (tg_id, name, created_at) VALUES (:i, :n, :now) ON CONFLICT(tg_id) DO UPDATE SET name = :n',
     { ':i': row.tg_id, ':n': row.first_name || row.username, ':now': nowSec() });
   await clearSession(userId);
@@ -258,7 +258,7 @@ export async function removeAdmin(id) {
   await clearSession(id);
 }
 
-// ---------- Sozlamalar (faqat asosiy admin) ----------
+// ---------- Sozlamalar ----------
 export async function showSettings(chatId, msgId) {
   const st = await getSetting('storage');
   const post = await getSetting('post');

@@ -10,19 +10,17 @@ export const BACK = [{ t: '⬅️ Panel', d: 'a:home' }];
 export const CANCEL = [{ t: '✖️ Bekor qilish', d: 'a:cancel' }];
 
 export async function showPanel(chatId, userId, msgId = null) {
-  const owner = isOwner(userId);
   const closed = await isClosed();
   const kb = [
-    owner ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [],
+    isOwner(userId) ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [], // faqat asosiy adminda
     [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: '📊 Statistika', d: 'a:stat' }],
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
-    [...(owner ? [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }] : [])],
-    owner ? [{ t: '📢 Avtopost', d: 'a:ap' }] : [],
-    [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }, ...(owner ? [{ t: '🎨 CineGo toʻplami', d: 'a:br' }] : [])],
-    // Adminlar va sozlamalar faqat asosiy adminda
-    owner ? [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }] : [],
-    owner ? [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }] : [],
+    [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }],
+    [{ t: '📢 Avtopost', d: 'a:ap' }],
+    [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }, { t: '🎨 CineGo toʻplami', d: 'a:br' }],
+    [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }],
+    [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }],
   ];
   const text = '🛠 <b>Admin panel</b>\n\n'
     + (closed ? '🔒 <b>Bot yopiq:</b> foydalanuvchilar “tez orada” xabarini koʻradi.\n\n' : '🟢 <b>Bot ochiq.</b>\n\n')

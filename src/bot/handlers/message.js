@@ -25,7 +25,7 @@ import { restoreBackup } from '../lib/backup.js';
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
 const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch', 'ch_add']);
-const OWNER_STEPS = new Set(['rp_user', 'admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'page_text', 'banner', 'im_ch', 'im_names', 'ai_names']);
+const OWNER_STEPS = new Set(['rp_user']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {

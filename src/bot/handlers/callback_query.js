@@ -26,7 +26,8 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aim', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr', 'rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
+// Faqat hisobot paneli asosiy adminda, qolgan hammasi hamma adminlarda
+const OWNER_ONLY = new Set(['rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -140,14 +141,11 @@ async function adminAction(q, args, answer) {
     case 'ap': await clearSession(userId); return q.message.photo ? autopost.showAutopost(chatId) : autopost.showAutopost(chatId, msgId);
     case 'apt': await autopost.toggleAutopost(); return autopost.showAutopost(chatId, msgId);
     case 'apg': await autopost.nextGap(); return autopost.showAutopost(chatId, msgId);
-    case 'apw': await autopost.nextWay(); return autopost.showAutopost(chatId, msgId);
-    case 'apd': return (await autopost.startDrafts()) ? answer() : answer('Navbat boʻsh yoki allaqachon tayyorlanmoqda.', true);
-    case 'apx': return (await autopost.replaceOld()) ? answer() : answer('Almashtiradigan post yoʻq yoki allaqachon tayyorlanmoqda.', true);
     case 'apl': return autopost.askLang(chatId, userId);
     case 'apr': return askImdb(chatId, userId);
     case 'apm': return autopost.askMain(chatId, userId);
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
-    case 'apn': return answer(await autopost.postNow(id || 0) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
+    case 'apn': return answer(await autopost.postNow(id || 0, chatId) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
     case 'post': return media.askPost(chatId, userId, id);
     case 'pst': await setSession(userId, 'poster', { id }); return send(chatId, '🖼 Afisha rasmini yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.', { kb: [CANCEL] });
     case 'psx': await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
