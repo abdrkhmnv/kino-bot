@@ -1187,6 +1187,38 @@ test('IMDb bahosi: OMDb kaliti bilan oʻzi toʻladi, kalitsiz bitta xabarda yozi
   clean();
 });
 
+test('IMDb: avval yozilmagan asl nom keyin aytilsa, darhol topiladi; boʻsh andoza bahoni yopmaydi; mashhuri tanlanadi', async () => {
+  world.secrets = { OMDB_KEY: 'k' };
+  await addFilm('Ruxshunos', 'serial', 'A'); await tap(OWNER, 'a:epdone'); await addFilm('Boshlanish', 'kino', 'B');
+  const M = { tt1: { Title: 'The Mentalist', Year: '2008–2015', Type: 'series', imdbRating: '8.2', imdbVotes: '200,000', Plot: 'A consultant helps the police.', Country: 'United States', Genre: 'Crime' }, tt2: { Title: 'Inception', Year: '2011', Type: 'movie', imdbRating: 'N/A', imdbVotes: '12' },
+    tt3: { Title: 'Inception', Year: '2010', Type: 'movie', imdbRating: '8.8', imdbVotes: '2,600,000', Plot: 'A thief enters dreams.' }, tt4: { Title: 'Money Heist: Korea', Year: '2022', Type: 'series', imdbRating: '5.9', imdbVotes: '20,000' }, tt5: { Title: 'Money Heist', Year: '2017–2021', Type: 'series', imdbRating: '8.2', imdbVotes: '600,000', Plot: 'Robbers.' } };
+  const film = (id) => ({ Response: 'True', imdbID: id, ...M[id] });
+  world.http = async (u) => {
+    const q = new URL(u).searchParams; let b = {};
+    if (/tvmaze/.test(u)) b = /search/.test(u) && /Heist/.test(u) ? [{ show: { name: 'Money Heist: Korea', premiered: '2022-06-24', externals: { imdb: 'tt4' } } }] : [];
+    else if (/omdbapi/.test(u)) {
+      const hit = q.get('i') || (q.get('t') === 'The Mentalist' ? 'tt1' : q.get('t') === 'Money Heist' ? 'tt5' : q.get('t') === 'Inception' ? { 2011: 'tt2', 2010: 'tt3' }[q.get('y')] : null);
+      b = hit && M[hit] ? film(hit) : q.get('s') === 'Shawshank' ? { Response: 'True', Search: [{ imdbID: 'tt3', Title: 'The Shawshank Redemption', Year: '1994' }] } : { Response: 'False' };
+    }
+    return { ok: true, status: 200, json: async () => b };
+  };
+  const rating = async (id) => (await db.get('SELECT imdb FROM titles WHERE id = :i', { ':i': id })).imdb;
+  await watchdog(); assert.equal(await rating(1), null, 'asl nomi yoʻq');
+  await db.run("INSERT INTO ai_items (title_id, status, original, year, sure, updated_at) VALUES (1, 'done', 'Mentlist xato', 2008, 100, 0) ON CONFLICT(title_id) DO UPDATE SET status = 'done', original = 'Mentlist xato', year = 2008, sure = 100");
+  await watchdog(); assert.equal(await rating(1), null);
+  await db.run("UPDATE ai_items SET original = 'The Mentalist' WHERE title_id = 1"); await watchdog(); assert.equal(await rating(1), '8.2', 'nom oʻzgargach kutmaydi');
+  // Andozada boʻsh qolgan qator hech narsani oʻzgartirmaydi
+  await tap(OWNER, 'a:meta:2'); await say(OWNER, 'IMDb: \nDavlati: AQSH\nYili: 2011'); assert.equal(await rating(2), null);
+  await db.run("UPDATE titles SET imdb = '' WHERE id = 2");
+  world.ai = () => ({ choices: [{ message: { content: 'Oʻgʻri odamlarning tushiga kirib, ularning sirlarini oʻgʻirlaydi.' } }] });
+  await tap(OWNER, 'a:ain:2'); await say(OWNER, 'Inception 2011'); await runQueue(); assert.match(texts(), /IMDb: <b>8\.8<\/b>/);
+  await tap(OWNER, btn('Saqlash')); assert.equal(await rating(2), '8.8');
+  const { findImdb, lookup } = await import('../src/bot/lib/sources.js');
+  assert.equal((await findImdb({ original: 'Money Heist', film: false }, 'k')).imdbID, 'tt5'); assert.equal((await lookup({ original: 'Money Heist', film: false }, 'k')).name, 'Money Heist');
+  assert.equal(await findImdb({ original: 'Umuman yoʻq narsa', film: true }, 'k'), null);
+  world.secrets = null; clean();
+});
+
 test('hisobot paneli: faqat egasida, jurnal, media holati, statistika, foydalanuvchilar, fayl', async () => {
   await addFilm('Pingvin', 'serial', 'E1'); await say(OWNER, video('E3', '3-qism')); await tap(OWNER, 'a:epdone');
   await say(USER, '/start'); await say(888, '/start'); await say(OWNER, '/start'); await tap(OWNER, 'a:ada'); await say(OWNER, '888');

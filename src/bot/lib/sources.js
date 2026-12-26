@@ -30,7 +30,7 @@ function alike(title, original) {
   return n < 0.5 ? 0 : Math.min(score(x, y), score(y, x));
 }
 const NEAR = 0.8;
-const nearYear = (y, year) => !year || (Number(String(y || '').slice(0, 4)) > 0 && Math.abs(Number(String(y).slice(0, 4)) - year) <= 1);
+const nearYear = (y, year) => { const n = Number(String(y || '').slice(0, 4)); return !year || !n || Math.abs(n - year) <= 1; };
 export const imdbId = (s) => String(s || '').match(/\btt\d{6,9}\b/)?.[0] || null;
 
 // ---------- TVmaze ----------
@@ -69,7 +69,11 @@ async function wikipedia({ original, year, kind, film, imdb }) {
 export async function lookup(q, key = null) {
   const imdb = imdbId(q.original);
   const quiet = async (p) => { try { return await p; } catch (e) { console.error('manba', String(e?.message || e)); return undefined; } };
-  const [show, page] = await Promise.all([q.film ? null : quiet(tvmaze({ ...q, imdb })), quiet(wikipedia({ ...q, imdb }))]);
+  let [show, page] = await Promise.all([q.film ? null : quiet(tvmaze({ ...q, imdb })), quiet(wikipedia({ ...q, imdb }))]);
+  if (key && !imdb && show && show.fit < 1) { // "Money Heist" uchun "Money Heist: Korea" chiqmasin
+    const r = await quiet(findImdb(q, key));
+    if (r && r.imdbID !== show.imdb) { const s = await quiet(tvmaze({ imdb: r.imdbID })); show = s || null; if (!page) page = await quiet(wikipedia({ ...q, imdb: r.imdbID })); }
+  }
   if (!show && !page) {
     const r = key ? await quiet(findImdb(q, key)) : null;
     if (r?.Plot && r.Plot !== 'N/A') {
@@ -132,20 +136,28 @@ async function wikidata(text, year) {
 }
 // Nomi boʻyicha IMDb dagi toʻliq yozuv. Manbalar ketma-ket soʻraladi; aynan mos va taniqlisi topilsa, darhol olinadi,
 // aks holda hammasidan nomi, yili va ovozlar soni boʻyicha eng mosi tanlanadi (bir xil nomli nomaʼlum film oʻrniga kutilgani chiqsin).
-export async function findImdb(q, key) {
+const memo = new Map(); // bir media ketma-ket bir necha joyda soʻraladi (tavsif, baho, afisha)
+export function findImdb(q, key) {
+  const k = `${q.original}|${q.year || ''}|${!!q.film}`; const now = Date.now();
+  for (const [x, v] of memo) if (v.at < now - 60000) memo.delete(x);
+  if (!memo.has(k)) { const p = search(q, key); memo.set(k, { p, at: now }); p.catch(() => memo.delete(k)); }
+  return memo.get(k).p;
+}
+async function search(q, key) {
   const film = !!q.film; const type = film ? 'movie' : 'series';
   const id = imdbId(q.original);
   if (id) return omdb({ i: id, plot: 'full' }, key);
   const pool = new Map(); let down = 0;
   const votes = (r) => Number(String(r.imdbVotes || '').replace(/\D/g, '')) || 0;
   const add = (r, fit) => {
-    if (!r || r.Type === 'episode' || (r.Type === 'movie') !== film || !nearYear(r.Year, q.year)) return;
-    const gap = q.year ? Math.abs(Number(String(r.Year).slice(0, 4)) - q.year) : 0;
+    if (!r || (r.Type && (r.Type === 'episode' || (r.Type === 'movie') !== film)) || !nearYear(r.Year, q.year)) return;
+    const gap = q.year ? Math.abs((Number(String(r.Year || '').slice(0, 4)) || q.year) - q.year) : 0;
     const top = Math.max(fit, alike(r.Title, q.original));
     if (top < NEAR) return;
     const rank = top * 4 + Math.min(6, Math.log10(votes(r) + 1)) / 2 + (q.year && !gap && top === 1 ? 1.5 : 0) - gap * 0.3;
     if (!(pool.get(r.imdbID)?.rank >= rank)) pool.set(r.imdbID, { r, rank, sure: top === 1 && votes(r) >= 5000 });
   };
+  const known = () => [...pool.values()].some((x) => votes(x.r) >= 1000);
   const seen = new Set();
   const byId = async (x, fit) => { if (x && !seen.has(x)) { seen.add(x); add(await omdb({ i: x, plot: 'full' }, key), fit); } };
   const steps = [
@@ -156,8 +168,17 @@ export async function findImdb(q, key) {
       for (const x of list.filter((c) => nearYear(c.Year, q.year)).map((c) => ({ id: c.imdbID, fit: alike(c.Title, q.original) })).filter((c) => c.fit >= NEAR).sort((a, b) => b.fit - a.fit).slice(0, 2)) await byId(x.id, x.fit);
     },
     async () => { for (const x of (await wikidata(q.original, q.year)).slice(0, 3)) await byId(x.id, x.fit); },
+    async () => { // imlo xatosi: eng uzun soʻzi (bitta soʻz boʻlsa, boshi) bilan qidirib, oʻxshashi olinadi
+      if (known()) return;
+      const w = norm(bare(q.original)).split(' ').filter((x) => /^[a-z0-9]{5,}$/.test(x)).sort((a, b) => b.length - a.length);
+      for (const s of w.length > 1 ? w.slice(0, 2) : w.map((x) => `${x.slice(0, Math.max(4, x.length - 4))}*`)) {
+        const list = (await omdb({ s, type, ...(q.year ? { y: String(q.year) } : {}) }, key))?.Search || [];
+        const c = list.map((x) => ({ id: x.imdbID, fit: alike(x.Title, q.original) })).filter((x) => x.fit >= NEAR).sort((a, b) => b.fit - a.fit)[0];
+        if (c) { await byId(c.id, c.fit); if (known()) return; }
+      }
+    },
     async () => { // imlo xatosi: Vikipediya oʻzi toʻgʻrilaydi
-      if (pool.size && [...pool.values()].some((x) => votes(x.r) >= 1000)) return;
+      if (known()) return;
       const p = pagesOf(await get(`${API}%7Cpageprops&ppprop=wikibase_item&generator=search&gsrlimit=3&gsrenablerewrites=1&gsrsearch=${encodeURIComponent(q.original)}`)).map((x) => ({ item: x.pageprops?.wikibase_item, fit: alike(x.title, q.original) })).filter((x) => x.item && x.fit >= NEAR).sort((a, b) => b.fit - a.fit)[0];
       const e = p && (await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=${p.item}`))?.entities?.[p.item];
       await byId(imdbId(e?.claims?.P345?.[0]?.mainsnak?.datavalue?.value), p?.fit);

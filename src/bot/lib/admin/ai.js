@@ -1,9 +1,9 @@
-import { ai, db, tasks } from 'sdk';
+import { ai, db, kv, secret, tasks } from 'sdk';
 import { OWNER_ID, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, em, send } from '../tg.js';
 import { clearSession, getSetting, setSession, setSetting } from '../store.js';
-import { imdbId, lookup } from '../sources.js';
+import { imdbId, imdbRating, lookup } from '../sources.js';
 import { resetAlt } from './altNames.js';
 import { BACK, CANCEL } from './panel.js';
 import { showManage } from './media.js';
@@ -154,9 +154,14 @@ export async function writeDescr({ film, name, original, text }) {
   return null;
 }
 async function describe(item) {
-  const src = await lookup({ original: item.original, year: item.year, kind: item.kind, film: !item.multi });
+  const key = secret('OMDB_KEY');
+  const src = await lookup({ original: item.original, year: item.year, kind: item.kind, film: !item.multi }, key);
   const descr = src?.text ? await writeDescr({ film: !item.multi, name: item.name, original: src.name, text: src.text }) : null;
   const byId = !!imdbId(item.original);
+  // IMDb bahosi taklifda koʻrinadi, saqlanganda yoziladi
+  let imdb = null;
+  try { imdb = key && await imdbRating({ original: item.original, year: item.year || src?.year || null, film: !item.multi, kind: item.kind, source: src?.url }, key); } catch (e) { console.error('imdb', String(e?.message || e)); }
+  await kv.set(`imdb:new:${item.title_id}`, imdb || '', { ttl: 7 * 86400 });
   await db.run(`UPDATE ai_items SET status = 'ready', descr = :d, source = :u, ok = :ok, original = :o, year = coalesce(:y, year), country = coalesce(country, :c), genre = :g, kind = coalesce(kind, :k), updated_at = :now
     WHERE title_id = :t AND status = 'known'`, {
     ':t': item.title_id, ':d': descr, ':u': src?.url || null, ':ok': descr && item.sure >= 80 ? 1 : 0, ':o': byId && src ? src.name : item.original, ':y': item.year ? null : src?.year ?? null,
@@ -242,7 +247,8 @@ export async function showItem(chatId, id, page = 0, msgId = null) {
   const r = await getItem(id);
   const own = page > 0; // Boshqarishdan toʻldirilganda: faqat shu bitta media saqlanadi
   if (!r) return own ? showList(chatId, page, msgId) : showManage(chatId, id);
-  const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${!own ? (r.descr || r.source ? 'Toʻgʻri boʻlsa, saqlang.' : 'Topilmadi. Nomini yili bilan yoki IMDb havolasini yuborib koʻring.') : r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
+  const imdb = await kv.get(`imdb:new:${id}`); // null: soʻralmagan
+  const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${imdb === null ? '' : `\nIMDb: ${imdb ? `<b>${esc(imdb)}</b>` : 'bahosi topilmadi'}`}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${!own ? (r.descr || r.source ? 'Toʻgʻri boʻlsa, saqlang.' : 'Topilmadi. Nomini yili bilan yoki IMDb havolasini yuborib koʻring.') : r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
   const kb = [
     !own ? (r.descr || r.source ? [{ t: '✅ Saqlash', d: `a:aiv:${id}`, style: 'success' }] : []) : r.descr || r.kind ? [{ t: r.ok ? '⚠️ Saqlanmasin' : '✅ Toʻgʻri, saqlansin', d: `a:aio:${id}:${page}`, ...(r.ok ? {} : { style: 'success' }) }] : [],
     ...chunk(!r.multi ? [] : Object.entries(KINDS).map(([k, t]) => ({ t: r.kind === k ? `• ${t} •` : t, d: `a:aik:${id}:${k}:${page}` })), 2),
@@ -327,6 +333,8 @@ export async function saveOne(chatId, id, msgId) {
   const r = await getItem(id);
   if (!r) return null;
   await saveRows([r], !!(await getSetting('ai_more')));
+  const imdb = await kv.get(`imdb:new:${id}`); // kartada koʻrsatilgan baho; roʻyxatdan saqlanganlarini watchdog toʻldiradi
+  if (imdb) await db.run('UPDATE titles SET imdb = :r WHERE id = :t', { ':r': imdb, ':t': id });
   return showManage(chatId, id, msgId, 'Saqlandi ✅\n\n');
 }
 export async function saveAi(chatId, msgId) {
