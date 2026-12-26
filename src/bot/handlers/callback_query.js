@@ -1,13 +1,13 @@
 import { api, db, kv } from 'sdk';
 import { EMOJI_SLOTS } from '../lib/config.js';
 import { mapPlain } from '../lib/emoji.js';
-import { edit, loadEmojis, remove, send } from '../lib/tg.js';
+import { ask, edit, loadEmojis, remove, send, sendPhoto } from '../lib/tg.js';
 import { clearSession, getSession, getSetting, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
 import { gateItems, gateView, missingChannels } from '../lib/gate.js';
 import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, switchQuality, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, switchQuality, showCatalog, showGenre, showGenres, showSimilar, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
 import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
 import * as report from '../lib/admin/report.js';
@@ -16,7 +16,7 @@ import { banned, banOf, banText } from '../lib/guard.js';
 import { askImdb } from '../lib/admin/imdb.js';
 import * as autopost from '../lib/admin/autopost.js';
 import { askAlt } from '../lib/admin/altNames.js';
-import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
+import { askSure, BACK, CANCEL, closeRequest, showHub, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
 import * as ready from '../lib/admin/ready.js';
@@ -25,12 +25,36 @@ import * as brand from '../lib/admin/brand.js';
 import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
 import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
-import { makeBackup } from '../lib/backup.js';
+import { backupAll } from '../lib/backup.js';
+import * as editor from '../lib/admin/edit.js';
+import * as copy from '../lib/admin/copy.js';
 import { metaTemplate } from '../lib/meta.js';
 
 // Faqat hisobot paneli asosiy adminda, qolgan hammasi hamma adminlarda
 const OWNER_ONLY = new Set(['rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
+
+// Bekor qilish bosilganda panel emas, savol ochilgan oyna qaytadi
+const INFO = new Set(['name', 'field', 'meta', 'info', 'alt']);
+const CARD = new Set(['descr', 'poster', 'post_photo', 'post_ready', 'ai_name']);
+const LOOK = new Set(['start_photo', 'start_text', 'page_text']);
+const EDIT_STEPS = new Set([...INFO, ...CARD, ...LOOK, 'epdel', 'find', 'banner', 'emoji', 'emoji_bulk', 'admin_add', 'set_channel', 'restore', 'ch_add', 'ch_name', 'ch_kind']);
+async function goBack(chatId, userId, s, msgId) {
+  const { step, data } = s || {};
+  if (INFO.has(step)) return editor.showInfo(chatId, data.id, msgId);
+  if (CARD.has(step) && data.from !== 'ai') return media.showManage(chatId, data.id, msgId);
+  if (step === 'epdel') return editor.showVideos(chatId, data.id, msgId);
+  if (LOOK.has(step)) return manage.showLook(chatId, msgId);
+  if (step === 'banner') return manage.showBanners(chatId, msgId);
+  if (step === 'emoji' || step === 'emoji_bulk') return manage.showEmojis(chatId, msgId);
+  if (step === 'admin_add') return manage.showAdmins(chatId, msgId);
+  if (step === 'restore' || (step === 'set_channel' && data.key === 'storage')) return manage.showStore(chatId, msgId);
+  if (['ch_add', 'ch_name', 'ch_kind'].includes(step)) return manage.showChannels(chatId, msgId);
+  if (['ap_lang', 'ap_main', 'imdb', 'set_channel'].includes(step)) return autopost.showAutopost(chatId, msgId);
+  if (step === 'rd') return (await ready.showReadyCard(chatId, data.card)) || showPanel(chatId, userId);
+  if (step === 'bc_msg' || step === 'bc_ready') return showHub(chatId, 'k', msgId);
+  return showPanel(chatId, userId, msgId);
+}
 
 async function adminAction(q, args, answer) {
   const chatId = q.message.chat.id;
@@ -43,6 +67,9 @@ async function adminAction(q, args, answer) {
   const s = await getSession(userId);
   const need = (...steps) => (s && steps.includes(s.step) ? s.data : null);
 
+  // Tahrirlash savoli ochiq turib boshqa oynaga oʻtilsa, savol yopiladi
+  if (['m', 'mi', 'mv', 'hub', 'set', 'sk', 'sz', 'ad', 'ch', 'em'].includes(act) && EDIT_STEPS.has(s?.step)) await clearSession(userId);
+  const card = q.message.photo || q.message.video || q.message.document ? null : msgId; // rasmli xabarni matnga aylantirib boʻlmaydi
   switch (act) {
     case 'home':
       await clearSession(userId);
@@ -51,9 +78,11 @@ async function adminAction(q, args, answer) {
     case 'cancel':
       await clearSession(userId);
       await media.clearInbox(userId);
-      if (q.message.photo) { await remove(chatId, msgId); return showPanel(chatId, userId); }
-      return showPanel(chatId, userId, msgId);
-    case 'lock': await setSetting('closed', true); await answer('Bot yopildi'); return showPanel(chatId, userId, msgId);
+      if (q.message.photo) await remove(chatId, msgId);
+      return goBack(chatId, userId, s, q.message.photo ? null : msgId);
+    case 'hub': return showHub(chatId, a, msgId);
+    case 'lock': return askSure(chatId, msgId, '🔒 <b>Bot yopilsinmi?</b>\n\nAdminlardan boshqa hech kim botdan foydalana olmaydi, “tez orada ochilamiz” xabarini koʻradi.', ['🔒 Ha, yopish', 'a:lockok'], 'a:set');
+    case 'lockok': await setSetting('closed', true); await answer('Bot yopildi'); return showPanel(chatId, userId, msgId);
     case 'open': await setSetting('closed', null); await answer('Bot ochildi ✅'); return showPanel(chatId, userId, msgId);
     case 'stat': await answer('Yangilandi'); return showStats(chatId, msgId);
 
@@ -64,8 +93,8 @@ async function adminAction(q, args, answer) {
     case 'pa': return (await media.askSeason(chatId, userId, id, s)) || answer('Media topilmadi.', true);
     case 'rdy': { const d = need('add_type'); return d ? (await media.gotReadyCard(chatId, userId, id, d, msgId)) || answer('Bu post allaqachon ishlatilgan.', true) : answer(OLD, true); }
     case 'rdno': { const d = need('add_type'); return d ? media.askType(chatId, userId, d.title) : answer(OLD, true); }
-    case 'rd': await clearSession(userId); return ready.showReady(chatId, a, Number(args[2]) || 1, q.message.photo ? null : msgId);
-    case 'rdc': return (await ready.showReadyCard(chatId, id)) || answer('Topilmadi.', true);
+    case 'rd': await clearSession(userId); if (q.message.photo) await remove(chatId, msgId); return ready.showReady(chatId, a, Number(args[2]) || 1, q.message.photo ? null : msgId);
+    case 'rdc': return (await ready.showReadyCard(chatId, id, q.message)) || answer('Topilmadi.', true);
     case 'rde': return (await ready.askReady(chatId, userId, id, args[2])) || answer('Topilmadi.', true);
     case 'rdr': return answer(await ready.retryReady(id) ? 'Qayta qidirilyapti, bir daqiqadan keyin koʻring.' : 'Hozir ham qidirilyapti.', true);
     case 'ser': return (await media.askSeason(chatId, userId, id, s)) || answer('Serial topilmadi.', true);
@@ -86,15 +115,29 @@ async function adminAction(q, args, answer) {
     case 'sdl': return (await media.askSeasonDel(chatId, id, msgId)) || answer('Oʻchiriladigan fasl yoʻq.', true);
     case 'sdq': return (await media.confirmSeasonDel(chatId, id, Number(args[2]), msgId)) || answer('Bu fasl allaqachon oʻchirilgan.', true);
     case 'sdx': return (await media.deleteSeason(chatId, id, Number(args[2]), msgId)) || answer('Bu fasl allaqachon oʻchirilgan.', true);
-    case 'm': return media.showManage(chatId, id);
-    case 'name': await setSession(userId, 'name', { id }); return send(chatId, 'Yangi nomini yozing.', { kb: [CANCEL] });
+    case 'm': return media.showManage(chatId, id, card);
+    case 'md': return editor.showList(chatId, userId, a, Number(args[2]) || 1, card);
+    case 'mi': return editor.showInfo(chatId, id, msgId);
+    case 'mv': return editor.showVideos(chatId, id, msgId);
+    case 'mp': return (await editor.showPoster(chatId, userId, id, msgId)) || answer('Media topilmadi.', true);
+    case 'psv': { const t = await getTitle(id); return t?.poster ? sendPhoto(chatId, t.poster, `🖼 <b>${esc(t.name)}</b>`, { kb: [[{ s: 'yopish', t: 'Yopish', d: 'x' }]] }) : answer('Afishasi yoʻq.', true); }
+    case 'fe': return (await editor.askField(chatId, userId, id, args[2], msgId)) || answer('Media topilmadi.', true);
+    case 'fv': { const d = need('field'); const v = args[2] === 'x' ? '-' : d?.opts?.[Number(args[2])]; return d?.id === id && v ? editor.saveField(chatId, userId, d, v, msgId) : answer(OLD, true); }
+    case 'name': {
+      const t = await getTitle(id);
+      if (!t) return answer('Media topilmadi.', true);
+      await setSession(userId, 'name', { id });
+      return ask(chatId, card, `✏️ Hozirgi nomi (nusxalab tahrirlang):\n<code>${esc(t.name)}</code>\n\nYangi nomini yozing.`, { kb: [CANCEL] });
+    }
     case 'info': case 'meta': {
       const t = await getTitle(id);
       if (!t) return answer('Media topilmadi.', true);
       await setSession(userId, 'meta', { id });
-      return send(chatId, `📝 <b>${esc(t.name)}</b>: maʼlumotlar\n\nQuyidagi andozani bosib nusxalang, toʻldiring va yuboring. Keraksiz qatorni oʻchirib tashlang, maydonni tozalash uchun <code>-</code> yozing.\n\n<pre>${esc(metaTemplate(t))}</pre>`, { kb: [CANCEL] });
+      return ask(chatId, card, `📝 <b>${esc(t.name)}</b>: maʼlumotlar\n\nQuyidagi andozani bosib nusxalang, toʻldiring va yuboring. Keraksiz qatorni oʻchirib tashlang, maydonni tozalash uchun <code>-</code> yozing.\n\n<pre>${esc(metaTemplate(t))}</pre>`, { kb: [CANCEL] });
     }
-    case 'epdel': await setSession(userId, 'epdel', { id }); return send(chatId, `Qaysi qism oʻchirilsin? Masalan: <code>${(await getTitle(id))?.parts ? '2-qism' : '1-fasl 5-qism'}</code>`, { kb: [CANCEL] });
+    case 'epdel': return (await editor.askEpDel(chatId, userId, id, Number(args[2]) || 0, Number(args[3]) || 1, msgId)) || answer('Oʻchiriladigan qism yoʻq.', true);
+    case 'edq': return (await editor.confirmEpDel(chatId, id, msgId)) || answer('Bu qism allaqachon oʻchirilgan.', true);
+    case 'edx': return (await editor.dropEpisode(chatId, userId, id, msgId)) || answer('Bu qism allaqachon oʻchirilgan.', true);
     case 'del': {
       const t = await getTitle(id);
       if (!t) return answer('Allaqachon oʻchirilgan.', true);
@@ -102,7 +145,7 @@ async function adminAction(q, args, answer) {
         kb: [[{ t: '🗑 Ha, oʻchirish', d: `a:delok:${id}`, style: 'danger' }, { t: 'Yoʻq', d: `a:m:${id}` }]],
       });
     }
-    case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [BACK] });
+    case 'delok': await media.deleteTitle(id); return edit(chatId, msgId, 'Oʻchirildi ✅', { kb: [[{ t: '⬅️ Medialar', d: 'a:md:all:1' }, ...BACK]] });
     case 'im': await clearSession(userId); return im.showImport(chatId, msgId);
     case 'imc': return im.askSource(chatId, userId, msgId);
     case 'imstop': await im.stopScan(id); await answer('Toʻxtatildi'); return im.showImport(chatId, msgId);
@@ -119,13 +162,13 @@ async function adminAction(q, args, answer) {
     case 'aio': await ai.toggleOk(id); return ai.showItem(chatId, id, Number(args[2]), msgId);
     case 'aik': await ai.setKind(id, args[2]); return ai.showItem(chatId, id, Number(args[3]), msgId);
     case 'aim': await ai.toggleMore(); return ai.showList(chatId, id, msgId);
-    case 'ain': return (await ai.askOriginal(chatId, userId, id)) || answer('Bu taklif eskirgan.', true);
+    case 'ain': return (await ai.askOriginal(chatId, userId, id, card)) || answer('Bu taklif eskirgan.', true);
     case 'aiw': return (await ai.askOriginals(chatId, userId)) || answer('Tekshirilmagani qolmagan.', true);
     case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai', Number(args[2]) || 0)) || answer('Bu taklif eskirgan.', true);
     case 'aiv': return (await ai.saveOne(chatId, id, msgId)) || answer('Bu taklif eskirgan.', true);
     case 'ais': return (await ai.saveAi(chatId, msgId)) || answer('Saqlanadigan taklif yoʻq.', true);
-    case 'alt': return (await askAlt(chatId, userId, id)) || answer('Media topilmadi.', true);
-    case 'dsc': return (await ai.askDescr(chatId, userId, id, 'manage')) || answer('Media topilmadi.', true);
+    case 'alt': return (await askAlt(chatId, userId, id, card)) || answer('Media topilmadi.', true);
+    case 'dsc': return (await ai.askDescr(chatId, userId, id, 'manage', 0, card)) || answer('Media topilmadi.', true);
     case 'iml': await im.openNames(chatId, userId); return answer('Roʻyxat tayyorlanmoqda…');
     case 'imo': return im.showNames(chatId, id, msgId);
     case 'imp': await im.pickName(id); return im.showNames(chatId, Number(args[2]), msgId);
@@ -144,7 +187,7 @@ async function adminAction(q, args, answer) {
     case 'bmt': return im.showMoveList(chatId, userId, a, Number(args[2]), msgId);
     case 'bmm': await media.setSection(Number(args[2]), a); await answer('Oʻtkazildi ✅'); return im.showMoveList(chatId, userId, a, Number(args[3]), msgId);
     case 'mt': return media.askSection(chatId, id, msgId);
-    case 'mts': await media.setSection(id, args[2]); await answer('Oʻtkazildi ✅'); return media.showManage(chatId, id, msgId);
+    case 'mts': await media.setSection(id, args[2]); await answer('Oʻtkazildi ✅'); return editor.showInfo(chatId, id, msgId, 'Boʻlimi almashdi ✅\n\n');
     case 'rp': await clearSession(userId); return report.showReport(chatId, msgId);
     case 'rpm': return report.showMedia(chatId, id, args[2] === '1', msgId);
     case 'rpl': return report.showLog(chatId, id, Number(args[2]) || 0, msgId);
@@ -176,8 +219,8 @@ async function adminAction(q, args, answer) {
     case 'okall': return (await autopost.approveAll(chatId, msgId)) || answer('Tayyor media yoʻq.', true);
     case 'wt': return media.showPending(chatId, id, msgId);
     case 'post': return media.askPost(chatId, userId, id);
-    case 'pst': await setSession(userId, 'poster', { id }); return send(chatId, '🖼 Afisha rasmini yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.', { kb: [CANCEL] });
-    case 'psx': await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
+    case 'pst': return (await editor.showPoster(chatId, userId, id, card)) || answer('Media topilmadi.', true); // eski tugma
+    case 'psx': await clearSession(userId); await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
     case 'pposter': {
       const t = await getTitle(id);
       return need('post_photo') && t?.poster ? media.previewPost(chatId, userId, { id, photo: t.poster }) : answer(OLD, true);
@@ -201,7 +244,8 @@ async function adminAction(q, args, answer) {
       const v = gateView(list);
       return send(chatId, v.text, { kb: v.kb });
     }
-    case 'chd': await manage.deleteChannel(id); await answer('Roʻyxatdan olindi'); return manage.showChannels(chatId, msgId);
+    case 'chd': return askSure(chatId, msgId, '🗑 Bu majburiy obunadan olib tashlansinmi?\n\nVaqtincha toʻxtatmoqchi boʻlsangiz, “Oʻchirib turish” kifoya.', ['🗑 Ha, olib tashlash', `a:chdx:${id}`], `a:chi:${id}`);
+    case 'chdx': await manage.deleteChannel(id); await answer('Roʻyxatdan olindi'); return manage.showChannels(chatId, msgId);
 
     case 'em': return manage.showEmojis(chatId, msgId);
     case 'eme': return manage.askEmoji(chatId, userId, a, msgId);
@@ -209,22 +253,28 @@ async function adminAction(q, args, answer) {
     case 'emg': return manage.showEmojiList(chatId, a, msgId);
     case 'emn': return manage.hideEmoji(chatId, userId, a);
     case 'emb': return manage.askEmojiBulk(chatId, userId, msgId);
-    case 'emr': await manage.resetEmoji(); return manage.showEmojis(chatId, msgId);
+    case 'emr': return askSure(chatId, msgId, '↩️ <b>Hamma emoji asliga qaytarilsinmi?</b>\n\nSiz qoʻygan premium emojilar oʻchib ketadi.', ['↩️ Ha, qaytarish', 'a:emrx'], 'a:em');
+    case 'emrx': await manage.resetEmoji(); return manage.showEmojis(chatId, msgId);
 
     case 'rq': return showRequests(chatId, msgId);
     case 'rqd': await closeRequest(id); return showRequests(chatId, msgId);
 
     case 'ad': return manage.showAdmins(chatId, msgId);
     case 'ada': return manage.askAdmin(chatId, userId, msgId);
-    case 'add_x': await manage.removeAdmin(id); await answer('Olib tashlandi'); return manage.showAdmins(chatId, msgId);
+    case 'add_x': return askSure(chatId, msgId, '👥 Bu odam adminlikdan olib tashlansinmi?', ['🗑 Ha, olib tashlash', `a:adx:${id}`], 'a:ad');
+    case 'adx': await manage.removeAdmin(id); await answer('Olib tashlandi'); return manage.showAdmins(chatId, msgId);
 
     case 'set': return manage.showSettings(chatId, msgId);
+    case 'sk': return manage.showLook(chatId, msgId);
+    case 'sz': await clearSession(userId); return manage.showStore(chatId, msgId);
+    case 'cp': return (await copy.startCopy(chatId, msgId)) || answer('Koʻchiriladigan video yoʻq yoki koʻchirish allaqachon ketyapti.', true);
+    case 'cps': return copy.stopCopy();
     case 'setc': return manage.askSettingChannel(chatId, userId, a, msgId);
     case 'sp': await setSession(userId, 'start_photo'); return edit(chatId, msgId, '🖼 <b>Start rasmi</b>\n\n/start bosilganda chiqadigan rasmni yuboring. Eng chiroylisi: keng (gorizontal) banner.', { kb: [CANCEL] });
-    case 'spx': await manage.setStartLook({ photo: null }); await answer('Rasm olib tashlandi'); return manage.showSettings(chatId, msgId);
+    case 'spx': await manage.setStartLook({ photo: null }); await answer('Rasm olib tashlandi'); return manage.showLook(chatId, msgId);
     case 'pg': if (!Object.hasOwn(PAGES, a)) return null; await setSession(userId, 'page_text', { key: a }); return edit(chatId, msgId, `✏️ <b>${PAGES[a]}</b>\n\nHozir:\n${esc(await getSetting(a) || (a === 'help' ? DEFAULT_HELP : 'yozilmagan, tugmasi koʻrinmaydi'))}\n\nYangi matnni yozing (900 belgigacha). Oʻchirish uchun <code>-</code> yuboring.`, { kb: [CANCEL] });
     case 'st': await setSession(userId, 'start_text'); return edit(chatId, msgId, `✏️ <b>Start matni</b>\n\nSalomlashishdan keyin chiqadigan matnni yozing (400 belgigacha).\n\nHozirgisi:\n<i>${esc((await manage.startLook()).text || DEFAULT_START)}</i>`, { kb: [CANCEL] });
-    case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showSettings(chatId, msgId);
+    case 'stx': await manage.setStartLook({ text: null }); await answer('Asl matn qaytarildi'); return manage.showLook(chatId, msgId);
     case 'sv': await clearSession(userId); return home(chatId, q.from);
     case 'prot': await setSetting('protect', a === '1' || null); await answer(a === '1' ? 'Himoya yoqildi 🔒' : 'Himoya oʻchirildi'); return manage.showSettings(chatId, msgId);
     case 'sn': return manage.showSoon(chatId, msgId);
@@ -233,10 +283,10 @@ async function adminAction(q, args, answer) {
     case 'bns': return manage.askBanner(chatId, userId, a, msgId);
     case 'bnx': await manage.setBanner(a, null); await answer('Olib tashlandi'); return manage.showBanners(chatId, msgId);
     case 'bkp': {
-      const n = await makeBackup();
+      const n = await backupAll();
       return answer(n == null ? 'Avval zaxira kanalni belgilang.' : 'Zaxira kanalga yuborildi ✅', n == null);
     }
-    case 'rst': await setSession(userId, 'restore'); return edit(chatId, msgId, '♻️ <b>Tiklash</b>\n\nZaxira kanaldagi oxirgi .json faylni shu yerga yuboring. Bor narsalar oʻchmaydi.', { kb: [CANCEL] });
+    case 'rst': await setSession(userId, 'restore'); return edit(chatId, msgId, '♻️ <b>Tiklash</b>\n\nZaxira kanaldagi oxirgi .json fayllarni bittadan yuboring: avval katalog, keyin qismlar va odamlar. Bor narsalar oʻchmaydi.', { kb: [CANCEL] });
     default: return null;
   }
 }
@@ -312,6 +362,9 @@ export default async function (q) {
     else if (cmd === 'eg') await pageEpisodes(chatId, msgId, userId, n[0], args[1] === undefined ? null : n[1]);
     else if (cmd === 'ef') await showSeasons(chatId, msgId, n[0]);
     else if (cmd === 'qs') await switchQuality(chatId, msgId, userId, args[0], n[1], n[2]);
+    else if (cmd === 'g') await showGenres(chatId, args[0], msgId);
+    else if (cmd === 'gl') await showGenre(chatId, args[0], args[1], n[2], msgId);
+    else if (cmd === 'sm') await showSimilar(chatId, n[0]);
     else if (cmd === 'x') await remove(chatId, msgId);
     else if (cmd === 'home' && args[0] === 'e') await home(chatId, q.from, q.message);
     else if (cmd === 'home') {

@@ -1,6 +1,6 @@
 import { db, kv, tasks } from 'sdk';
 import { cut, esc, norm, nowSec } from '../util.js';
-import { send } from '../tg.js';
+import { ask as askIn, send } from '../tg.js';
 import { clearSession, setSession } from '../store.js';
 import { otherNames } from '../sources.js';
 import { altList } from '../search.js';
@@ -69,11 +69,11 @@ export async function resumeAlt() {
 export const resetAlt = (ids) => db.run('UPDATE titles SET alt = NULL WHERE alt_by = 0 AND id IN (SELECT value FROM json_each(:j))', { ':j': JSON.stringify(ids) });
 
 // ---------- Boshqarish: qoʻlda ----------
-export async function askAlt(chatId, userId, id) {
+export async function askAlt(chatId, userId, id, msgId = null) {
   const t = await db.get('SELECT name, alt FROM titles WHERE id = :i', { ':i': id });
   if (!t) return null;
   await setSession(userId, 'alt', { id });
-  await send(chatId, `🔎 <b>${esc(t.name)}</b>: boshqa nomlari\n\nShu nomlar bilan qidirilsa ham topiladi. Hammasini har qatorda bittadan yozib yuboring. Tozalash uchun <code>-</code> yuboring.${t.alt ? `\n\nHozirgilari (nusxalab tahrirlang):\n<pre>${esc(altList(t.alt).join('\n'))}</pre>` : ''}`, { kb: [CANCEL] });
+  await askIn(chatId, msgId, `🔎 <b>${esc(t.name)}</b>: boshqa nomlari\n\nShu nomlar bilan qidirilsa ham topiladi. Hammasini har qatorda bittadan yozib yuboring. Tozalash uchun <code>-</code> yuboring.${t.alt ? `\n\nHozirgilari (nusxalab tahrirlang):\n<pre>${esc(altList(t.alt).join('\n'))}</pre>` : ''}`, { kb: [CANCEL] });
   return true;
 }
 export async function gotAlt(userId, id, text) {

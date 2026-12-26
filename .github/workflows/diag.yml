@@ -48,6 +48,7 @@ jobs:
           q "SELECT 'topcache' AS topcache, (k.expires_at - unixepoch()) / 60 AS leftmin, (SELECT group_concat(json_extract(j.value, '\$.id') || ':' || json_extract(j.value, '\$.n'), ' ') FROM json_each(k.value) j) AS l FROM kv k WHERE k.key = 'c:top2'"
           q "SELECT 'topwho' AS topwho, count(DISTINCT user_id) AS people, count(*) AS n, max(c) AS maxper FROM (SELECT user_id, count(*) OVER (PARTITION BY user_id) AS c FROM views WHERE created_at > unixepoch() - 10800)"
           q "SELECT 'panel' AS panel, (SELECT value FROM settings WHERE key = 'protect') AS protect, (SELECT count(*) FROM admins) AS admins, (SELECT count(*) FROM admin_log) AS log, (SELECT count(*) FROM alerts) AS alerts, (SELECT count(*) FROM media_uids) AS uids, (SELECT max(burst_n) FROM users) AS maxburst, (SELECT count(*) FROM users) AS users"
+          q "SELECT 'tartib' AS tartib, (SELECT count(*) FROM titles WHERE coalesce(country, '') = '') AS nocountry, (SELECT count(*) FROM titles WHERE name GLOB '*[oOgG][''’‘]*') AS apost, (SELECT sum(length(descr)) FROM titles) AS dlen, (SELECT sum(length(descr)) FROM ready) AS rlen, (SELECT count(*) FROM users WHERE last_ep IS NOT NULL) AS lastep, (SELECT count(*) FROM favorites) AS fav, (SELECT count(*) FROM requests) AS req, (SELECT count(*) FROM settings WHERE key = 'storage') AS storage, (SELECT count(*) FROM users) AS users"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Majburiy obuna holati (nom va havolalarsiz)
         env:

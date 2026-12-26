@@ -5,12 +5,14 @@ import { deepLink, edit, mediaOf, remove, send, sendPhoto } from '../tg.js';
 import { clearSession, getSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
 import { logAdmin } from '../audit.js';
-import { altList, findTitles } from '../search.js';
+import { findTitles } from '../search.js';
 import { postText, toChannel } from '../post.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { levelName, lv, pick, pxFor, writeQuality } from '../quality.js';
 import { addFilmFile, askLevel, askMore } from './quality.js';
 import { getReady, matchReady, offerReady, useReady } from './ready.js';
+import { showInfo, showVideos } from './edit.js';
+import { noteNew } from '../notify.js';
 import { BACK, CANCEL } from './panel.js';
 
 const TEXT_LIMIT = 120;
@@ -370,6 +372,8 @@ async function placeInbox(chatId, userId, s, prefix) {
     ...(rows.some((r) => r.cover) ? [['UPDATE titles SET poster = :p WHERE id = :t AND poster IS NULL', { ':t': s.titleId, ':p': rows.find((r) => r.cover).cover }]] : []),
     ...rows.map((r) => ['DELETE FROM inbox WHERE id = :id', { ':id': r.id }]),
   ]);
+  const had = new Set(eps.map((e) => e.number));
+  if (!owner.pending) await noteNew(owner.id, s.season, mains.map((p) => p.n).filter((n) => !had.has(n)));
   // Tugatishda sifati shu qismlar uchun soʻraladi
   s.nums = [...new Set([...(s.nums || []), ...mains.map((p) => p.n)])];
   await db.run("UPDATE sessions SET data = json_set(data, '$.nums', json(:n)), updated_at = :now WHERE user_id = :u AND step = 'add_ep' AND json_extract(data, '$.titleId') = :t AND json_extract(data, '$.season') = :s", { ...args, ':n': JSON.stringify(s.nums), ':u': userId, ':now': nowSec() });
@@ -461,20 +465,17 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
   const need = t.pending ? lacks(t, n) : [];
   const wait = !t.pending ? '' : `⏳ <b>Tasdiqlanmagan:</b> foydalanuvchilarga koʻrinmaydi.\n${need.length ? `Yetishmayapti: <b>${need.join(', ')}</b>. Toʻldirsangiz, tasdiqlash tugmasi chiqadi.` : 'Tekshirib chiqing va tasdiqlang.'}\n\n`;
-  const text = `${prefix}${wait}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}${t.alt ? `\nBoshqa nomlari: ${esc(cut(altList(t.alt).join(', '), 300))}` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
+  const eps = t.multi ? ` · ${t.parts ? '' : `${n ? (await seasonRows(id)).length : 0} fasl, `}${fmt(n)} qism` : t.px ? ` · ${t.px}p` : '';
+  const miss = [...FIELDS.filter((f) => !t[f.col]).map((f) => f.label), ...(t.pending || t.poster ? [] : ['Afisha']), ...(t.pending || t.descr ? [] : ['Tavsif'])];
+  const text = `${prefix}${wait}${metaCard(t)}\n\n${TYPES[t.type].many}${eps} · ${fmt(t.views)} marta koʻrilgan\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)${miss.length ? `\n⚠️ Yozilmagan: ${miss.join(', ')}` : ''}`;
   const view = {
     kb: [
       t.pending && !need.length ? [{ t: '✅ Tasdiqlash va botga joylash', d: `a:okt:${id}`, style: 'success' }] : [],
-      [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
-      t.multi && !t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [{ t: `➕ ${t.multi ? 'Qism' : 'Davomini (2-qism)'} qoʻshish`, d: `a:pa:${id}` }],
-      t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }, ...(!t.parts && n ? [{ t: '🗑 Faslni oʻchirish', d: `a:sdl:${id}` }] : [])] : [],
-      [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
-      t.multi && !n ? [] : [{ t: '🎞 Sifat qoʻshish', d: `a:qm:${id}` }],
-      [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
-      [{ t: '🤖 Asl nomi yoki IMDb boʻyicha toʻldirish', d: `a:ain:${id}` }],
-      t.pending ? [] : [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
+      need.length ? [...(t.descr ? [] : [{ t: '📖 Tavsif yozish', d: `a:dsc:${id}`, style: 'success' }]), ...(t.poster ? [] : [{ t: '🖼 Afisha qoʻshish', d: `a:mp:${id}`, style: 'success' }])] : [],
+      [{ t: '✏️ Maʼlumotlari', d: `a:mi:${id}` }, { t: t.multi ? '🎞 Fasl va qismlar' : '🎞 Video', d: `a:mv:${id}` }],
+      [...(t.pending && !t.poster ? [] : [{ t: '🖼 Afisha', d: `a:mp:${id}` }]), ...(t.pending ? [] : [{ t: '📢 Kanalga post', d: `a:post:${id}` }])],
       [{ t: '👁 Koʻrish', d: `t:${id}:k` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
-      BACK,
+      [t.pending ? { t: '⬅️ Tasdiq kutayotganlar', d: 'a:wt:1' } : { t: '⬅️ Medialar', d: 'a:md:all:1' }, ...BACK],
     ],
   };
   return msgId ? edit(chatId, msgId, text, view) : send(chatId, text, view);
@@ -484,7 +485,7 @@ export async function askSection(chatId, id, msgId) {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   return edit(chatId, msgId, `🗂 <b>${esc(t.name)}</b>\n\nHozir: ${TYPES[t.type].many}. Qaysi boʻlimga oʻtkazamiz?`, {
-    kb: [...chunk(Object.entries(TYPES).filter(([k]) => k !== t.type).map(([k, v]) => ({ s: v.slot, t: v.many, d: `a:mts:${id}:${k}` })), 2), [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]],
+    kb: [...chunk(Object.entries(TYPES).filter(([k]) => k !== t.type).map(([k, v]) => ({ s: v.slot, t: v.many, d: `a:mts:${id}:${k}` })), 2), [{ t: '⬅️ Orqaga', d: `a:mi:${id}` }]],
   });
 }
 export async function setSection(id, type) {
@@ -500,7 +501,7 @@ export async function renameTitle(chatId, id, name) {
   const clean = cut(name.replace(/\s+/g, ' ').trim(), TEXT_LIMIT);
   if (!norm(clean)) return false;
   await db.run('UPDATE titles SET name = :n, search = :s WHERE id = :id', { ':n': clean, ':s': norm(clean), ':id': id });
-  await showManage(chatId, id, null, 'Nomi oʻzgardi ✅\n\n');
+  await showInfo(chatId, id, null, 'Nomi oʻzgardi ✅\n\n');
   return true;
 }
 // Davlati, Tarjima, Yili, Sifati, Janri. Faqat yozilgan maydonlar oʻzgaradi.
@@ -514,7 +515,7 @@ async function applyMeta(id, meta) {
 export const setMeta = (id, text) => applyMeta(id, parseMeta(text));
 export async function deleteTitle(id) {
   await db.run('UPDATE ready SET title_id = NULL WHERE title_id = :id', { ':id': id }); // tayyor posti yana kutadi
-  await db.batch([['episodes', 'title_id'], ['extra_files', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]
+  await db.batch([['episodes', 'title_id'], ['extra_files', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['ratings', 'title_id'], ['ai_items', 'title_id'], ['media_uids', 'title_id'], ['titles', 'id']]
     .map(([tbl, col]) => [`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id }]));
 }
 // ---------- Faslni oʻchirish ----------
@@ -523,7 +524,7 @@ export async function askSeasonDel(chatId, id, msgId, prefix = '') {
   const rows = t?.multi && !t.parts ? await seasonRows(id) : [];
   if (!rows.length) return null;
   return edit(chatId, msgId, `${prefix}🗑 <b>${esc(t.name)}</b>\n\nQaysi fasl oʻchirilsin?`, {
-    kb: [...chunk(rows.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:sdq:${id}:${r.season}` })), 2), [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]],
+    kb: [...chunk(rows.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:sdq:${id}:${r.season}` })), 2), [{ t: '⬅️ Orqaga', d: `a:mv:${id}` }]],
   });
 }
 export async function confirmSeasonDel(chatId, id, season, msgId = null) {
@@ -542,7 +543,7 @@ export async function deleteSeason(chatId, id, season, msgId) {
   if (!r.rowsAffected) return null;
   await db.run('DELETE FROM extra_files WHERE title_id = :t AND ep_id > 0 AND ep_id NOT IN (SELECT id FROM episodes WHERE title_id = :t)', { ':t': id });
   await writeQuality(id);
-  return showManage(chatId, id, msgId, `${season}-fasl oʻchirildi ✅ (${fmt(r.rowsAffected)} ta qism)\n\n`);
+  return showVideos(chatId, id, msgId, `${season}-fasl oʻchirildi ✅ (${fmt(r.rowsAffected)} ta qism)\n\n`);
 }
 // "2-fasl 5-qism", "2 5" yoki "5"
 export async function deleteEpisode(titleId, text) {
@@ -557,7 +558,7 @@ export async function deleteEpisode(titleId, text) {
 // ---------- Kanalga post ----------
 export async function askPost(chatId, userId, id) {
   if (!(await getSetting('post'))) {
-    return send(chatId, 'Avval post kanalini belgilang: Panel → Sozlamalar → Post kanali.', { kb: [BACK] });
+    return send(chatId, 'Avval post kanalini belgilang.', { kb: [[{ t: '📢 Kanalni belgilash', d: 'a:setc:post' }], BACK] });
   }
   await setSession(userId, 'post_photo', { id });
   const t = await getTitle(id);

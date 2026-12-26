@@ -37,7 +37,7 @@ export const EMOJI_SLOTS = {
   kanal: ['📢', 'Kanal tugmasi'],
   ok: ['✅', 'Tasdiq'],
   ulash: ['↗️', 'Ulashish'],
-  kormoq: ['🔖', 'Koʻrmoqchiman'],
+  kormoq: ['🔖', 'Saqlash'],
   baho: ['⭐', 'Baholash'],
   menyu: ['🏠', 'Asosiy menyu'],
   fasl: ['🎥', 'Fasl tugmasi'],

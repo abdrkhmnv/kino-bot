@@ -8,7 +8,9 @@ import { logAdmin } from '../audit.js';
 import { parseRef } from '../links.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { BANNER_SLOTS, banners, soonSections } from '../catalog.js';
-import { BACK, CANCEL } from './panel.js';
+import { isClosed } from '../closed.js';
+import { lackCopies } from './copy.js';
+import { BACK, CANCEL, HUB } from './panel.js';
 
 // ---------- Kanalni aniqlash: @username yoki kanaldan forward ----------
 async function resolveChannel(message, needPost) {
@@ -42,7 +44,7 @@ export async function showChannels(chatId, msgId) {
     : 'Hali hech narsa yoʻq, bot hammaga ochiq.');
   const kb = [
     ...rows.map((c) => [{ t: `${c.active ? '🟢' : '⚪️'} ${KIND_ICON[c.kind]} ${cut(c.title, 26)}: +${fmt(c.joins)}`, d: `a:chi:${c.id}` }]),
-    [{ t: '➕ Qoʻshish', d: 'a:cha' }], rows.some((c) => c.active) ? [{ t: '👁 Odamlarga koʻrinishi', d: 'a:chv' }] : [], BACK,
+    [{ t: '➕ Qoʻshish', d: 'a:cha' }], rows.some((c) => c.active) ? [{ t: '👁 Odamlarga koʻrinishi', d: 'a:chv' }] : [], HUB.k,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -140,7 +142,7 @@ export async function showEmojis(chatId, msgId) {
     ...chunk(Object.entries(EMOJI_SLOTS).map(([s, [, t]]) => ({ s, t, d: `a:eme:${s}` })), 2),
     [{ t: LIST_NAMES.u, d: 'a:emg:u' }], [{ t: LIST_NAMES.a, d: 'a:emg:a' }],
     [{ t: '⚡ Bir nechtasini birdaniga', d: 'a:emb' }],
-    n ? [{ t: '↩️ Hammasini asliga qaytarish', d: 'a:emr' }] : [], BACK,
+    n ? [{ t: '↩️ Hammasini asliga qaytarish', d: 'a:emr' }] : [], HUB.look,
   ];
   const text = `✨ <b>Emojilar</b>\n\nQaysi birini almashtiramiz? Hozir ${n} tasi almashtirilgan.\n\nOddiy emoji ham, premium emoji ham qoʻysa boʻladi.`;
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
@@ -260,24 +262,46 @@ export async function removeAdmin(id) {
 
 // ---------- Sozlamalar ----------
 export async function showSettings(chatId, msgId) {
-  const st = await getSetting('storage');
-  const post = await getSetting('post');
-  const look = await startLook();
   const protect = await getSetting('protect');
-  const text = `⚙️ <b>Sozlamalar</b>\n\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : 'belgilanmagan'}\nYopiq kanal. Har bir fayl nusxasi va har kuni katalog roʻyxati shu yerga tushadi.\n\n📢 Post kanali: ${post ? `<b>${esc(post.title)}</b>` : 'belgilanmagan'}\n“Botda koʻrish” tugmali postlar shu yerga chiqadi.\n\n🖼 Start: ${look.photo ? 'rasm bor' : 'rasmsiz'}, ${look.text ? 'oʻz matningiz' : 'asl matn'}.\n\n${protect ? '🔒 Himoya yoqilgan: videolarni uzatib ham, saqlab ham boʻlmaydi.' : '🔓 Himoya oʻchiq: videolarni uzatish va saqlash mumkin.'}`;
+  const closed = await isClosed();
+  const st = await getSetting('storage');
+  const text = `⚙️ <b>Sozlamalar</b>\n\n${closed ? '🔒 Bot yopiq' : '🟢 Bot ochiq'}\n${protect ? '🔒 Himoya yoqilgan: videolarni uzatib ham, saqlab ham boʻlmaydi.' : '🔓 Himoya oʻchiq: videolarni uzatish va saqlash mumkin.'}\n🗄 Zaxira kanal: ${st ? `<b>${esc(st.title)}</b>` : '⚠️ ulanmagan'}`;
   const kb = [
+    [{ t: '🎨 Koʻrinish va matnlar', d: 'a:sk' }],
+    [{ t: `🗄 Zaxira${st ? '' : ' ⚠️'}`, d: 'a:sz' }],
     [protect ? { t: '🔓 Uzatish va saqlashga ruxsat berish', d: 'a:prot:0' } : { t: '🔒 Uzatish va saqlashni taqiqlash', d: 'a:prot:1' }],
-    [{ t: '🗄 Zaxira kanalni belgilash', d: 'a:setc:storage' }],
-    [{ t: '📢 Post kanalini belgilash', d: 'a:setc:post' }],
+    [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }], BACK,
+  ];
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+// Foydalanuvchi koʻradigan hamma narsa: rasmlar, matnlar, emojilar
+export async function showLook(chatId, msgId) {
+  const look = await startLook();
+  const text = `🎨 <b>Koʻrinish va matnlar</b>\n\n🖼 Start: ${look.photo ? 'rasm bor' : 'rasmsiz'}, ${look.text ? 'oʻz matningiz' : 'asl matn'}.`;
+  const kb = [
+    [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
     [{ t: '🖼 Start rasmi', d: 'a:sp' }, { t: '✏️ Start matni', d: 'a:st' }],
     look.photo || look.text ? [
       ...(look.photo ? [{ t: '🗑 Rasmni olib tashlash', d: 'a:spx' }] : []),
       ...(look.text ? [{ t: '↩️ Asl matn', d: 'a:stx' }] : []),
     ] : [],
-    [{ t: '👁 /start qanday koʻrinadi', d: 'a:sv' }],
     [{ t: '✏️ Yordam matni', d: 'a:pg:help' }, { t: '✏️ Donat matni', d: 'a:pg:donat' }],
-    [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }, { t: '⏳ “Tez orada” boʻlimlari', d: 'a:sn' }],
-    [{ t: '💾 Hozir zaxiralash', d: 'a:bkp' }, { t: '♻️ Tiklash', d: 'a:rst' }], BACK,
+    [{ t: '🖼 Boʻlim rasmlari', d: 'a:bn' }, { t: '⏳ “Tez orada”', d: 'a:sn' }],
+    [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🎨 CineGo toʻplami', d: 'a:br' }], HUB.set,
+  ];
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
+}
+export async function showStore(chatId, msgId, prefix = '') {
+  const st = await getSetting('storage');
+  const lack = await lackCopies();
+  const run = (await getSetting('copy'))?.on;
+  const text = `${prefix}🗄 <b>Zaxira</b>\n\nKanal: ${st ? `<b>${esc(st.title)}</b>` : '⚠️ ulanmagan'}\nNusxasi yoʻq videolar: <b>${fmt(lack)}</b> ta\n\n${st
+    ? `Har bir yangi video va har kecha katalog hamda foydalanuvchilar roʻyxati shu kanalga tushadi.${run ? '\n\n📦 Eski videolar koʻchirilmoqda.' : lack ? '\n\nEski videolarni ham koʻchirib qoʻying: bot bloklansa, qayta yuklash kerak boʻlmaydi.' : ''}`
+    : 'Bot bloklansa, videolar va foydalanuvchilar roʻyxati shu kanaldan tiklanadi. Yangi <b>yopiq</b> kanal oching va ulang.'}`;
+  const kb = [
+    [{ t: st ? '🗄 Kanalni almashtirish' : '🗄 Zaxira kanalni ulash', d: 'a:setc:storage', ...(st ? {} : { style: 'success' }) }],
+    st && run ? [{ t: '⏹ Koʻchirishni toʻxtatish', d: 'a:cps', style: 'danger' }] : st && lack ? [{ t: `📦 Eski videolarni koʻchirish (${fmt(lack)})`, d: 'a:cp', style: 'success' }] : [],
+    st ? [{ t: '💾 Roʻyxatni hozir saqlash', d: 'a:bkp' }] : [], [{ t: '♻️ Zaxiradan tiklash', d: 'a:rst' }], HUB.set,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -286,7 +310,7 @@ export async function showSoon(chatId, msgId) {
   const soon = await soonSections();
   const kb = [
     ...chunk(Object.entries(TYPES).map(([k, v]) => ({ s: v.slot, t: `${v.many}: ${soon[k] ? '⏳ tez orada' : 'ochiq'}`, d: `a:snt:${k}` })), 1),
-    [{ t: '⬅️ Sozlamalar', d: 'a:set' }],
+    HUB.look,
   ];
   return edit(chatId, msgId, '⏳ <b>“Tez orada” boʻlimlari</b>\n\nBelgilangan boʻlim ochilsa, roʻyxat oʻrniga “Tez orada qoʻshiladi!” xabari chiqadi. Almashtirish uchun ustiga bosing.', { kb });
 }
@@ -303,7 +327,7 @@ export async function showBanners(chatId, msgId, prefix = '') {
   const text = `${prefix}🖼 <b>Boʻlim rasmlari</b>\n\nBoʻlim ochilganda roʻyxat tepasida chiqadi. <b>Umumiy</b> rasm qoʻysangiz, u rasmi yoʻq hamma boʻlimlarda chiqadi. Rasmi bor boʻlimlarda ✅ turadi.`;
   const kb = [
     ...chunk(Object.entries(BANNER_SLOTS).map(([s, t]) => ({ s: s === 'umumiy' ? undefined : s, t: `${b[s] ? '✅ ' : ''}${t}`, d: `a:bns:${s}` })), 2),
-    [{ t: '⬅️ Sozlamalar', d: 'a:set' }],
+    HUB.look,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -338,7 +362,11 @@ export async function askSettingChannel(chatId, userId, key, msgId) {
 export async function gotSettingChannel(chatId, userId, message, key) {
   const { chat, error } = await resolveChannel(message, true);
   if (error) return send(chatId, error, { kb: [CANCEL] });
+  const old = await getSetting(key);
   await setSetting(key, { id: chat.id, title: chat.title });
   await clearSession(userId);
-  return showSettings(chatId);
+  if (key === 'post') return send(chatId, `📢 Postlar endi <b>${esc(chat.title)}</b> kanaliga chiqadi ✅`, { kb: [[{ t: '📢 Avtopost', d: 'a:ap' }], BACK] });
+  // Nusxalar raqami eski kanalniki: yangi kanalda ular boshqa xabarga toʻgʻri kelib qolmasin
+  if (old && old.id !== chat.id) await db.batch(['titles', 'episodes', 'extra_files'].map((t) => [`UPDATE ${t} SET storage_msg_id = NULL WHERE storage_msg_id IS NOT NULL`, {}]));
+  return showStore(chatId, null, 'Zaxira kanal ulandi ✅\n\n');
 }

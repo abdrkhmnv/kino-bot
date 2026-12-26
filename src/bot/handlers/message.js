@@ -3,7 +3,7 @@ import { loadEmojis, mediaOf, send } from '../lib/tg.js';
 import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, touchUser } from '../lib/store.js';
 import { gateView, missingChannels } from '../lib/gate.js';
 import { closedScreen, isClosed } from '../lib/closed.js';
-import { cut, esc, idOf } from '../lib/util.js';
+import { cut, esc, idOf, startArg } from '../lib/util.js';
 import { dropOldMenu, getTitle, home, menuKey, openSection, openTitle } from '../lib/catalog.js';
 import { search } from '../lib/search.js';
 import * as report from '../lib/admin/report.js';
@@ -16,6 +16,7 @@ import { CANCEL, showPanel } from '../lib/admin/panel.js';
 import { setAdminMenu } from '../lib/commands.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
 import * as media from '../lib/admin/media.js';
+import * as editor from '../lib/admin/edit.js';
 import * as ai from '../lib/admin/ai.js';
 import { gotReady } from '../lib/admin/ready.js';
 import * as quality from '../lib/admin/quality.js';
@@ -74,10 +75,12 @@ async function adminStep(message, text, session) {
     case 'imdb': await needText(() => gotImdb(chatId, userId, text)); return true;
     case 'ap_main': await needText(() => autopost.gotMain(chatId, userId, text)); return true;
     case 'ap_lang': await needText(() => autopost.gotLang(chatId, userId, text)); return true;
-    case 'alt': await needText(async () => { await gotAlt(userId, data.id, text); await media.showManage(chatId, data.id, null, 'Boshqa nomlari saqlandi ✅\n\n'); }); return true;
+    case 'find': if (!text || text.startsWith('/')) break; await editor.findList(chatId, text); return true;
+    case 'field': await needText(async () => (await editor.saveField(chatId, userId, data, text)) || send(chatId, editor.FIELD_ERR[data.col] || 'Tushunmadim, boshqacha yozib koʻring.', { kb: [CANCEL] })); return true;
+    case 'alt': await needText(async () => { await gotAlt(userId, data.id, text); await editor.showInfo(chatId, data.id, null, 'Boshqa nomlari saqlandi ✅\n\n'); }); return true;
     case 'descr': await needText(async () => {
       await ai.gotDescr(chatId, userId, data, text);
-      if (data.from !== 'ai') await media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');
+      if (data.from !== 'ai') await ((await getTitle(data.id))?.pending ? media.showManage : editor.showInfo)(chatId, data.id, null, 'Saqlandi ✅\n\n');
     }); return true;
     case 'im_ch': await im.gotSource(chatId, userId, message); return true;
     case 'im_names': await needText(() => im.gotNames(chatId, userId, text)); return true;
@@ -90,7 +93,7 @@ async function adminStep(message, text, session) {
       const done = await media.setMeta(data.id, text);
       if (!done) return send(chatId, 'Hech bir maydon topilmadi. Har bir qator <code>Davlati: AQSH</code> koʻrinishida boʻlsin.', { kb: [CANCEL] });
       await clearSession(userId);
-      return media.showManage(chatId, data.id, null, 'Saqlandi ✅\n\n');
+      return editor.showInfo(chatId, data.id, null, 'Saqlandi ✅\n\n');
     }); return true;
     case 'epdel': await needText(async () => {
       const only = /^\s*(\d+)\s*-?\s*(?:fasl|mavsum|sezon)\s*$/i.exec(text); // faqat fasl yozilsa, butun fasl soʻraladi
@@ -98,7 +101,7 @@ async function adminStep(message, text, session) {
       const done = await media.deleteEpisode(data.id, text);
       if (!done) return send(chatId, 'Bunday qism topilmadi. Masalan: 1-fasl 5-qism', { kb: [CANCEL] });
       await clearSession(userId);
-      return media.showManage(chatId, data.id, null, `${done}\n\n`);
+      return editor.showVideos(chatId, data.id, null, `${done}\n\n`);
     }); return true;
     case 'post_photo':
       if (message.photo) await media.previewPost(chatId, userId, { id: data.id, photo: message.photo[message.photo.length - 1].file_id, text: cut(message.caption || '', 900) });
@@ -136,7 +139,7 @@ async function adminStep(message, text, session) {
       await setSetting(data.key, text === '-' ? null : cut(text, 900));
       await clearSession(userId);
       await send(chatId, 'Saqlandi ✅');
-      await manage.showSettings(chatId);
+      await manage.showLook(chatId);
     }); return true;
     case 'start_text':
       if (!text) { await send(chatId, 'Matn yozing.', { kb: [CANCEL] }); return true; }
@@ -146,12 +149,11 @@ async function adminStep(message, text, session) {
       await home(chatId, message.from);
       return true;
     case 'restore': {
-      if (!message.document) { await send(chatId, 'Zaxira kanaldagi .json faylni yuboring.', { kb: [CANCEL] }); return true; }
+      if (!message.document) { await send(chatId, 'Zaxira kanaldagi .json fayllardan birini yuboring.', { kb: [CANCEL] }); return true; }
       try {
         const r = await restoreBackup(message.document.file_id);
-        await clearSession(userId);
         await loadEmojis(true);
-        await send(chatId, `Tiklandi ✅\nMedia: ${r.titles}, qismlar: ${r.episodes}`);
+        await send(chatId, `Tiklandi ✅\n${r}\n\nYana zaxira fayli boʻlsa (katalog, qismlar, odamlar), shu yerga yuboring.`, { kb: [[{ t: '✅ Tugatdim', d: 'a:sz' }]] });
       } catch (e) { await send(chatId, `Tiklanmadi: ${esc(e?.description || e?.message)}`, { kb: [CANCEL] }); }
       return true;
     }
@@ -209,7 +211,7 @@ export default async function (message) {
       const missing = await missingChannels(userId);
       if (missing.length) {
         // Havola bilan kelgan boʻlsa, obunadan keyin aynan oʻsha media ochiladi
-        if (cmd === '/start') await setSession(userId, 'gate', { code: /^\d{1,9}$/.test(arg || '') ? arg : null });
+        if (cmd === '/start') await setSession(userId, 'gate', { code: startArg(arg).id ? /^\d+/.exec(arg)[0] : null });
         const v = gateView(missing);
         return await send(chatId, v.text, { kb: v.kb });
       }
@@ -218,7 +220,7 @@ export default async function (message) {
 
     if (cmd === '/start') {
       // Havola bilan kelgan boʻlsa, start xabarisiz toʻgʻridan-toʻgʻri oʻsha serial yoki kino ochiladi
-      const direct = /^\d{1,9}$/.test(arg || '') ? idOf(arg) : null;
+      const direct = startArg(arg).id;
       if (direct && await getTitle(direct)) return void await openTitle(chatId, userId, direct);
       if (!isNew) await dropOldMenu(chatId);
       await home(chatId, message.from);
@@ -234,7 +236,7 @@ export default async function (message) {
     if (await search(chatId, userId, text)) return;
     const q = cut(text.replace(/\s+/g, ' '), 80);
     await setSession(userId, 'miss', { q });
-    await send(chatId, `<b>${esc(q)}</b> topilmadi. Boshqacha yozib koʻring yoki soʻrov qoldiring, adminlar koʻradi.`, { kb: [[{ t: '🙋 Soʻrov qoldirish', d: 'rq' }]] });
+    await send(chatId, `<b>${esc(q)}</b> hali botda yoʻq. Asl nomini yozib koʻring yoki soʻrov qoldiring: qoʻshilsa, xabar beramiz.`, { kb: [[{ t: '🙋 Soʻrov qoldirish', d: 'rq' }]] });
   } catch (e) {
     console.error('message', e?.description || e);
     try { await send(chatId, 'Xatolik yuz berdi. Birozdan keyin qayta urinib koʻring.'); } catch (_) { /* yozib boʻlmadi */ }

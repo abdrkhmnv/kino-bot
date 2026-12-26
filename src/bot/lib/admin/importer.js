@@ -5,7 +5,8 @@ import { edit, mediaOf, send } from '../tg.js';
 import { clearSession, setSession } from '../store.js';
 import { bestOf, guessName, matchName, parseEpisode, parseNames, qualityOf } from '../names.js';
 import { FIELDS, parseMeta } from '../meta.js';
-import { BACK, CANCEL } from './panel.js';
+import { noteNew } from '../notify.js';
+import { CANCEL, HUB } from './panel.js';
 import { checkChannel } from './manage.js';
 import { ranges } from './media.js';
 
@@ -34,7 +35,7 @@ export async function showImport(chatId, msgId = null) {
     ...rows.map((c) => [{ t: `${c.auto ? '🔔' : '🔕'} ${cut(c.title, 30)}`, d: `a:ima:${c.chat_id}` },
       ...(c.status === 'scan' ? [{ t: '⏹ Toʻxtatish', d: `a:imstop:${c.chat_id}` }] : [])]),
     [{ t: rows.length ? '🔄 Kanal qoʻshish yoki davom ettirish' : '➕ Kanalni koʻrib chiqish', d: 'a:imc' }],
-    last?.n ? [{ t: '↩️ Oxirgi yuklashni bekor qilish', d: `a:imu:${last.id}` }] : [], BACK,
+    last?.n ? [{ t: '↩️ Oxirgi yuklashni bekor qilish', d: `a:imu:${last.id}` }] : [], HUB.y,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -423,6 +424,7 @@ async function saveOne(imp, row) {
         src_msg_id = excluded.src_msg_id, src_chat_id = excluded.src_chat_id, import_id = excluded.import_id, px = excluded.px, storage_msg_id = NULL` : 'NOTHING'}`, { ...key, ':t': t.id, ':px': row.px }],
     ['UPDATE titles SET poster = (SELECT cover FROM episodes WHERE title_id = :t AND cover IS NOT NULL ORDER BY season, number LIMIT 1) WHERE id = :t AND poster IS NULL', { ':t': t.id }],
   ]);
+  if (!imp.over) for (const r of await db.all('SELECT season, json_group_array(number) AS n FROM episodes WHERE title_id = :t AND import_id = :i GROUP BY season', { ':t': t.id, ':i': imp.id })) await noteNew(t.id, r.season, JSON.parse(r.n));
 }
 
 // Fon vazifasi: bir chaqiruvda bir nechta nom. seq takroriy vazifani toʻxtatadi (broadcast kabi)
@@ -449,7 +451,7 @@ export async function runImport({ id, seq }) {
   if (next === 'preview') { await sendReport(imp); return; }
   const c = await db.get('SELECT count(*) AS n, count(DISTINCT title_id) AS t FROM episodes WHERE import_id = :i', { ':i': id });
   await send(imp.admin_id, `✅ <b>Saqlandi:</b> ${fmt(c.t)} ta serial, ${fmt(c.n)} ta qism.\n\nYangi seriallar tasdiqlanguncha foydalanuvchilarga koʻrinmaydi. Avval AI ularga tavsif yozib, animelarni ajratib bersin, keyin tasdiqlaysiz.\n\nKanaldagi asl postlarni oʻchirmang: ular zaxira nusxa vazifasini bajaradi.`,
-    { kb: [[{ t: '🤖 AI: tavsif va boʻlim', d: 'a:ai', style: 'success' }], [{ t: '⏳ Tasdiqlash roʻyxati', d: 'a:wt:1' }], [{ t: '🗂 Oʻzim ajrataman', d: 'a:bm' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], BACK] });
+    { kb: [[{ t: '🤖 AI: tavsif va boʻlim', d: 'a:ai', style: 'success' }], [{ t: '⏳ Tasdiqlash roʻyxati', d: 'a:wt:1' }], [{ t: '🗂 Oʻzim ajrataman', d: 'a:bm' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], HUB.y] });
 }
 
 export async function resumeImports() {
@@ -474,6 +476,8 @@ export async function undoImport(id) {
     [`DELETE FROM favorites WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM views WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM ratings WHERE title_id IN (${empty})`, { ':i': id }],
+    [`DELETE FROM ai_items WHERE title_id IN (${empty})`, { ':i': id }],
+    [`DELETE FROM media_uids WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM titles WHERE id IN (${empty})`, { ':i': id }],
     ["UPDATE imports SET status = 'undone' WHERE id = :i", { ':i': id }],
   ]);
@@ -498,6 +502,7 @@ export async function onChannelPost(message) {
     ON CONFLICT(title_id, season, number) DO NOTHING`,
   { ':t': t.id, ':s': season, ':n': p[':n'], ':k': p[':k'], ':f': p[':f'], ':v': p[':v'], ':m': id, ':c': ch.chat_id, ':px': qualityOf({ w: p[':w'], h: p[':h'] }) || null });
   if (!r.rowsAffected) return;
+  await noteNew(t.id, season, [p[':n']]);
   if (!t.poster && p[':v']) await db.run('UPDATE titles SET poster = :v WHERE id = :t', { ':v': p[':v'], ':t': t.id });
   await send(ch.admin_id, `🔔 <b>${esc(t.name)}</b>: ${season}-fasl ${p[':n']}-qism kanaldan qoʻshildi.`, { extra: { disable_notification: true } });
 }
@@ -506,7 +511,7 @@ export async function onChannelPost(message) {
 export async function showMove(chatId, userId, msgId) {
   await clearSession(userId);
   return edit(chatId, msgId, '🗂 <b>Boʻlimlarga ajratish</b>\n\nMedialarni qaysi boʻlimga oʻtkazamiz?', {
-    kb: [...chunk(Object.entries(TYPES).map(([k, v]) => ({ s: v.slot, t: v.many, d: `a:bmt:${k}:1` })), 2), BACK],
+    kb: [...chunk(Object.entries(TYPES).map(([k, v]) => ({ s: v.slot, t: v.many, d: `a:bmt:${k}:1` })), 2), HUB.y],
   });
 }
 export async function showMoveList(chatId, userId, type, page, msgId, prefix = '') {

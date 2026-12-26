@@ -11,7 +11,7 @@ export async function closedScreen(chatId, from) {
   const name = esc(cut(from?.first_name || 'doʻstim', 40));
   const text = `<blockquote>${em('salom')} Assalomu alaykum, <b>${name}</b>!</blockquote>\n`
     + `${em('kino')} <b>Tez orada ochilamiz</b>\n\n`
-    + '<blockquote>Ayni paytda botga serial, anime va multfilmlar joylanmoqda. Ishlar yakunlangach, bot toʻliq ishga tushadi.</blockquote>\n'
+    + '<blockquote>Botga yangi kino va seriallar qoʻshyapmiz. Ishlar tugagach, yana ochilamiz.</blockquote>\n'
     + 'Sabringiz uchun rahmat! 🤍';
   const photo = (await getSetting('start'))?.photo;
   if (photo) {

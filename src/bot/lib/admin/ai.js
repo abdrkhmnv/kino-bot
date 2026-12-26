@@ -1,11 +1,11 @@
 import { ai, db, kv, secret, tasks } from 'sdk';
 import { OWNER_ID, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
-import { edit, em, send } from '../tg.js';
+import { ask as askIn, edit, em, send } from '../tg.js';
 import { clearSession, getSetting, setSession, setSetting } from '../store.js';
 import { imdbId, imdbRating, lookup } from '../sources.js';
 import { resetAlt } from './altNames.js';
-import { BACK, CANCEL } from './panel.js';
+import { CANCEL, HUB } from './panel.js';
 import { showManage } from './media.js';
 
 // AI yordamchi: serialning asl nomini aniqlaydi, Vikipediya matniga tayanib oʻzbekcha tavsif yozadi,
@@ -50,7 +50,7 @@ export async function showAi(chatId, msgId = null) {
     + `Tavsifsiz seriallar: <b>${fmt(n)}</b>\n${work ? `Ishlanmoqda: <b>${fmt(work)}</b>${pause > nowSec() ? ' (kunlik bepul limit tugadi, ertalab 05:10 da davom etadi)' : ''}\n` : ''}${c.ready ? `Tasdiq kutmoqda: <b>${fmt(c.ready)}</b>` : ''}`;
   const kb = [
     n ? [{ t: `▶️ Boshlash: ${fmt(n)} ta serial`, d: 'a:aig', style: 'success' }] : [],
-    c.ready ? [{ t: `📋 Takliflarni koʻrish (${fmt(c.ready)})`, d: 'a:ail:1' }] : [], BACK,
+    c.ready ? [{ t: `📋 Takliflarni koʻrish (${fmt(c.ready)})`, d: 'a:ail:1' }] : [], HUB.y,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -59,7 +59,7 @@ export async function startAi(chatId, msgId) {
   const r = await db.run(`INSERT INTO ai_items (title_id, updated_at) SELECT t.id, :now FROM titles t WHERE ${TODO}`, { ':now': nowSec() });
   if (!r.rowsAffected) return showAi(chatId, msgId);
   await tasks.enqueue('aiRun', { chat: chatId });
-  return edit(chatId, msgId, `🤖 ${fmt(r.rowsAffected)} ta serial ishlanmoqda, har biriga yarim daqiqacha ketadi (taxminan ${Math.ceil(r.rowsAffected / 2)} daqiqa).\n\nTugagach takliflar shu yerga keladi. Telefonni yopib qoʻysangiz ham boʻladi.`, { kb: [BACK] });
+  return edit(chatId, msgId, `🤖 ${fmt(r.rowsAffected)} ta serial ishlanmoqda, har biriga yarim daqiqacha ketadi (taxminan ${Math.ceil(r.rowsAffected / 2)} daqiqa).\n\nTugagach takliflar shu yerga keladi. Telefonni yopib qoʻysangiz ham boʻladi.`, { kb: [HUB.y] });
 }
 
 // ---------- 1: asl nomini aniqlash ----------
@@ -235,7 +235,7 @@ export async function showList(chatId, page = 1, msgId = null) {
     pages > 1 ? [{ t: '⬅️', d: `a:ail:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:ail:${p < pages ? p + 1 : 1}` }] : [],
     c.other ? [{ t: more ? '✅ Multfilmlar ham ajratiladi' : `🧸 Multfilmlarni ham ajratish (${fmt(c.other)})`, d: `a:aim:${p}` }] : [],
     c.n > c.ok ? [{ t: `📝 ⚠️ larning asl nomini roʻyxat qilib yozish (${fmt(c.n - c.ok)})`, d: 'a:aiw' }] : [],
-    c.ok ? [{ t: `✅ Hammasini saqlash (${fmt(c.ok)} ta)`, d: 'a:ais', style: 'success' }] : [], BACK,
+    c.ok ? [{ t: `✅ Hammasini saqlash (${fmt(c.ok)} ta)`, d: 'a:ais', style: 'success' }] : [], HUB.y,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -272,11 +272,11 @@ function parseOriginal(text) {
 }
 const HELP = 'Asl (inglizcha) nomini yozing, yilini ham qoʻshsangiz aniqroq topadi: <code>Squid Game 2021</code>\n\nIMDb havolasini yuborsangiz ham boʻladi: <code>https://www.imdb.com/title/tt10919420/</code>';
 
-export async function askOriginal(chatId, userId, id) {
+export async function askOriginal(chatId, userId, id, msgId = null) {
   const t = await db.get('SELECT name FROM titles WHERE id = :t', { ':t': id });
   if (!t) return null;
   await setSession(userId, 'ai_name', { id });
-  await send(chatId, `🔄 <b>${esc(t.name)}</b>\n\n${HELP}`, { kb: [CANCEL] });
+  await askIn(chatId, msgId, `🔄 <b>${esc(t.name)}</b>\n\n${HELP}`, { kb: [CANCEL] });
   return true;
 }
 // Taklifdagi yoki Boshqarishdan tanlangan media (kino ham) shu nom boʻyicha qayta toʻldiriladi
@@ -345,15 +345,15 @@ export async function saveAi(chatId, msgId) {
   const moved = rows.filter((r) => r.type === 'serial' && target(r.kind, more) !== 'serial').length;
   const { n } = await db.get(`SELECT count(*) AS n ${READY}`);
   return edit(chatId, msgId, `✅ <b>Saqlandi:</b> ${fmt(rows.filter((r) => r.descr).length)} ta tavsif, ${fmt(moved)} ta serial oʻz boʻlimiga oʻtdi.${n ? `\n\n⚠️ Tekshirilmagan ${fmt(n)} tasi qoldi.` : ''}`,
-    { kb: [n ? [{ t: `📋 Qolganlarini koʻrish (${fmt(n)})`, d: 'a:ail:1' }] : [], BACK] });
+    { kb: [n ? [{ t: `📋 Qolganlarini koʻrish (${fmt(n)})`, d: 'a:ail:1' }] : [], HUB.y] });
 }
 
 // ---------- Tavsifni qoʻlda yozish (taklifda yoki Boshqarishda) ----------
-export async function askDescr(chatId, userId, id, from, page = 0) {
+export async function askDescr(chatId, userId, id, from, page = 0, msgId = null) {
   const t = await db.get('SELECT name, descr FROM titles WHERE id = :t', { ':t': id });
   if (!t) return null;
   await setSession(userId, 'descr', { id, from, page });
-  await send(chatId, `✏️ <b>${esc(t.name)}</b>\n\nTavsifni yozing (350 belgigacha).${t.descr ? ' Oʻchirish uchun <code>-</code> yuboring.' : ''}`, { kb: [CANCEL] });
+  await askIn(chatId, msgId, `📖 <b>${esc(t.name)}</b>\n\nTavsifni yozing (350 belgigacha).${t.descr ? ` Oʻchirish uchun <code>-</code> yuboring.\n\nHozirgisi (nusxalab tahrirlang):\n<pre>${esc(t.descr)}</pre>` : ''}`, { kb: [CANCEL] });
   return true;
 }
 export async function gotDescr(chatId, userId, data, text) {

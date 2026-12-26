@@ -38,14 +38,14 @@ async function alertOwner(userId, kind, detail) {
 
 const uidOf = (m) => (m?.video || m?.document)?.file_unique_id || null;
 
-// Odamga media yuborilgach. Xatosi hech qachon tomoshaga xalaqit bermaydi
+// Odamga media yuborilgach (“Davom” tugmasi uchun oxirgi qismi ham shu yozuvda saqlanadi). Xatosi hech qachon tomoshaga xalaqit bermaydi
 export async function watchOpen(userId, titleId, epId, sent) {
   try {
     const uid = uidOf(sent);
     if (uid) await db.run('INSERT INTO media_uids (uid, title_id, ep_id) SELECT :i, :t, :e WHERE NOT EXISTS (SELECT 1 FROM media_uids WHERE uid = :i)', { ':i': uid, ':t': titleId, ':e': epId });
     const now = nowSec();
-    const u = (await db.run(`UPDATE users SET burst_n = CASE WHEN burst_at > :now - ${WINDOW} THEN burst_n + 1 ELSE 1 END, burst_at = CASE WHEN burst_at > :now - ${WINDOW} THEN burst_at ELSE :now END
-      WHERE tg_id = :u RETURNING burst_n, trust, alert_at`, { ':now': now, ':u': userId })).rows[0];
+    const u = (await db.run(`UPDATE users SET burst_n = CASE WHEN burst_at > :now - ${WINDOW} THEN burst_n + 1 ELSE 1 END, burst_at = CASE WHEN burst_at > :now - ${WINDOW} THEN burst_at ELSE :now END, last_ep = coalesce(:e, last_ep)
+      WHERE tg_id = :u RETURNING burst_n, trust, alert_at`, { ':now': now, ':u': userId, ':e': epId })).rows[0];
     if (!u || u.trust || u.burst_n < 10 || (u.alert_at || 0) > now - 86400) return;
     const max = await levelOf();
     if (!max || u.burst_n < max || await isAdmin(userId)) return;

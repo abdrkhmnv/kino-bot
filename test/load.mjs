@@ -44,7 +44,7 @@ const cpu = process.cpuUsage(cpu0); console.log(`har bosishga: protsessor ~${((c
 console.log(`kunlik bepul limit yetadi: oʻqish boʻyicha ${Math.floor(5e6 / (stat.read / N))} kishi, yozish boʻyicha ${Math.floor(1e5 / (stat.write / N))} kishi, Worker boʻyicha ${Math.floor(1e5 / (updates / N))} kishi`);
 for (const [k, v] of Object.entries(by).sort((a, b) => b[1][1] - a[1][1]).slice(0, 9)) console.log('  oʻqish', String(Math.round(v[1] / N)).padStart(6), k);
 for (const [k, v] of Object.entries(by).sort((a, b) => b[1][2] - a[1][2]).slice(0, 7)) console.log('  yozish', (v[2] / N).toFixed(1).padStart(6), k);
-const top = Object.entries(by).find(([k]) => k.includes('FROM views W'))?.[1][1] || 0; const each = (stat.read - top) / N;
+const top = Object.entries(by).find(([k]) => k.includes('sum(v.n) OVER'))?.[1][1] || 0; const each = (stat.read - top) / N;
 console.log(`Top alohida (kuniga 8 marta): ${top * 8}. Usiz bitta odam: ${Math.round(each)} qator, yetadi: ${Math.floor((5e6 - top * 8) / each)} kishi/kun`);
 Object.assign(stat, { read: 0, write: 0, q: 0 }); await P.sweep(); await wd(); console.log(`watchdog: kuniga oʻqish ${stat.read * 288}, yozish ${stat.write * 288}`);
 // Broadcast

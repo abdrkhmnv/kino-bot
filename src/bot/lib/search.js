@@ -5,6 +5,7 @@ import { clean, FUZZY_LIMIT, prepare, score } from './fuzzy.js';
 import { em, send } from './tg.js';
 import { yearOf } from './meta.js';
 import { isAdmin, setSession } from './store.js';
+import { openTitle } from './catalog.js';
 
 // Qidiruv uch bosqichli: 1) nom yoki boshqa nomlari aynan, 2) imlo xatosi bilan, 3) AI taxmini.
 export const altList = (alt) => String(alt || '').split('|').map((s) => s.trim()).filter(Boolean);
@@ -20,6 +21,7 @@ async function loadIndex(fresh) {
 }
 
 const starts = (key, w) => ` ${key}`.includes(` ${w}`);
+export const matches = (rows, q) => exact(rows, q);
 function exact(rows, q) {
   const words = q.split(' ').filter(Boolean).slice(0, 6);
   if (!words.length) return [];
@@ -109,6 +111,9 @@ export async function search(chatId, userId, text) {
   const hit = exact(rows, norm(text));
   const sure = hit.length ? hit : exact(rows, clean(text));
   if (sure.length) {
+    // Nomi toʻliq yozilgan yoki nusxalangan bitta media: roʻyxatsiz darhol ochiladi
+    const same = sure.filter((r) => r.rank === 3 && !r.via);
+    if (same.length === 1 && (sure.length === 1 || text === same[0].name)) { await openTitle(chatId, userId, same[0].id); return true; }
     const list = sure.slice(0, 10);
     await send(chatId, `${em('qidiruv')} Topildi: ${list.length === 10 ? 'eng mos 10 ta' : `${list.length} ta`}${viaLines(list)}`, { kb: list.map(row) });
     return true;

@@ -2,7 +2,7 @@ import { watchOpen } from './guard.js';
 import { cache, db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
-import { chunk, codeOf, cut, esc, fmt, nowSec } from './util.js';
+import { chunk, codeOf, cut, esc, fmt, norm, nowSec } from './util.js';
 import { button, deepLink, edit, editCaption, editKb, editMedia, editPhoto, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
 import { choose, levelRow, remember, variants, writeQuality } from './quality.js';
@@ -46,7 +46,12 @@ export const soonSections = async () => (await getSetting('soon')) || {};
 
 export async function menuKeyboard(userId, c = null) {
   const n = c || await counts(userId);
-  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] != null ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
+  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
+}
+// Oxirgi ochgan qismi: start ekranida bitta tugma bilan davom ettiradi
+async function lastWatched(userId) {
+  const e = await db.get(`SELECT e.id, e.season, e.number, t.name, t.parts FROM users u JOIN episodes e ON e.id = u.last_ep JOIN titles t ON t.id = e.title_id AND t.pending = 0 WHERE u.tg_id = :u`, { ':u': userId });
+  return e ? [{ s: 'qism', t: `Davom: ${cut(e.name, 20)}, ${e.parts ? '' : `${e.season}-fasl `}${e.number}-qism`, d: `e:${e.id}` }] : [];
 }
 
 export const DEFAULT_START = 'Bu bot orqali kino, serial, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki boʻlimni tanlang.';
@@ -67,14 +72,14 @@ export async function home(chatId, from, msg = null) {
   const name = esc(cut(from?.first_name || 'doʻstim', 40));
   let text = `<blockquote>${em('salom')} Assalomu alaykum, <b>${name}</b>!</blockquote>\n`
     + `<blockquote>${esc(look.text || DEFAULT_START)}</blockquote>\n`
-    + `<blockquote>${Object.entries(TYPES).map(([k, v]) => `${em(v.slot)} ${v.many}: ${c[k] == null ? '<i>tez orada</i>' : `<b>${fmt(c[k])}</b> ta`}`).join('\n')}\n`
+    + `<blockquote>${Object.entries(TYPES).map(([k, v]) => `${em(v.slot)} ${v.many}: ${!c[k] ? '<i>tez orada</i>' : `<b>${fmt(c[k])}</b> ta`}`).join('\n')}\n`
     + (c.eps ? `${em('qism')} Jami qismlar: <b>${fmt(c.eps)}</b> ta\n` : '')
     + `${em('saqla')} Saqlanganlarim: <b>${fmt(c.saqla)}</b> ta</blockquote>`;
   const base = text;
   if (c.fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${c.fresh.map((t) => `• <code>${esc(t)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const view = { kb: await menuKeyboard(userId, c) };
+  const view = { kb: [await lastWatched(userId), ...await menuKeyboard(userId, c)] };
   if (msg) return swap(chatId, msg, msg.photo && text.length > 1024 ? base : text, view.kb, look.photo);
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
@@ -142,7 +147,45 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
   const rows = await db.all('SELECT id, name, info, year FROM titles WHERE type = :t AND pending = 0 ORDER BY id DESC LIMIT :l OFFSET :o',
     { ':t': type, ':l': PAGE_SIZE, ':o': from });
   return show(chatId, msgId, `${listHead(info.slot, `${info.many} roʻyxati`, p, pages, total)}\n\n${lines(rows, from)}`,
-    [...numbers(rows, from), pager(`c:${type}`, p, pages), [MENU_BTN]], photo);
+    [...numbers(rows, from), pager(`c:${type}`, p, pages), total > PAGE_SIZE ? [{ s: 'janr', t: 'Janr boʻyicha', d: `g:${type}` }] : [], [MENU_BTN]], photo);
+}
+
+// ---------- Janrlar ----------
+const genresOf = (t) => String(t.genre || '').split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
+const gkey = (g) => norm(g).slice(0, 30);
+const typed = (type) => db.all('SELECT id, name, info, year, genre FROM titles WHERE type = :t AND pending = 0 ORDER BY id DESC', { ':t': type });
+export async function showGenres(chatId, type, msgId) {
+  if (!Object.hasOwn(TYPES, type) || (await soonSections())[type]) return showCatalog(chatId, type, 1, msgId);
+  const all = new Map();
+  for (const t of await typed(type)) for (const g of genresOf(t)) { const k = gkey(g); const x = all.get(k) || { name: g, n: 0 }; x.n++; all.set(k, x); }
+  const list = [...all].sort((a, b) => b[1].n - a[1].n).slice(0, 24);
+  const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  return show(chatId, msgId, `<blockquote>${em('janr')} <b>${TYPES[type].many}: janrlar</b></blockquote>\n\n${list.length ? 'Janrni tanlang.' : 'Janrlar hali yozilmagan.'}`,
+    [...chunk(list.map(([k, x]) => ({ t: `${up(x.name)} (${fmt(x.n)})`, d: `gl:${type}:${k}:1` })), 2), [{ s: 'oldin', t: 'Orqaga', d: `c:${type}:1` }, MENU_BTN]], await banner(type));
+}
+export async function showGenre(chatId, type, key, page, msgId) {
+  if (!Object.hasOwn(TYPES, type) || (await soonSections())[type]) return showCatalog(chatId, type, 1, msgId);
+  const all = (await typed(type)).filter((t) => genresOf(t).some((g) => gkey(g) === key));
+  if (!all.length) return showGenres(chatId, type, msgId);
+  const name = genresOf(all[0]).find((g) => gkey(g) === key);
+  const pages = Math.ceil(all.length / PAGE_SIZE);
+  const p = Math.min(Math.max(1, page || 1), pages);
+  const from = (p - 1) * PAGE_SIZE;
+  const rows = all.slice(from, from + PAGE_SIZE);
+  return show(chatId, msgId, `${listHead(TYPES[type].slot, `${TYPES[type].many}: ${esc(name)}`, p, pages, all.length)}\n\n${lines(rows, from)}`,
+    [...numbers(rows, from), pager(`gl:${type}:${key}`, p, pages), [{ s: 'janr', t: 'Janrlar', d: `g:${type}` }, MENU_BTN]], await banner(type));
+}
+// Shu janrdagi boshqa medialar: umumiy janri koʻpi va koʻp koʻrilgani tepada
+export async function showSimilar(chatId, id) {
+  const t = await getTitle(id);
+  if (!t) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
+  const mine = new Set(genresOf(t).map(gkey));
+  const soon = await soonSections();
+  const rows = (await db.all('SELECT id, name, info, year, genre, type, views FROM titles WHERE pending = 0 AND id <> :i AND genre IS NOT NULL', { ':i': id }))
+    .filter((x) => !soon[x.type]).map((x) => ({ ...x, k: genresOf(x).filter((g) => mine.has(gkey(g))).length + (x.type === t.type ? 0.5 : 0) }))
+    .filter((x) => x.k >= 1).sort((a, b) => b.k - a.k || b.views - a.views).slice(0, 8);
+  if (!rows.length) return send(chatId, 'Hozircha oʻxshash media yoʻq.', { kb: [[MENU_BTN]] });
+  return send(chatId, `<blockquote>${em('janr')} <b>${esc(t.name)}</b> ga oʻxshashlari</blockquote>\n\n${lines(rows)}`, { kb: [...numbers(rows), [{ s: 'yopish', t: 'Yopish', d: 'x' }]] });
 }
 
 // msg: tugma bosilgan xabar, oʻsha oʻzgaradi
@@ -150,7 +193,7 @@ export async function showFavorites(chatId, userId, page = 1, msg = null) {
   const draw = (html, kb, pic) => (msg ? swap(chatId, msg, html, kb, pic) : show(chatId, null, html, kb, pic));
   const total = (await db.get('SELECT count(*) AS n FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u', { ':u': userId })).n;
   const photo = await banner('saqla');
-  if (!total) return draw(`${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Koʻrmoqchiman</b> tugmasini bosing.`, [[MENU_BTN]], photo);
+  if (!total) return draw(`${em('saqla')} <b>Saqlanganlar</b>\n\nHali hech narsa saqlamagansiz. Media ostidagi <b>Saqlash</b> tugmasini bosing, shu yerda turadi. Serialga yangi qism qoʻshilsa, xabar beramiz.`, [[MENU_BTN]], photo);
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
   const from = (p - 1) * PAGE_SIZE;
@@ -178,19 +221,20 @@ export async function showTop(chatId) {
   const rows = await weekTop(10);
   const photo = await banner('top');
   if (!rows.length) return show(chatId, null, `${em('top')} <b>Top</b>\n\nBu hafta hali hech narsa koʻrilmadi.`, [[MENU_BTN]], photo);
-  return show(chatId, null, `<blockquote>${em('royxat')} ${em('top')} <b>Hafta topi</b></blockquote>\n\n${lines(rows)}`, [...numbers(rows), [MENU_BTN]], photo);
+  return show(chatId, null, `<blockquote>${em('royxat')} ${em('top')} <b>Hafta topi</b></blockquote>\n\n${rows.map((r, i) => `<b>${i + 1}.</b> ${label(r)}: ${fmt(r.n)} marta koʻrildi`).join('\n')}`, [...numbers(rows), [MENU_BTN]], photo);
 }
 
 // ---------- Media ----------
 async function favButton(userId, titleId) {
   const on = await db.get('SELECT 1 AS x FROM favorites WHERE user_id = :u AND title_id = :t', { ':u': userId, ':t': titleId });
-  return { s: on ? 'ok' : 'kormoq', t: 'Koʻrmoqchiman', d: `f:${titleId}` };
+  return { s: on ? 'ok' : 'kormoq', t: on ? 'Saqlangan' : 'Saqlash', d: `f:${titleId}` };
 }
 
 export const favView = async (userId, titleId) => button(await favButton(userId, titleId));
 
-async function shareButton(t) {
-  const link = encodeURIComponent(await deepLink(codeOf(t.id)));
+// Havola orqali botga birinchi marta kelgan odam ulashganning takliflariga qoʻshiladi
+async function shareButton(t, userId) {
+  const link = encodeURIComponent(await deepLink(`${codeOf(t.id)}r${Number(userId).toString(36)}`));
   return { s: 'ulash', t: 'Ulashish', url: `https://t.me/share/url?url=${link}&text=${encodeURIComponent(t.name)}` };
 }
 async function rateButton(titleId) {
@@ -206,7 +250,7 @@ async function rateButton(titleId) {
 async function cardKb(userId, t, list = [], now = null) {
   const seasons = t.multi && !t.parts ? await seasonsOf(t.id) : [];
   const parts = t.parts ? await db.all('SELECT id, number FROM episodes WHERE title_id = :t ORDER BY season, number', { ':t': t.id }) : [];
-  const rows = [levelRow(list, now, `t:${t.id}`), ...seasonRows(t.id, seasons), ...chunk(parts.map((p) => ({ s: 'fasl', t: `${p.number}-qism`, d: `e:${p.id}` })), 2), [await shareButton(t)], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
+  const rows = [levelRow(list, now, `t:${t.id}`), ...seasonRows(t.id, seasons), ...chunk(parts.map((p) => ({ s: 'fasl', t: `${p.number}-qism`, d: `e:${p.id}` })), 2), [await shareButton(t, userId), ...(t.genre ? [{ s: 'janr', t: 'Oʻxshashlari', d: `sm:${t.id}` }] : [])], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
   if (await isAdmin(userId)) rows.push([{ t: '⚙️ Boshqarish', d: `a:m:${t.id}` }]);
   return rows;
 }
@@ -303,9 +347,12 @@ async function episodeKb(ep, t, userId, start = null, own = null) {
   const pages = [];
   if (from > 0) { const i = Math.max(0, from - size); pages.push({ t: `⏪ ${range(i)}`, d: `eg:${ep.id}:${i}` }); }
   if (from + size < list.length) pages.push({ t: `${range(from + size)} ⏩`, d: `eg:${ep.id}:${from + size}` });
+  // Keyingi qism, fasl tugagan boʻlsa keyingi fasl
+  const after = list[at + 1] || await db.get('SELECT id, season FROM episodes WHERE title_id = :t AND season > :s ORDER BY season, number LIMIT 1', { ':t': t.id, ':s': ep.season });
   return [
+    after ? [{ s: 'keyin', t: after.season ? `${after.season}-faslga oʻtish` : 'Keyingi qism', d: `e:${after.id}` }] : [],
     ...chunk(list.slice(from, from + size).map((e) => ({ t: e.id === ep.id ? `◆ ${e.number}` : String(e.number), d: e.id === ep.id ? 'noop' : `e:${e.id}` })), 5),
-    pages, levelRow(vs, now, `e:${ep.id}`), [...(t.parts ? [] : [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }]), { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t)],
+    pages, levelRow(vs, now, `e:${ep.id}`), [...(t.parts ? [] : [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }]), { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t, userId)],
   ];
 }
 async function episode(epId) {

@@ -53,7 +53,7 @@ const hop = await fetch(gate[0][0].url, { redirect: 'manual' });
 check(hop.status === 302 && hop.headers.get('location') === 'https://t.me/misol_bot?start=ref1', `havola: ${hop.status}`);
 check((await fetch('http://localhost:8787/go/99/1/' + 'a'.repeat(20), { redirect: 'manual' })).status === 404, 'nomaʼlum havola: 404');
 await tap(USER, 'sub'); check(/Yangi qoʻshilganlar/.test(calls().at(-1).p.text || '') || calls().slice(-3).some((c) => /Seriallar/.test(c.p.text || '')), 'havola bosilgach yoʻl ochiq');
-await tap(OWNER, 'a:chd:1');
+await tap(OWNER, 'a:chdx:1');
 
 // hisobot paneli: hamma soʻrovlar haqiqiy D1 da
 const last = () => calls().filter((c) => c.p.chat_id === OWNER).at(-1);
@@ -71,7 +71,7 @@ await confirm(2); await tap(USER, 't:2');
 const card = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1);
 check(['sendMessage', 'sendPhoto'].includes(card.method) && /1-fasl/.test(card.p.reply_markup.inline_keyboard[0][0].text), 'serial: faqat karta, tagida fasllar');
 await tap(USER, card.p.reply_markup.inline_keyboard[0][0].callback_data);
-const eps = calls().filter((c) => c.method === 'sendVideo').at(-1).p.reply_markup.inline_keyboard[0];
+const epKb = calls().filter((c) => c.method === 'sendVideo').at(-1).p.reply_markup.inline_keyboard; const eps = epKb[1]; check(/Keyingi qism/.test(epKb[0][0].text), 'keyingi qism tugmasi');
 check(eps.map((b) => b.text).join(',') === '◆ 1,2,3,4', 'fasl: 1-qism va tagida qismlar');
 await tap(USER, 'rs:2:5'); await tap(USER, 'q:cab'); check(calls().some((c) => /Baholangan:<\/b> 1 ta/.test(c.p.text || '')), 'baho va kabinet');
 await tap(USER, eps[1].callback_data); await tap(USER, eps[2].callback_data);
@@ -138,4 +138,18 @@ r = await fetch('http://localhost:8787/__scheduled?cron=0+22+*+*+*'); check(r.ok
 await tap(OWNER, 'a:stat');
 check(calls().some((c) => /Jami odam +47/.test(c.p.text || '')), 'statistika');
 await tap(OWNER, 'a:del:1'); await tap(OWNER, 'a:delok:1');
-await say(USER, '101'); check(/topilmadi/.test(calls().at(-1).p.text || ''), 'oʻchirilgan kino topilmaydi');
+await say(USER, '101'); check(/hali botda yoʻq/.test(calls().at(-1).p.text || ''), 'oʻchirilgan kino topilmaydi');
+
+// tartibga solingan admin oynalari haqiqiy D1 da ochiladi
+const text = () => calls().at(-1).method === 'answerCallbackQuery' ? calls().at(-2).p.text || '' : calls().at(-1).p.text || '';
+for (const [d, rx] of [['home', /Admin panel/], ['md:all:1', /Medialar/], ['md:kam:1', /toʻliq emas/], ['m:2', /Yozilmagan/], ['mi:2', /Nimani oʻzgartiramiz/], ['fe:2:country', /Davlati/], ['fv:2:0', /saqlandi/], ['mv:2', /1-fasl: \d+ qism/], ['epdel:2', /Raqamini bosing/], ['hub:y', /Yuklash vositalari/], ['hub:k', /Kanal va reklama/], ['set', /Sozlamalar/], ['sk', /Koʻrinish/], ['sz', /ulanmagan/], ['lock', /yopilsinmi/]]) { await tap(OWNER, `a:${d}`); check(rx.test(text()), `oyna: ${d}`); }
+await say(USER, '/start'); check(calls().some((c) => c.p.chat_id === USER && JSON.stringify(c.p.reply_markup || '').includes('Davom: Eski mahalla')), 'davom ettirish tugmasi');
+await tap(USER, 'g:serial'); await tap(USER, 'sm:2'); await tap(USER, 'f:2');
+// saqlangan serialga yangi qism xabari navbatga tushadi, eski videolar zaxiraga koʻchadi
+await tap(OWNER, 'a:setc:storage'); await say(OWNER, '@zaxira'); check(/Zaxira kanal ulandi/.test(text()), 'zaxira kanal ulandi');
+const had0 = calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === -100).length; await tap(OWNER, 'a:cp');
+let moved = 0; for (let i = 0; i < 40 && moved < 10; i++) { await sleep(500); moved = calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === -100).length - had0; }
+check(moved === 10, `eski videolar koʻchdi: ${moved}`); await tap(OWNER, 'a:cps'); check(calls().some((c) => /toʻxtatildi/.test(c.p.text || '')), 'koʻchirish toʻxtadi');
+const docs = () => calls().filter((c) => c.method === 'sendDocument' && /name="document"/.test(c.p.raw || '')).length; const d0 = docs();
+await fetch('http://localhost:8787/__scheduled?cron=0+22+*+*+*'); for (let i = 0; i < 20 && docs() - d0 < 3; i++) await sleep(500); check(docs() - d0 === 3, `kechki zaxira: ${docs() - d0} ta fayl`);
+check(!/ERROR[^\n]*watchdog/.test(fs.readFileSync(new URL('../.wrangler/dev.log', import.meta.url), 'utf8')), 'fon ishlarida xato yoʻq');

@@ -1,3 +1,4 @@
+import { kv } from 'sdk';
 import { resumeStuck } from '../lib/admin/broadcast.js';
 import { OWNER_ID } from '../lib/config.js';
 import { resumeBrand } from '../lib/admin/brand.js';
@@ -8,16 +9,18 @@ import { resumeReady } from '../lib/admin/ready.js';
 import { resumeAlt } from '../lib/admin/altNames.js';
 import { resumeImports } from '../lib/admin/importer.js';
 import { flushStaleInboxes } from '../lib/admin/media.js';
+import { resumeCopy } from '../lib/admin/copy.js';
+import { checkLimit, weekly } from '../lib/admin/pulse.js';
+import { answerRequests } from '../lib/notify.js';
 
-// Har 5 daqiqada: uzilib qolgan broadcast davom ettiriladi, Tugatish bosilmay qolgan qismlar joylanadi
+// Har 5 daqiqada. Har bir ish alohida: bittasi xato bersa, qolganlari bajarilaveradi
+const JOBS = {
+  broadcast: resumeStuck, qismlar: flushStaleInboxes, yuklash: resumeImports, brend: resumeBrand, ai: () => resumeAi(OWNER_ID), nomlar: resumeAlt,
+  imdb: fillImdb, avtopost: tickAutopost, tayyor: resumeReady, koʻchirish: resumeCopy,
+  soʻrovlar: async () => { if (await kv.add('reqs:check', 1, { ttl: 1500 })) await answerRequests(); }, limit: checkLimit, haftalik: weekly,
+};
 export default async function () {
-  await resumeStuck();
-  await flushStaleInboxes();
-  await resumeImports();
-  await resumeBrand();
-  await resumeAi(OWNER_ID);
-  await resumeAlt();
-  await fillImdb();
-  await tickAutopost();
-  await resumeReady();
+  for (const [name, job] of Object.entries(JOBS)) {
+    try { await job(); } catch (e) { console.error('watchdog', name, e?.description || e?.stack || String(e)); }
+  }
 }

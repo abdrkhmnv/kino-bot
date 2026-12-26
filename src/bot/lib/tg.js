@@ -165,3 +165,6 @@ export async function getMe() {
   return me;
 }
 export const deepLink = async (payload) => `https://t.me/${(await getMe()).username}?start=${payload}`;
+
+// Savol oynasi: tugma bosilgan xabarning oʻzida ochiladi, chat toʻlib ketmaydi
+export const ask = (chatId, msgId, html, view) => (msgId ? edit(chatId, msgId, html, view) : send(chatId, html, view));

@@ -57,3 +57,10 @@ export function episodeNumber(s) {
   const n = m ? Number(m[1]) : 0;
   return n > 0 ? n : null;
 }
+
+// /start havolasi: "145" media, "r123" taklif, "145r2n9c" media va uni ulashgan odam (36 lik sanoqda)
+export function startArg(arg) {
+  const m = /^(\d{1,9})(?:r([0-9a-z]{1,11}))?$/.exec(arg || '');
+  if (m) return { id: idOf(m[1]), ref: m[2] ? parseInt(m[2], 36) : 0 };
+  return { id: null, ref: Number(/^r(\d{1,15})$/.exec(arg || '')?.[1]) || 0 };
+}

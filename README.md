@@ -31,8 +31,8 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 ## Birinchi sozlash (`/admin`)
 
-1. **Sozlamalar → Zaxira kanal:** yangi yopiq kanal oching, botni admin qiling, kanaldan bitta post forward qiling. Buni media yuklashdan **oldin** qiling, aks holda oldingi fayllar nusxasi tushmaydi.
-2. **Sozlamalar → Post kanali:** kino kanalingiz.
+1. **Sozlamalar → Zaxira:** yangi yopiq kanal oching, botni admin qiling, kanaldan bitta post forward qiling. Ungacha yuklangan videolarni **Eski videolarni koʻchirish** tugmasi koʻchiradi.
+2. **Kanal va reklama → Avtopost → Kanalni belgilash:** kino kanalingiz.
 3. **Majburiy obuna → Qoʻshish:**
    - kanal yoki guruh (ochiq, yopiq, zayavkali): bot u yerda admin boʻlishi shart, aʼzolik tekshiriladi. Zayavkalida soʻrov yuborilgani kifoya, qabul qilish shart emas;
    - boshqa Telegram bot (referal havola ham) va ijtimoiy tarmoq havolasi: havola bosilgani hisoblanadi, u yerdagi obuna tekshirilmaydi.
@@ -41,13 +41,15 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 - **Hisobot paneli (faqat asosiy admin):** media holati va kamchiliklari, admin amallari jurnali, toʻliq statistika, foydalanuvchilar (ID, username, CSV), shubhali yuklab olish haqida ogohlantirish, bloklash yoki vaqtincha cheklash
 - **Tasdiqlash:** yangi kino yoki serial avval yashirin turadi, tavsif va maʼlumotlari fonda toʻldiriladi. Tavsif va afishasi boʻlgach **Tasdiqlash** tugmasi chiqadi, shundan keyin foydalanuvchilarga koʻrinadi. Kutayotganlar: /admin → Tasdiq kutmoqda
-- **Sifat:** har bir media Yuqori (1080p), Standart (720p) va Past (480p) nusxada boʻlishi mumkin. Yuklash oxirida bot sifatini soʻraydi (oʻlchamidan oʻzi belgilab turadi) va yana boshqasini yuklashni taklif qiladi. Bir nechta boʻlsa, video tagida sifat tugmalari chiqadi, tanlov eslab qolinadi. Keyin qoʻshish: Boshqarish → Sifat qoʻshish
+- **Sifat:** har bir media Yuqori (1080p), Standart (720p) va Past (480p) nusxada boʻlishi mumkin. Yuklash oxirida bot sifatini soʻraydi (oʻlchamidan oʻzi belgilab turadi) va yana boshqasini yuklashni taklif qiladi. Bir nechta boʻlsa, video tagida sifat tugmalari chiqadi, tanlov eslab qolinadi. Keyin qoʻshish: Medialar → media → Fasl va qismlar → Sifatlari
 - **Tayyor postlar:** 175 ta kino va multfilmning (2024–2026) oʻzbekcha nomi, afishasi, tavsifi va IMDb bahosi oldindan yigʻiladi. Video yuklanib nomi yozilsa, tayyor posti taklif qilinadi. Roʻyxatda yoʻqlarining afishasi ham yuklashda OMDb dan qidiriladi
 - **Qismli kino:** kinoga davomi (2-qism, 3-qism) qoʻshiladi, faslsiz koʻrinadi
-- **Avtopost:** tasdiqlangan media 1 daqiqada kanalga post boʻlib chiqadi (08:00–24:00). /admin → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
-- Qidiruv: imlo xatosi bilan ham, asl (inglizcha, ruscha) nomi bilan ham topadi. Boshqa nomlar Vikidata va AI’dan fonda yigʻiladi, Boshqarish → **Boshqa nomlari** dan qoʻlda ham yoziladi. Topilmasa, AI taxmin qiladi (kuniga 200 tagacha)
+- **Avtopost:** tasdiqlangan media 1 daqiqada kanalga post boʻlib chiqadi (08:00–24:00). /admin → Kanal va reklama → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
+- Qidiruv: imlo xatosi bilan ham, asl (inglizcha, ruscha) nomi bilan ham topadi. Boshqa nomlar Vikidata va AI’dan fonda yigʻiladi, Maʼlumotlari → **Boshqa nomlari** dan qoʻlda ham yoziladi. Topilmasa, AI taxmin qiladi (kuniga 200 tagacha)
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
 - **Kanaldan yuklash**: bot admin boʻlgan kanaldagi aralash videolarni serial nomlari roʻyxati boʻyicha fasl va qismlarga yigʻadi (takrorlarsiz, eng yaxshi sifatlisi), yangi qismlarni oʻzi qoʻshadi
+- **Xabarlar:** saqlangan serialga yangi qism (10 daqiqada yigʻiladi, Kabinetda oʻchiriladi) va soʻralgan media qoʻshilgani
+- **Egasiga:** dushanba kuni haftalik hisobot, bepul limitning 70 foizida ogohlantirish
 - **Emojilar**: botdagi istalgan emojini oddiy yoki premium emojiga almashtirish yoki olib tashlash
 - **AI yordamchi** (Cloudflare Workers AI, bepul): Vikipediya asosida oʻzbekcha tavsif va anime/serial taklifi, admin tasdiqlaydi
 - Koʻp medianing boʻlimini birdaniga almashtirish
@@ -69,7 +71,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 | Soʻrovlar | odamlar izlab topolmagan nomlar |
 | Hisobot paneli | faqat asosiy admin (`src/bot/lib/config.js` → `OWNER_ID`) |
 
-Mediani tahrirlash, oʻchirish yoki kanalga post qilish: uni botda toping → **Boshqarish**.
+Mediani tahrirlash, oʻchirish yoki kanalga post qilish: /admin → **Medialar**, nomini yozing.
 
 **Seriallar.** Qismlarni birdaniga tashlash mumkin. Izohda yoki fayl nomida `5-qism` yoki `S01E05` boʻlsa, raqami oʻshandan olinadi. Boʻlmasa, “Tugatish” bosilganda yuborilgan tartibi boʻyicha raqamlanadi.
 
@@ -79,7 +81,7 @@ Har kecha 03:00 da (Toshkent) katalog roʻyxati `.json` fayl boʻlib zaxira kana
 
 1. Yangi bot oching va shu kodni unga yuklang.
 2. Yangi botni zaxira kanalga admin qiling.
-3. `/admin` → Sozlamalar → **Tiklash** → oxirgi `.json` faylni yuboring.
+3. `/admin` → Sozlamalar → Zaxira → **Zaxiradan tiklash** → oxirgi uchta `.json` faylni (katalog, qismlar, odamlar) yuboring.
 
 Zaxiraga katalog, kanallar, emojilar va sozlamalar kiradi. Foydalanuvchilar roʻyxati **kirmaydi**.
 

@@ -3,13 +3,13 @@ import { BROADCAST_BATCH } from '../config.js';
 import { fmt, nowSec } from '../util.js';
 import { edit, isGone, send } from '../tg.js';
 import { setBlocked, setSession } from '../store.js';
-import { BACK, CANCEL } from './panel.js';
+import { CANCEL, HUB } from './panel.js';
 
 const alive = async () => (await db.get('SELECT count(*) AS n FROM users WHERE bot_blocked = 0')).n;
 
 export async function askBroadcast(chatId, userId, msgId) {
   const run = await db.get("SELECT id FROM broadcasts WHERE status = 'running' LIMIT 1");
-  if (run) return edit(chatId, msgId, '📣 Bitta broadcast hali ketyapti. U tugagach yoki toʻxtatilgach yangisini boshlaysiz.', { kb: [[{ t: '⏹ Uni toʻxtatish', d: `a:bstop:${run.id}`, style: 'danger' }], BACK] });
+  if (run) return edit(chatId, msgId, '📣 Bitta broadcast hali ketyapti. U tugagach yoki toʻxtatilgach yangisini boshlaysiz.', { kb: [[{ t: '⏹ Uni toʻxtatish', d: `a:bstop:${run.id}`, style: 'danger' }], HUB.k] });
   await setSession(userId, 'bc_msg');
   return edit(chatId, msgId, '📣 <b>Broadcast</b>\n\nHammaga yuboriladigan xabarni yuboring: matn, rasm, video yoki boshqasi (albom emas, bitta xabar). Avval oʻzingiz koʻrib tasdiqlaysiz.', { kb: [CANCEL] });
 }
@@ -44,7 +44,7 @@ export async function progress(id) {
   const done = b.sent + b.blocked + b.failed;
   const result = `Yetkazildi: <b>${fmt(b.sent)}</b>\nBotni bloklagan: ${fmt(b.blocked)}${b.failed ? `\nXato: ${fmt(b.failed)}` : ''}`;
   if (b.status !== 'running') {
-    return edit(b.admin_id, b.progress_msg_id, `<b>Broadcast ${b.status === 'done' ? 'tugadi ✅' : 'toʻxtatildi ⏹'}</b>\n\n${result}`, { kb: [BACK], strict: true });
+    return edit(b.admin_id, b.progress_msg_id, `<b>Broadcast ${b.status === 'done' ? 'tugadi ✅' : 'toʻxtatildi ⏹'}</b>\n\n${result}`, { kb: [HUB.k], strict: true });
   }
   const part = b.total ? Math.min(1, done / b.total) : 0;
   const bar = '🟩'.repeat(Math.round(part * 10)) + '⬜'.repeat(10 - Math.round(part * 10));

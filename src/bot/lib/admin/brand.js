@@ -3,7 +3,7 @@ import { EMOJI_SLOTS, OWNER_ID } from '../config.js';
 import { bare } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, remove, send } from '../tg.js';
 import { esc, nowSec } from '../util.js';
-import { BACK } from './panel.js';
+import { HUB } from './panel.js';
 import { EMOJI, STICKERS } from './brandAssets.js';
 
 // Vaqtinchalik boʻlim: CineGo emoji va stiker toʻplamlarini Telegramda yaratadi. Bot tugmalariga tegmaydi.
@@ -36,7 +36,7 @@ export async function showBrand(chatId, msgId = null) {
   kb.push([{ t: '✨ Botdagi emojilarga qoʻyish', d: 'a:bra' }]);
   if (await exists(await oldName())) kb.push([{ t: '🗑 Eski harakatsiz emojilarni oʻchirish', d: 'a:bro' }]);
   const text = `🎨 <b>CineGo toʻplami</b>\n\n${lines.join('\n')}\n\nToʻplam yaratilgach, havolasini ochib, Telegramingizga qoʻshib olasiz. Emojilarni botning oʻziga ham bitta tugma bilan qoʻyasiz.`;
-  return msgId ? edit(chatId, msgId, text, { kb: [...kb, BACK] }) : send(chatId, text, { kb: [...kb, BACK] });
+  return msgId ? edit(chatId, msgId, text, { kb: [...kb, HUB.look] }) : send(chatId, text, { kb: [...kb, HUB.look] });
 }
 
 // Holat kv da turadi: { ids, apply, chat, msg, until, live }. Yuklangan rasmlar qayta yuklanmaydi,
@@ -76,7 +76,7 @@ const ORDER = ['kino', 'serial', 'mult', 'anime', 'drama', 'qidiruv', 'top', 'sa
 const ALIKE = { qidiruv: '🔎', oldin: '⬅↩', keyin: '➡', nomi: '✏', yopish: '❌', kanal: '📣', royxat: '🗂', sahifa: '📃📋📖', saqla: '🤍', ok: '☑', ulash: '🔗', fasllar: '♻', jami: '🗄', yangi: '✨' };
 
 export async function startApply(chatId, msgId = null) {
-  if (await exists(await setName('e'))) { try { return await applyBrand(chatId); } catch (e) { return send(chatId, `❌ Emojilar qoʻyilmadi: ${esc(e?.description || e?.message)}`, { kb: [BACK] }); } }
+  if (await exists(await setName('e'))) { try { return await applyBrand(chatId); } catch (e) { return send(chatId, `❌ Emojilar qoʻyilmadi: ${esc(e?.description || e?.message)}`, { kb: [HUB.look] }); } }
   const st = await begin(chatId, 'e', true, msgId);
   return msgId ? edit(chatId, msgId, progress('e', st)) : null;
 }
@@ -91,7 +91,7 @@ async function applyBrand(chat) {
   });
   await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
   await loadEmojis(true);
-  await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin, <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [BACK] });
+  await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin → Sozlamalar → Koʻrinish → <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [HUB.look] });
 }
 
 // Fon vazifasi: rasmlar 5 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
@@ -129,7 +129,7 @@ export async function runBrand({ k }) {
     }
     console.error('brand', st.err);
     st.live = 0; await save();
-    await send(st.chat, `❌ ${s.name}: ${esc(st.err)}`, { kb: [[{ t: '🔄 Davom ettirish', d: `a:brg:${k}` }], BACK] });
+    await send(st.chat, `❌ ${s.name}: ${esc(st.err)}`, { kb: [[{ t: '🔄 Davom ettirish', d: `a:brg:${k}` }], HUB.look] });
   }
 }
 

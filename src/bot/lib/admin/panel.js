@@ -2,35 +2,45 @@ import { db } from 'sdk';
 import { TYPES } from '../config.js';
 import { esc, fmt, fmtDate, nowSec, todayStart } from '../util.js';
 import { edit, send } from '../tg.js';
-import { isOwner } from '../store.js';
+import { getSetting, isOwner } from '../store.js';
 import { isClosed } from '../closed.js';
 import { weekTop } from '../catalog.js';
 
 export const BACK = [{ t: '⬅️ Panel', d: 'a:home' }];
 export const CANCEL = [{ t: '✖️ Bekor qilish', d: 'a:cancel' }];
 
+// Panel ikki pogʻonali: kundalik ishlar tepada, qolgani uchta boʻlim ichida
+export const HUB = { y: [{ t: '⬅️ Yuklash vositalari', d: 'a:hub:y' }], k: [{ t: '⬅️ Kanal va reklama', d: 'a:hub:k' }], look: [{ t: '⬅️ Koʻrinish', d: 'a:sk' }], store: [{ t: '⬅️ Zaxira', d: 'a:sz' }], set: [{ t: '⬅️ Sozlamalar', d: 'a:set' }] };
+
 export async function showPanel(chatId, userId, msgId = null) {
   const closed = await isClosed();
-  const { n: wait } = await db.get('SELECT count(*) AS n FROM titles WHERE pending = 1');
+  const n = await db.get(`SELECT (SELECT count(*) FROM titles WHERE pending = 1) AS wait, (SELECT count(*) FROM titles) AS media, (SELECT count(DISTINCT norm) FROM requests) AS rq`);
+  const st = await getSetting('storage');
   const kb = [
     isOwner(userId) ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [], // faqat asosiy adminda
-    [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: '📊 Statistika', d: 'a:stat' }],
-    wait ? [{ t: `⏳ Tasdiq kutmoqda (${fmt(wait)})`, d: 'a:wt:1', style: 'success' }] : [],
-    [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
-    [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
-    [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }],
-    [{ t: '📢 Avtopost', d: 'a:ap' }, { t: '🗃 Tayyor postlar', d: 'a:rd:kino:1' }],
-    [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }, { t: '🎨 CineGo toʻplami', d: 'a:br' }],
+    [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: `🎬 Medialar (${fmt(n.media)})`, d: 'a:md:all:1' }],
+    n.wait ? [{ t: `⏳ Tasdiq kutmoqda (${fmt(n.wait)})`, d: 'a:wt:1', style: 'success' }] : [],
+    [{ t: '📥 Yuklash vositalari', d: 'a:hub:y' }, { t: '📢 Kanal va reklama', d: 'a:hub:k' }],
+    [{ t: `🙋 Soʻrovlar${n.rq ? ` (${fmt(n.rq)})` : ''}`, d: 'a:rq' }, { t: '📊 Statistika', d: 'a:stat' }],
     [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }],
-    [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }],
+    closed ? [{ t: '🔓 Botni ochish', d: 'a:open', style: 'success' }] : [],
   ];
-  const text = '🛠 <b>Admin panel</b>\n\n'
-    + (closed ? '🔒 <b>Bot yopiq:</b> foydalanuvchilar “tez orada” xabarini koʻradi.\n\n' : '🟢 <b>Bot ochiq.</b>\n\n')
-    + 'Videoni shunchaki shu chatga yuborsangiz ham qoʻshish boshlanadi. '
-    + 'Mediani tahrirlash uchun uni nomi bilan toping va <b>Boshqarish</b> tugmasini bosing.';
+  const text = `🛠 <b>Admin panel</b>\n\n${closed ? '🔒 <b>Bot yopiq:</b> foydalanuvchilar “tez orada” xabarini koʻradi.' : '🟢 <b>Bot ochiq.</b>'}${st ? '' : '\n⚠️ Zaxira kanal ulanmagan: Sozlamalar → Zaxira.'}\n\n`
+    + '<b>Qoʻshish:</b> videoni shu chatga yuboring.\n<b>Tahrirlash:</b> Medialar tugmasini bosib, nomini yozing.';
   if (msgId) return edit(chatId, msgId, text, { kb });
   return send(chatId, text, { kb });
 }
+export async function showHub(chatId, which, msgId) {
+  const y = which === 'y';
+  return edit(chatId, msgId, y
+    ? '📥 <b>Yuklash vositalari</b>\n\n<b>Kanaldan yuklash:</b> seriallarni kanal postlaridan yigʻadi.\n<b>AI yordamchi:</b> tavsif yozadi, boʻlimini aniqlaydi.\n<b>Tayyor postlar:</b> videosi kutilayotgan kino va multfilmlar.\n<b>Boʻlimlarga ajratish:</b> koʻp mediani birdaniga koʻchiradi.'
+    : '📢 <b>Kanal va reklama</b>\n\n<b>Avtopost:</b> kanalga oʻzi post chiqaradi.\n<b>Broadcast:</b> hamma foydalanuvchiga xabar.\n<b>Majburiy obuna:</b> kanal, guruh, bot va havolalar.', {
+    kb: [...(y ? [[{ t: '📥 Kanaldan yuklash', d: 'a:im' }], [{ t: '🤖 AI yordamchi', d: 'a:ai' }], [{ t: '🗃 Tayyor postlar', d: 'a:rd:kino:1' }], [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }]]
+      : [[{ t: '📢 Avtopost', d: 'a:ap' }], [{ t: '📣 Broadcast', d: 'a:bc' }], [{ t: '🔗 Majburiy obuna', d: 'a:ch' }]]), BACK],
+  });
+}
+// Bir bosishda jiddiy oʻzgaradigan amallar avval soʻraladi
+export const askSure = (chatId, msgId, text, yes, no) => edit(chatId, msgId, text, { kb: [[{ t: yes[0], d: yes[1], style: 'danger' }, { t: 'Yoʻq', d: no }]] });
 
 export async function showStats(chatId, msgId) {
   const now = nowSec();

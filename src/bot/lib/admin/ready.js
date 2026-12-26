@@ -1,13 +1,13 @@
 import { api, db, kv, secret, tasks } from 'sdk';
 import { OWNER_ID, TYPES } from '../config.js';
 import { cut, esc, fmt, norm, nowSec } from '../util.js';
-import { edit, em, remove, send, sendPhoto } from '../tg.js';
+import { edit, editPhoto, em, remove, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { postText } from '../post.js';
 import { fuzzy } from '../search.js';
 import { findImdb, lookup, omdbFind } from '../sources.js';
 import { countryUz, genreUz, isQuota, tomorrow, writeDescr } from './ai.js';
-import { BACK, CANCEL } from './panel.js';
+import { CANCEL, HUB } from './panel.js';
 
 // Tayyor postlar: media yuklanishidan oldin nomi, afishasi, tavsifi va bahosi yigʻib qoʻyiladi.
 // Fonda bittadan toʻldiriladi (runReady), yuklashda nomi mos kelsa taklif qilinadi (matchReady).
@@ -126,23 +126,29 @@ export async function showReady(chatId, type = 'kino', page = 1, msgId = null) {
   const kb = [
     Object.entries(NAMES).map(([k, t]) => ({ s: TYPES[k].slot, t: `${k === type ? '• ' : ''}${t} (${all.filter((r) => r.type === k).length})`, d: `a:rd:${k}:1` })),
     ...rows.slice((p - 1) * SIZE, p * SIZE).map((r) => [{ t: `${mark(r)} ${cut(r.name, 40)} (${r.year})`, d: `a:rdc:${r.id}` }]),
-    pages > 1 ? [{ t: '⬅️', d: `a:rd:${type}:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:rd:${type}:${p < pages ? p + 1 : 1}` }] : [], BACK,
+    pages > 1 ? [{ t: '⬅️', d: `a:rd:${type}:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:rd:${type}:${p < pages ? p + 1 : 1}` }] : [], HUB.y,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
 // Aynan kanalga chiqadigan koʻrinishi
-export async function showReadyCard(chatId, id) {
+// msg: varaqlashda shu rasmli xabarning oʻzi almashadi
+export async function showReadyCard(chatId, id, msg = null) {
   const r = await getReady(id);
   if (!r) return null;
   const text = await postText({ ...r, id: r.title_id, multi: 0, year: String(r.year) }, await getSetting('post') || { id: 0, title: 'CineGo' }, await getSetting('autopost'));
   const miss = lacks(r);
+  const ids = (await db.all('SELECT id FROM ready WHERE type = :t ORDER BY title_id IS NOT NULL, year DESC, id', { ':t': r.type })).map((x) => x.id);
+  const at = ids.indexOf(r.id); const go = (n) => `a:rdc:${ids[(n + ids.length) % ids.length]}`;
   const kb = [
     miss.length ? [{ t: `${r.st < 2 ? '⏳ Tayyorlanmoqda' : '⚠️ Yetishmaydi'}: ${miss.join(', ')}`, d: 'noop' }] : [],
     r.title_id ? [{ t: '⚙️ Boshqarish', d: `a:m:${r.title_id}` }]
       : [{ t: '✏️ Nomi', d: `a:rde:${id}:name` }, { t: '📖 Tavsif', d: `a:rde:${id}:descr` }, { t: '🖼 Afisha', d: `a:rde:${id}:poster` }],
     miss.length && r.st === 2 && !r.title_id ? [{ t: '🔄 Qayta qidirish', d: `a:rdr:${id}` }] : [],
-    [{ t: '⬅️ Tayyor postlar', d: `a:rd:${r.type}:1` }],
+    ids.length > 1 ? [{ t: '⬅️', d: go(at - 1) }, { t: `${at + 1} / ${ids.length}`, d: 'noop' }, { t: '➡️', d: go(at + 1) }] : [],
+    [{ t: '⬅️ Tayyor postlar', d: `a:rd:${r.type}:${Math.floor(at / SIZE) + 1}` }],
   ];
+  if (msg?.photo && r.poster) return editPhoto(chatId, msg.message_id, r.poster, text, { kb });
+  if (msg?.photo) await remove(chatId, msg.message_id);
   return r.poster ? sendPhoto(chatId, r.poster, text, { kb }) : send(chatId, text, { kb });
 }
 const ASK = { name: 'Yangi nomini yozing.', descr: 'Tavsifni yozing (350 belgigacha).', poster: '🖼 Afisha rasmini yuboring. Tik (vertikal) rasm chiroyli chiqadi.' };

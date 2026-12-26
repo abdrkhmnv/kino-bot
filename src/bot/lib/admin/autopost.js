@@ -8,7 +8,7 @@ import { postText, toChannel } from '../post.js';
 import { showInfo } from '../sources.js';
 import { autoDescribe, genresOf, genreUz } from './ai.js';
 import { fillOne, hasKey } from './imdb.js';
-import { BACK, CANCEL } from './panel.js';
+import { CANCEL, HUB } from './panel.js';
 import { showManage, showPending } from './media.js';
 import { autoPoster, finishReady } from './ready.js';
 
@@ -105,12 +105,14 @@ export async function approve(chatId, id, msgId) {
   const r = await db.run(`UPDATE titles AS t SET pending = 0, ok_at = :now WHERE t.id = :i AND ${FULLY}`, { ':now': nowSec(), ':i': id });
   if (!r.rowsAffected) return null;
   await cache.delete('names');
+  await tasks.enqueue('notify', { ok: true }, { delay: 20 });
   return showManage(chatId, id, msgId, `✅ <b>Tasdiqlandi va botga joylandi.</b> ${await plan()}\n\n`);
 }
 export async function approveAll(chatId, msgId) {
   const r = await db.run(`UPDATE titles AS t SET pending = 0, ok_at = :now WHERE ${FULLY}`, { ':now': nowSec() });
   if (!r.rowsAffected) return null;
   await cache.delete('names');
+  await tasks.enqueue('notify', { ok: true }, { delay: 20 });
   await send(chatId, `✅ <b>${fmt(r.rowsAffected)} ta media tasdiqlandi va botga joylandi.</b> ${await plan()}${r.rowsAffected > 1 ? ' Postlar bittadan, taxminan bir daqiqa oraliq bilan chiqadi.' : ''}`);
   return showPending(chatId, 1, msgId);
 }
@@ -161,7 +163,7 @@ export async function showAutopost(chatId, msgId = null) {
     im.k < im.n ? [{ t: '⭐ IMDb baholarini yozish', d: 'a:apr' }] : [],
     [{ t: `🗣 Ovoz: ${c.lang ? cut(c.lang, 25) : 'yozilmagan'}`, d: 'a:apl' }],
     [{ t: `🏠 Asosiy kanal: ${c.main ? `@${c.main}` : 'post kanali'}`, d: 'a:apm' }],
-    [{ t: ch ? '📢 Kanalni almashtirish' : '📢 Kanalni belgilash', d: 'a:setc:post' }], BACK,
+    [{ t: ch ? '📢 Kanalni almashtirish' : '📢 Kanalni belgilash', d: 'a:setc:post' }], HUB.k,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
