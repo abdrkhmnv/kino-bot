@@ -24,7 +24,7 @@ function fromShow(s) {
   return {
     name: s.name, year: Number(String(s.premiered || '').slice(0, 4)) || null, country: s.network?.country?.name || s.webChannel?.country?.name || null,
     genres: s.genres || [], language: s.language || '', animation: s.type === 'Animation' || (s.genres || []).includes('Anime'),
-    rating: s.rating?.average || null,
+    imdb: s.externals?.imdb || null,
     text: String(s.summary || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(), url: s.url,
   };
 }
@@ -96,5 +96,20 @@ export async function otherNames(q) {
   return [show.name, ...((await get(`https://api.tvmaze.com/shows/${show.id}/akas`)) || []).map((a) => a.name)];
 }
 
-// Reyting, janr va yil (faqat seriallar)
+// IMDb bahosi: OMDb orqali (IMDb saytini avtomatik oʻqish taqiqlangan). Avval IMDb raqami topiladi, boʻlmasa nomi boʻyicha.
+export async function imdbRating(q, key) {
+  let id = imdbId(q.original);
+  if (!id && !q.film) id = (await tvmaze(q))?.imdb || null;
+  if (!id) {
+    const title = /en\.wikipedia\.org\/wiki\/([^?#]+)/.exec(q.source || '')?.[1];
+    const j = title && await get(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&sites=enwiki&normalize=1&props=claims&titles=${encodeURIComponent(decodeURIComponent(title).replace(/_/g, ' '))}`);
+    id = imdbId(Object.values(j?.entities || {})[0]?.claims?.P345?.[0]?.mainsnak?.datavalue?.value);
+  }
+  const ask = async (p) => { const r = await get(`https://www.omdbapi.com/?${new URLSearchParams({ apikey: key, ...p })}`); return r?.Response === 'True' ? r : null; };
+  const type = q.film ? 'movie' : 'series';
+  const r = id ? await ask({ i: id }) : (q.year && await ask({ t: q.original, type, y: String(q.year) })) || await ask({ t: q.original, type });
+  if (!r || (!id && !same(r.Title, q.original))) return null;
+  return /^\d+(\.\d+)?$/.test(r.imdbRating || '') ? r.imdbRating : null;
+}
+// Janr va yil (faqat seriallar)
 export const showInfo = (q) => tvmaze({ ...q, imdb: imdbId(q.original) });

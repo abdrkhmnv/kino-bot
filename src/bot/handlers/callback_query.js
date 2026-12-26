@@ -10,6 +10,7 @@ import {
   DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
 import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
+import { askImdb } from '../lib/admin/imdb.js';
 import * as autopost from '../lib/admin/autopost.js';
 import { askAlt } from '../lib/admin/altNames.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
@@ -22,7 +23,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'app', 'apm']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'app', 'apm', 'apr']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -124,6 +125,7 @@ async function adminAction(q, args, answer) {
     case 'apg': await autopost.nextGap(); return autopost.showAutopost(chatId, msgId);
     case 'app': await autopost.togglePlain(); return autopost.showAutopost(chatId, msgId);
     case 'apl': return autopost.askLang(chatId, userId);
+    case 'apr': return askImdb(chatId, userId);
     case 'apm': return autopost.askMain(chatId, userId);
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
     case 'apn': return answer(await autopost.postNow(id || 0) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);

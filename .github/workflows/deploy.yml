@@ -22,6 +22,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      OMDB_KEY: ${{ secrets.OMDB_KEY }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +95,11 @@ jobs:
       - name: Bot tokenini saqlash
         if: steps.cfg.outputs.ready == '1'
         run: printf '%s' "$BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
+
+      # Ixtiyoriy: IMDb baholari (omdbapi.com kaliti)
+      - name: OMDb kalitini saqlash
+        if: steps.cfg.outputs.ready == '1' && env.OMDB_KEY != ''
+        run: printf '%s' "$OMDB_KEY" | npx wrangler secret put OMDB_KEY
 
       - name: Webhookni oʻrnatish
         if: steps.cfg.outputs.ready == '1'

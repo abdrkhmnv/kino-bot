@@ -1069,7 +1069,7 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   assert.equal((await run()).length, 0, 'navbat tugadi: afishasiz va eski kino chiqmaydi');
   const by = (n) => got.find((p) => p.caption.includes(`<b>${n}</b>`));
   assert.equal(by('Pingvin').caption, '📺 <b>Pingvin</b>\n\n<b>IMDb:</b> 8.5/10\n<b>Janr:</b> Kriminal, drama\n<b>Ovoz:</b> Uzb, Eng\n<b>Fasllar soni:</b> 1 ta\n<b>Sifat:</b> 1080p\n<b>Chiqarilgan yili:</b> 2024\n\n<blockquote expandable><b>Qisqacha tavsif:</b>\nTavsif &lt;matni&gt;</blockquote>\n\n🎥 <a href="https://t.me/test_bot?start=101"><b>Tomosha qilish</b></a>\n\n📢 <a href="https://t.me/+abc">CineGo</a> - <b>Asosiy kanalimiz</b>'.replace('test_bot', by('Pingvin').caption.match(/t\.me\/(\w+)\?/)[1]));
-  assert.match(by('Taxtlar').caption, /<b>Reyting:<\/b> 8\.9\/10 \(TVmaze\)\n<b>Janr:<\/b> Drama, fantastika[\s\S]*yili:<\/b> 2011/);
+  assert.doesNotMatch(by('Taxtlar').caption, /TVmaze|Reyting|IMDb/); assert.match(by('Taxtlar').caption, /<b>Janr:<\/b> Drama, fantastika[\s\S]*yili:<\/b> 2011/);
 
   // Yangi kino: 15 daqiqadan keyin navbatsiz; afishasi yoʻqligi bir marta aytiladi
   await addFilm('Yangi kino', 'kino', 'N'); await db.run("UPDATE titles SET descr = 'z' WHERE name = 'Yangi kino'"); later(5); assert.equal((await run()).length, 0); later(11);
@@ -1120,5 +1120,28 @@ test('havola bilan kirganda start xabari chiqmaydi, media darhol ochiladi', asyn
   await db.run("INSERT INTO channels (chat_id, title, url, created_at) VALUES (-1, 'K', 'https://t.me/k', 0)");
   await say(888, '/start 102'); assert.match(texts(), /obuna boʻling/); world.members.add('-1:888');
   await tap(888, 'sub'); assert.equal(messages().length, 1); assert.match(texts(), /Pingvin/); assert.doesNotMatch(texts(), /Assalomu/);
+  clean();
+});
+
+test('IMDb bahosi: OMDb kaliti bilan oʻzi toʻladi, kalitsiz bitta xabarda yoziladi', async () => {
+  for (const [n, f] of [['Taxtlar', 'A'], ['Pingvin', 'B'], ['Nomsiz', 'C']]) { await addFilm(n, 'serial', f); await tap(OWNER, 'a:epdone'); }
+  await db.run("UPDATE titles SET alt = CASE id WHEN 1 THEN 'Game of Thrones' ELSE '' END");
+  await db.run("INSERT INTO ai_items (title_id, status, original, year, sure, updated_at) VALUES (1, 'done', 'Game of Thrones', 2011, 100, 0), (2, 'done', 'The Penguin', 2024, 100, 0)");
+  const urls = [];
+  world.http = async (u) => {
+    urls.push(u); const q = new URL(u).searchParams;
+    const body = /tvmaze/.test(u) ? (/Thrones/.test(u) ? [{ show: { name: 'Game of Thrones', premiered: '2011-04-17', externals: { imdb: 'tt0944947' } } }] : [])
+      : q.get('i') === 'tt0944947' ? { Response: 'True', Title: 'Game of Thrones', imdbRating: '9.2' } : q.get('t') === 'The Penguin' ? { Response: 'True', Title: 'The Penguin', imdbRating: 'N/A' } : { Response: 'False' };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  await watchdog(); assert.equal(urls.filter((u) => /omdb/.test(u)).length, 0, 'kalitsiz soʻralmaydi');
+  world.secrets = { OMDB_KEY: 'k' }; await watchdog();
+  assert.deepEqual((await db.all('SELECT imdb FROM titles ORDER BY id')).map((r) => r.imdb), ['9.2', null, null]);
+  world.secrets = null;
+  await tap(OWNER, 'a:apr'); assert.match(texts(), /<pre>3\. Nomsiz = \n2\. Pingvin = <\/pre>/);
+  await say(OWNER, 'salom'); assert.match(texts(), /koʻrinishida boʻlsin/);
+  await say(OWNER, '3. Nomsiz = \n2. Pingvin / The Penguin = 8,5'); assert.match(texts(), /1 ta IMDb bahosi saqlandi/);
+  assert.equal((await db.get('SELECT imdb FROM titles WHERE id = 2')).imdb, '8.5');
+  await tap(USER, 'a:apr'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   clean();
 });

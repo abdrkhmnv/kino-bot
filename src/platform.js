@@ -140,6 +140,7 @@ export const ai = {
   },
 };
 export const http = (url, options) => fetch(url, options);
+export const secret = (name) => env[name] || null; // ixtiyoriy kalitlar
 
 // Webhook maxfiy kaliti bot tokenidan olinadi: alohida sozlash shart emas
 export async function webhookSecret() {

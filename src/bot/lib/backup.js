@@ -3,7 +3,7 @@ import { nowSec, fmtDate } from './util.js';
 import { getSetting } from './store.js';
 
 const TABLES = {
-  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'rate'],
+  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb'],
   episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id'],
   channels: ['chat_id', 'title', 'url', 'active', 'created_at', 'kind', 'req'],
   emojis: ['slot', 'custom_id'],

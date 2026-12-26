@@ -30,7 +30,7 @@ async function channelLink(ch, main) {
 export async function postText(t, ch, c = null) {
   const seasons = t.multi ? (await db.get('SELECT count(DISTINCT season) AS n FROM episodes WHERE title_id = :t', { ':t': t.id })).n : 0;
   const rows = [
-    t.imdb ? ['IMDb', ten(t.imdb)] : t.rate ? ['Reyting', `${ten(t.rate)} (TVmaze)`] : null,
+    ['IMDb', t.imdb && ten(t.imdb)],
     ['Janr', t.genre && t.genre.charAt(0).toUpperCase() + t.genre.slice(1)],
     ['Ovoz', t.lang || c?.lang],
     ['Fasllar soni', seasons ? `${seasons} ta` : null],

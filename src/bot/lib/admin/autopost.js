@@ -7,6 +7,7 @@ import { getTitle, soonSections } from '../catalog.js';
 import { postText } from '../post.js';
 import { showInfo } from '../sources.js';
 import { autoDescribe, genresOf, genreUz } from './ai.js';
+import { fillOne, hasKey } from './imdb.js';
 import { BACK, CANCEL } from './panel.js';
 
 // Avtopost: botdagi serial va animelar kanalga tasodifiy oraliqda, yangi qoʻshilganlari esa yuklab boʻlingach chiqadi.
@@ -29,7 +30,7 @@ async function hidden() { // “tez orada” boʻlimlaridagilar chiqarilmaydi
   const l = Object.keys(TYPES).filter((k) => soon[k]).map((k) => `'${k}'`);
   return l.length ? `AND t.type NOT IN (${l.join(', ')})` : '';
 }
-const pickOld = async (since, not = 0) => (await db.get(`SELECT t.id FROM titles t WHERE ${OLD} AND t.id <> :x ${await hidden()} ORDER BY random() LIMIT 1`, { ':since': since, ':x': not }))?.id;
+const pickOld = async (since, not = 0) => (await db.get(`SELECT t.id FROM titles t WHERE ${OLD} AND t.id <> :x ${await hidden()} ORDER BY t.imdb IS NULL, random() LIMIT 1`, { ':since': since, ':x': not }))?.id;
 
 // ---------- Watchdog: vaqti keldimi ----------
 export async function tickAutopost() {
@@ -58,21 +59,21 @@ export async function tickAutopost() {
 }
 
 // ---------- Post ----------
-// Boʻsh maydonlar toʻldiriladi: tavsif, janr, yil, reyting. Uddalanmasa, post borligicha chiqadi
+// Boʻsh maydonlar toʻldiriladi: tavsif, janr, yil, IMDb bahosi. Uddalanmasa, post borligicha chiqadi
 async function enrich(id) {
   const quiet = async (what, f) => { try { await f(); } catch (e) { console.error('avtopost', what, String(e?.message || e)); } };
   let t = await getTitle(id);
   if (!t.descr) await quiet('tavsif', () => autoDescribe(t));
   const a = await db.get("SELECT original, year FROM ai_items WHERE title_id = :t AND original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80)", { ':t': id });
   t = await getTitle(id);
-  if (t.multi && t.rate == null && a) {
-    await quiet('reyting', async () => {
-      const s = await showInfo({ original: a.original, year: a.year });
-      await db.run('UPDATE titles SET rate = :r, genre = coalesce(genre, :g), year = coalesce(year, :y) WHERE id = :t',
-        { ':r': s?.rating ? String(s.rating) : '', ':g': genreUz(s?.genres) || null, ':y': s?.year ? String(s.year) : null, ':t': id });
+  if (!t.imdb) await quiet('imdb', () => fillOne(id));
+  if (t.multi && a && (!t.genre || !t.year)) {
+    await quiet('janr', async () => {
+      const i = await showInfo({ original: a.original, year: a.year });
+      if (i) await db.run('UPDATE titles SET genre = coalesce(genre, :g), year = coalesce(year, :y) WHERE id = :t', { ':g': genreUz(i.genres) || null, ':y': i.year ? String(i.year) : null, ':t': id });
     });
-    t = await getTitle(id);
   }
+  t = await getTitle(id);
   if (!t.genre && t.descr) {
     await quiet('janr', async () => { const g = await genresOf(t, a?.original); if (g) await db.run('UPDATE titles SET genre = :g WHERE id = :t AND genre IS NULL', { ':g': g, ':t': id }); });
     t = await getTitle(id);
@@ -136,14 +137,16 @@ export async function showAutopost(chatId, msgId = null) {
   const done = (await db.get('SELECT count(*) AS n FROM titles WHERE posted_at > 0')).n;
   const bare = await db.all(`SELECT t.name FROM titles t WHERE t.posted_at IS NULL AND t.poster IS NULL AND ${FULL} ORDER BY t.id LIMIT 5`);
   const next = await kv.get('ap:next') || 0;
+  const im = await db.get('SELECT count(*) AS n, count(imdb) AS k FROM titles');
   const forward = await kv.get('ap:mode') === 'forward';
   const text = `📢 <b>Avtopost</b>\n\nHolati: ${c.on ? '🔔 yoqilgan' : '🔕 oʻchirilgan'}\nKanal: ${ch ? `<b>${esc(ch.title)}</b>` : 'belgilanmagan'}\n`
     + `Navbatda: <b>${fmt(wait)}</b> ta serial va anime\nChiqqan: <b>${fmt(done)}</b> ta\nOraliq: tasodifiy, ${gapOf(c)[2]} (08:00–24:00)\n${c.on && wait ? `Keyingisi: taxminan ${fmtDate(Math.max(next, nowSec()))}\n` : ''}`
-    + `\nYangi serial yoki kino yuklansa, 15 daqiqadan keyin navbatsiz chiqadi.${bare.length ? `\n\n🖼 Afishasi yoʻq, chiqmaydi: ${esc(bare.map((r) => r.name).join(', '))}` : ''}`;
+    + `⭐ IMDb bahosi bor: <b>${fmt(im.k)}</b> / ${fmt(im.n)}${hasKey() ? ' (qolgani oʻzi toʻladi)' : ''}\n\nYangi serial yoki kino yuklansa, 15 daqiqadan keyin navbatsiz chiqadi.${bare.length ? `\n\n🖼 Afishasi yoʻq, chiqmaydi: ${esc(bare.map((r) => r.name).join(', '))}` : ''}`;
   const kb = [
     !ch ? [] : [c.on ? { t: '🔕 Oʻchirish', d: 'a:apt' } : { t: '🔔 Yoqish', d: 'a:apt', style: 'success' }],
     [{ t: `⏱ Oraliq: ${gapOf(c)[2]}`, d: 'a:apg' }],
     ch && wait ? [{ t: '👁 Namuna koʻrish', d: 'a:apv:0' }, { t: '⚡ Hozir bittasini', d: 'a:apn:0' }] : [],
+    im.k < im.n ? [{ t: '⭐ IMDb baholarini yozish', d: 'a:apr' }] : [],
     [{ t: `🗣 Ovoz: ${c.lang ? cut(c.lang, 25) : 'yozilmagan'}`, d: 'a:apl' }],
     [{ t: `🏠 Asosiy kanal: ${c.main ? `@${c.main}` : 'post kanali'}`, d: 'a:apm' }],
     forward ? [{ t: c.plain ? '✨ Premium emoji: oʻchiq' : '✨ Premium emoji: yoqilgan', d: 'a:app' }] : [],
@@ -199,6 +202,14 @@ export async function postNow(id) {
   if (!id) await planNext(c);
   await tasks.enqueue('autopost', { id: one, force: true });
   return true;
+}
+
+// Bir marta: postlar ochiq asosiy kanalga chiqadi. Yopiq kanalga chiqqan sinov postlari yangi kanal uchun navbatga qaytadi
+export async function moveTo(username) {
+  const chat = await api.getChat({ chat_id: `@${username}` });
+  if (chat.type !== 'channel' || (await getSetting('post'))?.id === chat.id) return;
+  await setSetting('post', { id: chat.id, title: chat.title });
+  await db.run('UPDATE titles SET posted_at = NULL, post_msg = NULL WHERE posted_at > 0');
 }
 
 // Bir marta: CineGo kanali post kanali qilinadi va avtopost yoqiladi. Birinchi post 15 daqiqadan keyin
