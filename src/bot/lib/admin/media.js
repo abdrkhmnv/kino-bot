@@ -357,7 +357,7 @@ export async function askPost(chatId, userId, id) {
 async function postParts(data) {
   const t = await getTitle(data.id);
   if (!t) return null;
-  if (!data.text) return { text: await postText(t, await getSetting('post'), (await getSetting('autopost'))?.lang), watch: [] }; // avtopost bilan bir xil koʻrinish
+  if (!data.text) return { text: await postText(t, await getSetting('post'), await getSetting('autopost')), watch: [] }; // avtopost bilan bir xil koʻrinish
   return { text: esc(data.text), watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
 }
 const sendPost = (chatId, data, p, extra = []) => (data.photo

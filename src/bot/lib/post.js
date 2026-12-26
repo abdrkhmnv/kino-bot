@@ -16,7 +16,9 @@ async function qualityFrom(titleId) {
   const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
   return top ? `${top[0]}p` : null;
 }
-async function channelLink(ch) {
+// main: Avtopost oynasida belgilangan asosiy kanal (@nom). Boʻlmasa, post chiqadigan kanalning oʻzi
+async function channelLink(ch, main) {
+  if (main) return `@${main}`;
   const own = await db.get("SELECT url FROM channels WHERE chat_id = :c AND kind = 'channel'", { ':c': ch.id });
   let name = /^https:\/\/t\.me\/([a-z]\w{3,31})$/i.exec(own?.url || '')?.[1];
   if (!own) { try { name = (await api.getChat({ chat_id: ch.id })).username; } catch (_) { /* nomi yozuv boʻlib qoladi */ } }
@@ -24,12 +26,13 @@ async function channelLink(ch) {
   return own?.url ? `<a href="${esc(own.url)}">${esc(ch.title)}</a>` : `<b>${esc(ch.title)}</b>`;
 }
 
-export async function postText(t, ch, lang = null) {
+// c: 'autopost' sozlamasi (lang, main)
+export async function postText(t, ch, c = null) {
   const seasons = t.multi ? (await db.get('SELECT count(DISTINCT season) AS n FROM episodes WHERE title_id = :t', { ':t': t.id })).n : 0;
   const rows = [
     t.imdb ? ['IMDb', ten(t.imdb)] : t.rate ? ['Reyting', `${ten(t.rate)} (TVmaze)`] : null,
     ['Janr', t.genre && t.genre.charAt(0).toUpperCase() + t.genre.slice(1)],
-    ['Ovoz', t.lang || lang],
+    ['Ovoz', t.lang || c?.lang],
     ['Fasllar soni', seasons ? `${seasons} ta` : null],
     ['Sifat', t.quality || (t.multi ? await qualityFrom(t.id) : null)],
     ['Chiqarilgan yili', t.year],
@@ -39,6 +42,6 @@ export async function postText(t, ch, lang = null) {
     rows.join('\n'),
     t.descr ? `<blockquote expandable><b>Qisqacha tavsif:</b>\n${esc(t.descr)}</blockquote>` : '',
     `${em('fasl')} <a href="${await deepLink(codeOf(t.id))}"><b>Tomosha qilish</b></a>`,
-    `${em('kanal')} ${await channelLink(ch)} - <b>Asosiy kanalimiz</b>`,
+    `${em('kanal')} ${await channelLink(ch, c?.main)} - <b>Asosiy kanalimiz</b>`,
   ].filter(Boolean).join('\n\n');
 }

@@ -1088,8 +1088,9 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   await run(); assert.match(texts(), /Kanalga post chiqmadi/); assert.equal((await db.get('SELECT posted_at FROM titles WHERE id = 1')).posted_at, null); world.fail = null; errors.length = 0;
   // Qoʻlda: namuna, hozir chiqarish, ovoz, oraliq
   await tap(OWNER, 'a:apl'); await say(OWNER, 'Oʻzbek tilida'); assert.match(JSON.stringify(calls), /Ovoz: Oʻzbek tilida/);
+  await tap(OWNER, 'a:apm'); await say(OWNER, 'nima'); assert.match(texts(), /Faqat ochiq/); await say(OWNER, '@cinegouz'); btn('Asosiy kanal: @cinegouz');
   await tap(OWNER, 'a:apg'); assert.match(texts(), /3–6 soat/);
-  await tap(OWNER, 'a:apv:0'); assert.equal(of('sendPhoto')[0].chat_id, OWNER); queue.length = 0; await tap(OWNER, btn('Shuni hozir')); calls.length = 0; await postTask(queue.shift().input); assert.equal(posts().length, 1);
+  await tap(OWNER, 'a:apv:0'); assert.equal(of('sendPhoto')[0].chat_id, OWNER); queue.length = 0; await tap(OWNER, btn('Shuni hozir')); calls.length = 0; await postTask(queue.shift().input); assert.equal(posts().length, 1); assert.match(posts()[0].caption, /📢 @cinegouz - <b>Asosiy kanalimiz<\/b>$/);
   await tap(USER, 'a:apt'); assert.equal((await db.get("SELECT json_extract(value, '$.on') AS o FROM settings WHERE key = 'autopost'")).o, 1);
   clean();
 });
@@ -1105,4 +1106,19 @@ test('avtopost: kanalda premium emoji ishlamasa, uzatish usuliga oʻtadi', async
   assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage').filter((p) => p.chat_id === -500).length, 1, 'oddiy emojilisi oʻchiriladi');
   calls.length = 0; await postTask({ id: 2 }); assert.equal(of('sendPhoto').filter((p) => p.chat_id === -500).length, 0); assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage')[0].chat_id, OWNER);
   world.premium = null; clean();
+});
+
+test('havola bilan kirganda start xabari chiqmaydi, media darhol ochiladi', async () => {
+  await addFilm('Tungi reys', 'kino', 'F1'); await addFilm('Pingvin', 'serial', 'E1'); await tap(OWNER, 'a:epdone');
+  const messages = () => calls.filter((c) => /^send(Message|Photo|Video)$/.test(c.method));
+  await say(USER, '/start 101'); assert.equal(messages().length, 1); assert.equal(of('sendVideo').length, 1); // yangi odam
+  await say(USER, '/start 102'); assert.equal(messages().length, 1); assert.match(texts(), /Pingvin/); assert.doesNotMatch(texts(), /Assalomu|menyu olib/);
+  await say(OWNER, '/start 101'); assert.equal(messages().length, 1);
+  await say(USER, '/start'); assert.match(texts(), /Assalomu alaykum/);
+  await say(USER, '/start 999'); assert.match(texts(), /Assalomu alaykum[\s\S]*topilmadi/);
+  // Obunadan keyin ham
+  await db.run("INSERT INTO channels (chat_id, title, url, created_at) VALUES (-1, 'K', 'https://t.me/k', 0)");
+  await say(888, '/start 102'); assert.match(texts(), /obuna boʻling/); world.members.add('-1:888');
+  await tap(888, 'sub'); assert.equal(messages().length, 1); assert.match(texts(), /Pingvin/); assert.doesNotMatch(texts(), /Assalomu/);
+  clean();
 });

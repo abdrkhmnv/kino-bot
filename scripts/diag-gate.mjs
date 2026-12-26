@@ -23,3 +23,6 @@ for (const c of rows) {
   }
   console.log('GATE', JSON.stringify(out));
 }
+const main = await tg('getChat', { chat_id: '@cinegouz' });
+const mm = main.id ? await tg('getChatMember', { chat_id: main.id, user_id: me.id }) : {};
+console.log('GATE asosiy', JSON.stringify({ type: main.type || main.error, brand: /cine\s*go/i.test(main.title || ''), sameAsGate: rows.find((r) => r.chat_id === main.id)?.id ?? null, bot: mm.status || mm.error, can_post: mm.can_post_messages }));

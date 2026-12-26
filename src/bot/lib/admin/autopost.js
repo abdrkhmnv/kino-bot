@@ -109,7 +109,7 @@ export async function runAutopost({ id, force = false }) {
   const old = await db.get('SELECT posted_at, poster FROM titles WHERE id = :t', { ':t': id });
   if (!old || (old.posted_at != null && !force) || !old.poster) return;
   const t = await enrich(id);
-  const text = await postText(t, ch, c.lang);
+  const text = await postText(t, ch, c);
   // Avval belgilanadi: takroriy vazifa ikkinchi marta chiqarmaydi
   const own = await db.run('UPDATE titles SET posted_at = :now WHERE id = :t AND posted_at IS :o', { ':now': nowSec(), ':t': id, ':o': old.posted_at });
   if (!own.rowsAffected) return;
@@ -145,6 +145,7 @@ export async function showAutopost(chatId, msgId = null) {
     [{ t: `⏱ Oraliq: ${gapOf(c)[2]}`, d: 'a:apg' }],
     ch && wait ? [{ t: '👁 Namuna koʻrish', d: 'a:apv:0' }, { t: '⚡ Hozir bittasini', d: 'a:apn:0' }] : [],
     [{ t: `🗣 Ovoz: ${c.lang ? cut(c.lang, 25) : 'yozilmagan'}`, d: 'a:apl' }],
+    [{ t: `🏠 Asosiy kanal: ${c.main ? `@${c.main}` : 'post kanali'}`, d: 'a:apm' }],
     forward ? [{ t: c.plain ? '✨ Premium emoji: oʻchiq' : '✨ Premium emoji: yoqilgan', d: 'a:app' }] : [],
     [{ t: ch ? '📢 Kanalni almashtirish' : '📢 Kanalni belgilash', d: 'a:setc:post' }], BACK,
   ];
@@ -168,13 +169,27 @@ export async function gotLang(chatId, userId, text) {
   return showAutopost(chatId);
 }
 
+// Post tagidagi “Asosiy kanalimiz” qaysi kanalga olib boradi
+export const setMain = async (name) => patch({ main: name });
+export async function askMain(chatId, userId) {
+  await setSession(userId, 'ap_main');
+  return send(chatId, '🏠 <b>Asosiy kanal</b>\n\nPost tagidagi “Asosiy kanalimiz” shu kanalga olib boradi. @username ini yuboring. Post chiqadigan kanalning oʻzi boʻlsin desangiz, <code>-</code> yuboring.', { kb: [CANCEL] });
+}
+export async function gotMain(chatId, userId, text) {
+  const m = /^(?:https:\/\/t\.me\/|@)([a-z]\w{3,31})\/?$/i.exec(text.trim());
+  if (!m && text.trim() !== '-') return send(chatId, 'Faqat ochiq kanalning @username ini yuboring.', { kb: [CANCEL] });
+  await clearSession(userId);
+  await setMain(m ? m[1] : null);
+  return showAutopost(chatId);
+}
+
 // Namuna: aynan kanalga chiqadigan koʻrinishi
 export async function sample(chatId, not = 0) {
   const c = await conf(); const ch = await getSetting('post');
   const id = await pickOld(c.since || nowSec(), not) || (not && await pickOld(c.since || nowSec()));
   if (!ch || !id) return null;
   const t = await enrich(id);
-  await sendPhoto(chatId, t.poster, await postText(t, ch, c.lang), { kb: [[{ t: '⚡ Shuni hozir chiqarish', d: `a:apn:${id}` }], [{ t: '🎲 Boshqasi', d: `a:apv:${id}` }, { t: '📢 Avtopost', d: 'a:ap' }]] });
+  await sendPhoto(chatId, t.poster, await postText(t, ch, c), { kb: [[{ t: '⚡ Shuni hozir chiqarish', d: `a:apn:${id}` }], [{ t: '🎲 Boshqasi', d: `a:apv:${id}` }, { t: '📢 Avtopost', d: 'a:ap' }]] });
   return true;
 }
 export async function postNow(id) {

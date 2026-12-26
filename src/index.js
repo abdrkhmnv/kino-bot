@@ -13,7 +13,7 @@ import brand from './bot/tasks/brand.js';
 import aiRun from './bot/tasks/aiRun.js';
 import altRun from './bot/tasks/altRun.js';
 import autopost from './bot/tasks/autopost.js';
-import { initAutopost } from './bot/lib/admin/autopost.js';
+import { initAutopost, setMain } from './bot/lib/admin/autopost.js';
 import nameList from './bot/tasks/nameList.js';
 import importRun from './bot/tasks/importRun.js';
 import broadcast from './bot/tasks/broadcast.js';
@@ -41,6 +41,7 @@ async function setup(origin) {
   // Bir marta: CineGo stikerlari toʻplami yaratiladi
   if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
   if (await kv.add('ap:init', 1)) await initAutopost();
+  if (await kv.add('ap:main1', 1)) await setMain('cinegouz'); // bir marta: asosiy kanal
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }

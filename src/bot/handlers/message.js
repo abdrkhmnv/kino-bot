@@ -4,7 +4,7 @@ import { clearSession, getSession, isAdmin, isOwner, setSession, setSetting, tou
 import { gateView, missingChannels } from '../lib/gate.js';
 import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
-import { dropOldMenu, home, menuKey, openSection, openTitle } from '../lib/catalog.js';
+import { dropOldMenu, getTitle, home, menuKey, openSection, openTitle } from '../lib/catalog.js';
 import { search } from '../lib/search.js';
 import * as autopost from '../lib/admin/autopost.js';
 import { gotAlt } from '../lib/admin/altNames.js';
@@ -59,6 +59,7 @@ async function adminStep(message, text, session) {
       return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
     case 'ai_names': await needText(() => ai.gotOriginals(chatId, userId, text)); return true;
+    case 'ap_main': await needText(() => autopost.gotMain(chatId, userId, text)); return true;
     case 'ap_lang': await needText(() => autopost.gotLang(chatId, userId, text)); return true;
     case 'alt': await needText(async () => { await gotAlt(userId, data.id, text); await media.showManage(chatId, data.id, null, 'Boshqa nomlari saqlandi ✅\n\n'); }); return true;
     case 'descr': await needText(async () => {
@@ -188,9 +189,12 @@ export default async function (message) {
     if (session) await clearSession(userId);
 
     if (cmd === '/start') {
+      // Havola bilan kelgan boʻlsa, start xabarisiz toʻgʻridan-toʻgʻri oʻsha serial yoki kino ochiladi
+      const direct = /^\d{1,9}$/.test(arg || '') ? idOf(arg) : null;
+      if (direct && await getTitle(direct)) return void await openTitle(chatId, userId, direct);
       if (!isNew) await dropOldMenu(chatId);
       await home(chatId, message.from);
-      if (/^\d{1,9}$/.test(arg || '')) await openTitle(chatId, userId, idOf(arg));
+      if (direct) await openTitle(chatId, userId, direct); // oʻchirilgan media: “topilmadi”
       return;
     }
     // Pastki menyudan qolgan eski tugma bosilgan boʻlishi mumkin

@@ -22,7 +22,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'app']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'app', 'apm']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -124,6 +124,7 @@ async function adminAction(q, args, answer) {
     case 'apg': await autopost.nextGap(); return autopost.showAutopost(chatId, msgId);
     case 'app': await autopost.togglePlain(); return autopost.showAutopost(chatId, msgId);
     case 'apl': return autopost.askLang(chatId, userId);
+    case 'apm': return autopost.askMain(chatId, userId);
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
     case 'apn': return answer(await autopost.postNow(id || 0) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
     case 'post': return media.askPost(chatId, userId, id);
@@ -234,11 +235,11 @@ export default async function (q) {
         const s = await getSession(userId);
         await answer('Rahmat, obuna tasdiqlandi ✅');
         await remove(chatId, msgId);
+        if (s?.step === 'gate') await clearSession(userId);
+        const id = s?.step === 'gate' && s.data.code ? idOf(s.data.code) : null;
+        if (id && await getTitle(id)) return void await openTitle(chatId, userId, id); // start xabarisiz
         await home(chatId, q.from);
-        if (s?.step === 'gate') {
-          await clearSession(userId);
-          if (s.data.code) await openTitle(chatId, userId, idOf(s.data.code));
-        }
+        if (id) await openTitle(chatId, userId, id);
         return;
       }
     }
