@@ -23,7 +23,7 @@ const ACTS = {
   emx: ['Emojini asliga qaytardi'], emr: ['Hamma emojini asliga qaytardi'], emn: ['Emojini yashirdi'], bra: ['CineGo emojilarini qoʻydi'], rqd: ['Soʻrovni yopdi'], add_x: ['Adminni olib tashladi', 'arg'],
   spx: ['Start rasmini olib tashladi'], stx: ['Start matnini asliga qaytardi'], prot: ['Media himoyasini oʻzgartirdi', 'onoff'], snt: ['“Tez orada” boʻlimini oʻzgartirdi', 'arg'], bnx: ['Boʻlim rasmini olib tashladi', 'arg'],
   bkp: ['Zaxiraladi'], apt: ['Avtopostni yoqdi/oʻchirdi'], apg: ['Avtopost oraligʻini oʻzgartirdi'], apn: ['Kanalga post chiqardi'],
-  ims: ['Kanaldan yuklashni tasdiqladi'], imuk: ['Kanaldan yuklashni bekor qildi'], ima: ['Kanal kuzatuvini yoqdi/oʻchirdi'], ais: ['AI takliflarini saqladi'], aiv: ['Asl nomi boʻyicha toʻldirdi', T],
+  imz: ['Kanaldan yuklashni tasdiqladi'], imuk: ['Kanaldan yuklashni bekor qildi'], ima: ['Kanal kuzatuvini yoqdi/oʻchirdi'], ais: ['AI takliflarini saqladi'], aiv: ['Asl nomi boʻyicha toʻldirdi', T],
 };
 // Matn yoki rasm bilan tugaydigan bosqichlar: bosqich => [yozuv, media nomi kerakmi]
 const STEPS = {

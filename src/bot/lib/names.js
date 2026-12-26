@@ -71,10 +71,11 @@ export function matchName(text, name) {
   return odd;
 }
 
-// 1080 / 720 / 480 / 360, 0: nomaʼlum. Kinoning tepa-pasti kesilgan boʻlishi mumkin, shuning uchun eni asosiy
+// 1080 / 720 / 480 / 360, 0: nomaʼlum. Kinoning tepa-pasti kesilgan (1920×800) yoki eski 4:3 (1440×1080) boʻlishi mumkin: ikkala tomoni ham qaraladi
 export function qualityOf(p) {
   const side = Math.max(p.w || 0, p.h || 0);
-  if (side) return side >= 1800 ? 1080 : side >= 1200 ? 720 : side >= 800 ? 480 : 360;
+  const low = Math.min(p.w || 0, p.h || 0);
+  if (side) return side >= 1800 || low >= 1000 ? 1080 : side >= 1200 || low >= 690 ? 720 : side >= 800 || low >= 460 ? 480 : 360;
   return Number(String(p.search || '').match(/(?<!\d)(1080|720|480|360)p?(?![\p{L}\p{N}])/u)?.[1]) || 0;
 }
 // Oʻzbekchasi (yoki tili yozilmagani) boshqa tildagisidan ustun

@@ -701,7 +701,8 @@ test('kanaldan yuklash: aralash postlar, takror va past sifat, hisobot, saqlash,
   assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 1, 'tasdiqlanmaguncha hech narsa saqlanmaydi');
   const save = btn('Saqlash: 2 serial, 5 qism');
   await tap(OWNER, 'a:imd:1:0'); assert.match(texts(), /<a href="https:\/\/t\.me\/c\/1234\/9">2<\/a>/); assert.match(texts(), />1<\/a>⚠️/);
-  await tap(OWNER, save); await tap(OWNER, save); await runQueue();
+  await tap(OWNER, save); assert.match(texts(), /Sifati qaysi\?[\s\S]*Pingvin<\/b>: 1080p/); assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 1, 'sifat tanlanmaguncha saqlanmaydi');
+  await tap(OWNER, btn('Telegram koʻrsatgani')); await tap(OWNER, 'a:imz:1:1080'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/); await runQueue();
   assert.match(texts(), /Saqlandi:<\/b> 2 ta serial, 5 ta qism/);
   const eps = async (n) => (await db.all('SELECT e.season, e.number, e.file_id FROM episodes e JOIN titles t ON t.id = e.title_id WHERE t.name = :n ORDER BY e.season, e.number', { ':n': n })).map((e) => `${e.season}.${e.number}${e.file_id}`);
   assert.deepEqual(await eps('Pingvin'), ['1.1V7', '1.2V9', '1.4V25', '2.1V5'], 'eng yaxshi nusxa, oʻzbekchasi');
@@ -726,6 +727,30 @@ test('kanaldan yuklash: aralash postlar, takror va past sifat, hisobot, saqlash,
   clean();
 });
 
+test('kanaldan yuklashda sifati soʻraladi: hammasiga, alohida, keyin toʻgʻrilash; yangi qism shu sifatda', async () => {
+  world.chats[SRC] = { id: SRC, type: 'channel', title: 'Manba' };
+  const low = { width: 1280, height: 720, file_size: 3700000000 };
+  srcPost(1, 'Pingvin 1-fasl 1-qism', low); srcPost(2, 'Pingvin 2-fasl 1-qism', low); srcPost(3, 'Goblin 1-fasl 1-qism', low); srcPost(4, 'Eskicha 1-fasl 1-qism', { width: 1440, height: 1080 });
+  await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/c/1234/4'); await runQueue();
+  await tap(OWNER, 'a:imn'); await say(OWNER, 'Pingvin\nGoblin\nEskicha'); await runQueue(); await tap(OWNER, btn('Saqlash: 3 serial'));
+  assert.match(texts(), /Pingvin<\/b>: 720p, qismi oʻrtacha 3,7 GB/); assert.match(texts(), /Eskicha<\/b>: 1080p/);
+  // Alohida: Pingvin 1080, Goblin 1080 → 720, Eskicha belgilanmagan
+  await tap(OWNER, btn('alohida')); await tap(OWNER, btn('Pingvin')); btn('✅ 1080p · Pingvin'); await tap(OWNER, btn('Goblin')); await tap(OWNER, btn('Goblin')); btn('✅ 720p · Goblin');
+  const sv = btn('Saqlash'); await tap(USER, 'a:imz:1:480'); await tap(OWNER, sv); await runQueue(); assert.match(texts(), /Saqlandi/);
+  const px = async () => (await db.all('SELECT t.name, e.season, e.px FROM episodes e JOIN titles t ON t.id = e.title_id ORDER BY t.id, e.season')).map((r) => `${r.name}${r.season}:${r.px}`);
+  assert.deepEqual(await px(), ['Pingvin1:1080', 'Pingvin2:1080', 'Goblin1:720', 'Eskicha1:1080']);
+  await onChannelPost({ message_id: 9, chat: { id: SRC, type: 'channel' }, caption: 'Pingvin 2-fasl 2-qism', video: { file_id: 'V9', ...low } });
+  assert.equal((await db.get("SELECT px FROM episodes WHERE file_id = 'V9'")).px, 1080, 'yangi qism ham aytilgan sifatda');
+  // Keyin toʻgʻrilash: bitta fasl yoki hammasi, “Sifati” yozuvi ham yangilanadi, qoʻlda yozilganiga tegilmaydi
+  await db.run("UPDATE titles SET quality = '1080p', qauto = 1"); await tap(OWNER, 'a:qm:1'); await tap(OWNER, btn('Hamma faslining')); assert.match(texts(), /hamma fasllari[\s\S]*Hozir 1080p/); await press(OWNER, 'a:ql:2');
+  assert.deepEqual((await px()).slice(0, 3), ['Pingvin1:720', 'Pingvin2:720', 'Pingvin2:720']); assert.equal((await db.get('SELECT quality FROM titles WHERE id = 1')).quality, '720p');
+  await tap(OWNER, 'a:qm:1:2'); await tap(OWNER, btn('notoʻgʻri yozilgan')); await press(OWNER, 'a:ql:3'); assert.deepEqual((await px()).slice(0, 3), ['Pingvin1:720', 'Pingvin2:1080', 'Pingvin2:1080']);
+  await db.run("UPDATE titles SET quality = 'WEB-DL', qauto = 0 WHERE id = 2"); await tap(OWNER, 'a:qm:2'); await tap(OWNER, btn('notoʻgʻri yozilgan')); await press(OWNER, 'a:ql:3'); assert.match(texts(), /unga tegilmadi/);
+  assert.equal((await db.get('SELECT quality FROM titles WHERE id = 2')).quality, 'WEB-DL');
+  await tap(OWNER, 'a:imz:1:1080'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/);
+  clean();
+});
+
 test('kanaldan yuklash: shubhalilarni olish, borini almashtirish, himoyalangan kanal, 50 ta nom', async () => {
   world.chats['@manba'] = { id: SRC, type: 'channel', title: 'Manba', username: 'manba' };
   const names = Array.from({ length: 50 }, (_, i) => `Serial${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}`);
@@ -733,7 +758,7 @@ test('kanaldan yuklash: shubhalilarni olish, borini almashtirish, himoyalangan k
   srcPost(101, 'Naruto Shippuden 1-fasl 1-qism'); srcPost(102, 'Naruto kundaligi 1-fasl 2-qism');
   await tap(OWNER, 'a:imc'); await say(OWNER, 'https://t.me/manba/1 https://t.me/manba/102'); await runQueue();
   await tap(OWNER, 'a:imn'); await say(OWNER, names.join('\n')); await runQueue();
-  await tap(OWNER, btn('Saqlash: 50 serial, 100 qism')); await runQueue();
+  await tap(OWNER, btn('Saqlash: 50 serial, 100 qism')); await tap(OWNER, btn('Telegram koʻrsatgani')); await runQueue();
   assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 50); assert.equal((await db.get('SELECT count(*) AS n FROM episodes')).n, 100);
 
   await tap(OWNER, 'a:imn'); await say(OWNER, `Naruto\nNaruto Shippuden\n${names[0]}`); await runQueue();
@@ -770,7 +795,7 @@ test('kanaldagi nomlar roʻyxati: matndan nom ajratish, belgilash, hisobot', asy
   assert.match(texts(), /Kanaldagi seriallar: 21 ta[\s\S]*1 ta videoda/); btn('▫️ Qissaa: 16'); btn('1 / 2');
   await tap(OWNER, btn('➡️')); const pin = btn('PINGVIN: 2'); await tap(OWNER, pin); btn('✅ PINGVIN: 2');
   await tap(OWNER, btn('Hisobot olish (1 ta)')); await runQueue();
-  assert.match(texts(), /1\. PINGVIN<\/b>\n1-fasl: 1–2\n♻️ 1 ta takror/); await tap(OWNER, btn('Saqlash: 1 serial, 2 qism')); await runQueue();
+  assert.match(texts(), /1\. PINGVIN<\/b>\n1-fasl: 1–2\n♻️ 1 ta takror/); await tap(OWNER, btn('Saqlash: 1 serial, 2 qism')); await tap(OWNER, btn('1080p')); await runQueue();
   await tap(OWNER, 'a:iml'); await runQueue(); await tap(OWNER, 'a:imo:2'); btn('▫️ PINGVIN: 2 🟢');
   await tap(OWNER, btn('Hammasini belgilash')); await tap(OWNER, btn('Hisobot olish (21 ta)')); await runQueue(); btn('Saqlash: 20 serial, 320 qism');
   await tap(USER, 'a:img'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
@@ -1329,7 +1354,7 @@ test('asl nomi boʻyicha toʻldirish boshqa adminlarda ham ishlaydi, faqat shu m
 test('sifat: kino uch xil sifatda, foydalanuvchi almashtiradi, bitta sifatda tugma chiqmaydi', async () => {
   askQ = true; const v = (id, w, h, x = {}) => ({ video: { file_id: id, width: w, height: h }, ...x }); await say(USER, '/start');
   await say(OWNER, v('K720', 1280, 536)); await say(OWNER, 'Pingvin'); await tap(OWNER, 'a:type:kino');
-  assert.match(texts(), /Sifati qaysi\?[\s\S]*720p, shuning uchun <b>Standart/); assert.deepEqual(buttons().map((b) => b.text), ['Yuqori (1080p)', '◆ Standart (720p)', 'Past (480p)']);
+  assert.match(texts(), /Sifati qaysi\?[\s\S]*Telegram 720p deb koʻrsatyapti/); assert.deepEqual(buttons().map((b) => b.text), ['Yuqori (1080p)', '◆ Standart (720p)', 'Past (480p)']);
   await say(OWNER, 'nimadir'); assert.match(texts(), /tugmalardan tanlang/);
   await tap(OWNER, 'a:ql:2'); assert.match(texts(), /Standart \(720p\)<\/b>\n\n<b>Yana boshqa sifatdagisini yoki keyingi qismini yuklaysizmi/); assert.ok(!buttons().some((b) => /Ha: Standart/.test(b.text))); btn('Yoʻq, tugatdim');
   await tap(OWNER, 'a:ql:2'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/);

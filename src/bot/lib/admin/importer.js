@@ -357,6 +357,43 @@ export async function toggleOption(id, key) {
   if (r.rowsAffected) await start(id);
   return r.rowsAffected > 0;
 }
+// Saqlashdan oldin sifati soʻraladi: Telegram koʻrsatgan oʻlcham koʻpincha notoʻgʻri (1080p fayl 1280×720 deb turadi)
+const PX = [1080, 720, 480];
+const adding = async (id) => (await db.all(`SELECT n.pos, n.names, n.stats, n.px, (SELECT q FROM import_eps e WHERE e.import_id = n.import_id AND e.pos = n.pos GROUP BY q ORDER BY count(*) DESC LIMIT 1) AS q,
+  (SELECT avg(p.size) FROM import_eps e JOIN src_posts p ON p.chat_id = e.chat_id AND p.msg_id = e.msg_id WHERE e.import_id = n.import_id AND e.pos = n.pos) AS size
+  FROM import_names n WHERE n.import_id = :i ORDER BY n.pos`, { ':i': id })).filter((r) => JSON.parse(r.stats || 'null')?.add);
+const preview = (id) => db.get("SELECT id FROM imports WHERE id = :i AND status = 'preview'", { ':i': id });
+const hint = (r) => `${r.q ? `${r.q}p` : 'nomaʼlum'}${r.size > 1e6 ? `, qismi oʻrtacha ${r.size >= 1e9 ? `${(r.size / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(r.size / 1e6)} MB`}` : ''}`;
+export async function askQuality(chatId, id, msgId) {
+  if (!(await preview(id))) return null;
+  const rows = await adding(id);
+  if (!rows.length) return null;
+  const list = rows.slice(0, 25).map((r) => `• <b>${esc(cut(names0(r), 40))}</b>: ${hint(r)}`).join('\n');
+  return edit(chatId, msgId, `🎞 <b>Sifati qaysi?</b>\n\nTelegram koʻrsatgani:\n${list}${rows.length > 25 ? '\n…' : ''}\n\n⚠️ Bu oʻlcham notoʻgʻri boʻlishi mumkin, 1080p fayl ham koʻpincha 720p deb turadi. Haqiqiy sifatini tanlang.`, { kb: [
+    ...PX.map((p) => [{ t: rows.length > 1 ? `Hammasi ${p}p` : `${p}p`, d: `a:imz:${id}:${p}` }]),
+    rows.length > 1 ? [{ t: '🗂 Har birini alohida belgilash', d: `a:imy:${id}:1` }] : [],
+    [{ t: 'Telegram koʻrsatgani boʻyicha', d: `a:imz:${id}:0` }], [{ t: '✖️ Bekor qilish', d: `a:imq:${id}` }],
+  ] });
+}
+export async function showEach(chatId, id, page, msgId) {
+  if (!(await preview(id))) return null;
+  const rows = await adding(id);
+  const pages = Math.max(1, Math.ceil(rows.length / 20)); const at = Math.min(Math.max(1, page || 1), pages);
+  return edit(chatId, msgId, '🎞 <b>Har birining sifati</b>\n\nNomi ustiga bosing: 1080p, 720p, 480p boʻlib almashadi. Belgilanmagani Telegram koʻrsatgani boʻyicha saqlanadi.', { kb: [
+    ...rows.slice((at - 1) * 20, at * 20).map((r) => [{ t: `${r.px ? `✅ ${r.px}p` : hint(r).split(',')[0]} · ${cut(names0(r), 30)}`, d: `a:imyt:${id}:${r.pos}:${at}` }]),
+    pages > 1 ? [...(at > 1 ? [{ t: '⬅️', d: `a:imy:${id}:${at - 1}` }] : []), ...(at < pages ? [{ t: '➡️', d: `a:imy:${id}:${at + 1}` }] : [])] : [],
+    [{ t: '✅ Saqlash', d: `a:imz:${id}:9`, style: 'success' }], [{ t: '⬅️ Orqaga', d: `a:ims:${id}` }],
+  ] });
+}
+export async function turnQuality(id, pos) {
+  if (await preview(id)) await db.run('UPDATE import_names SET px = CASE px WHEN 1080 THEN 720 WHEN 720 THEN 480 WHEN 480 THEN NULL ELSE 1080 END WHERE import_id = :i AND pos = :p', { ':i': id, ':p': pos });
+}
+// px: 1080, 720, 480: hammasiga; 0: Telegram koʻrsatgani; 9: alohida belgilangani
+export async function saveWith(id, px) {
+  if (px !== 9 && px !== 0 && !PX.includes(px)) return false;
+  if (px !== 9 && await preview(id)) await db.run('UPDATE import_names SET px = :x WHERE import_id = :i', { ':x': px || null, ':i': id });
+  return confirmImport(id);
+}
 export async function confirmImport(id) {
   const r = await db.run("UPDATE imports SET status = 'save', pos = 0, tries = 0, seq = seq + 1, updated_at = :now WHERE id = :i AND status = 'preview'", { ':i': id, ':now': nowSec() });
   if (r.rowsAffected) await start(id);
@@ -380,10 +417,10 @@ async function saveOne(imp, row) {
   }
   await db.batch([
     [`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, import_id, auto, px)
-      SELECT :t, e.season, e.number, p.kind, p.file_id, p.cover, p.msg_id, p.chat_id, :i, 0, CASE WHEN max(p.w, p.h) >= 1800 THEN 1080 WHEN max(p.w, p.h) >= 1200 THEN 720 WHEN max(p.w, p.h) >= 800 THEN 480 WHEN max(p.w, p.h) > 0 THEN 360 END
+      SELECT :t, e.season, e.number, p.kind, p.file_id, p.cover, p.msg_id, p.chat_id, :i, 0, coalesce(:px, nullif(e.q, 0))
       FROM import_eps e JOIN src_posts p ON p.chat_id = e.chat_id AND p.msg_id = e.msg_id WHERE e.import_id = :i AND e.pos = :p
       ON CONFLICT(title_id, season, number) DO ${imp.over ? `UPDATE SET kind = excluded.kind, file_id = excluded.file_id, cover = excluded.cover,
-        src_msg_id = excluded.src_msg_id, src_chat_id = excluded.src_chat_id, import_id = excluded.import_id, px = excluded.px, storage_msg_id = NULL` : 'NOTHING'}`, { ...key, ':t': t.id }],
+        src_msg_id = excluded.src_msg_id, src_chat_id = excluded.src_chat_id, import_id = excluded.import_id, px = excluded.px, storage_msg_id = NULL` : 'NOTHING'}`, { ...key, ':t': t.id, ':px': row.px }],
     ['UPDATE titles SET poster = (SELECT cover FROM episodes WHERE title_id = :t AND cover IS NOT NULL ORDER BY season, number LIMIT 1) WHERE id = :t AND poster IS NULL', { ':t': t.id }],
   ]);
 }
@@ -393,7 +430,7 @@ export async function runImport({ id, seq }) {
   const lock = await db.run("UPDATE imports SET seq = seq + 1, tries = tries + 1, updated_at = :now WHERE id = :i AND seq = :s AND status IN ('match', 'save')", { ':i': id, ':s': seq, ':now': nowSec() });
   if (!lock.rowsAffected) return;
   const imp = await db.get('SELECT * FROM imports WHERE id = :i', { ':i': id });
-  const all = await db.all('SELECT pos, names, stats FROM import_names WHERE import_id = :i ORDER BY pos', { ':i': id });
+  const all = await db.all('SELECT pos, names, stats, px FROM import_names WHERE import_id = :i ORDER BY pos', { ':i': id });
   const list = all.map((r) => JSON.parse(r.names));
   let { pos } = imp;
   if (imp.tries > 3) pos++; // shu nomda uch marta uzildi: oʻtkazib yuboriladi
@@ -456,7 +493,8 @@ export async function onChannelPost(message) {
   const [t] = near.filter((x) => matchName(p[':cap'], x.name) === '').sort((a, b) => b.name.length - a.name.length);
   if (!t) return;
   const season = p[':se'] || 1;
-  const r = await db.run(`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, auto, px) VALUES (:t, :s, :n, :k, :f, :v, :m, :c, 0, :px)
+  const r = await db.run(`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, auto, px) VALUES (:t, :s, :n, :k, :f, :v, :m, :c, 0,
+      coalesce((SELECT px FROM episodes WHERE title_id = :t AND season = :s AND px IS NOT NULL GROUP BY px ORDER BY count(*) DESC LIMIT 1), :px))
     ON CONFLICT(title_id, season, number) DO NOTHING`,
   { ':t': t.id, ':s': season, ':n': p[':n'], ':k': p[':k'], ':f': p[':f'], ':v': p[':v'], ':m': id, ':c': ch.chat_id, ':px': qualityOf({ w: p[':w'], h: p[':h'] }) || null });
   if (!r.rowsAffected) return;

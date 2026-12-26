@@ -6,7 +6,7 @@ import { getTitle } from '../catalog.js';
 import { logAdmin } from '../audit.js';
 import { qualityOf } from '../names.js';
 import { LEVELS, levelName, lv, ORDER, pxFor, writeQuality } from '../quality.js';
-import { backup, finishNew, ranges, startEpisodes } from './media.js';
+import { backup, finishNew, ranges, showManage, startEpisodes } from './media.js';
 
 // Media sifati: “Sifati qaysi?” → “Yana boshqa sifatdagisini yuklaysizmi?” → tugatish.
 // where: { id: media, season: fasl (kinoda 0) }
@@ -17,17 +17,18 @@ const ofSeason = 'title_id = :t AND season = :s';
 
 // ---------- 1: sifati qaysi ----------
 // nums: hozir yuklangan qismlar (serialda)
-export async function askLevel(chatId, userId, { id, season = 0, nums = null }, msgId = null, prefix = '') {
+// fix: allaqachon yozilgan sifati toʻgʻrilanadi (season = 0: serialning hamma fasli)
+export async function askLevel(chatId, userId, { id, season = 0, nums = null, fix = false }, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return null;
   let { px } = t;
   if (t.multi) {
-    px = (await db.get(`SELECT px FROM episodes WHERE ${ofSeason} ${nums ? 'AND number IN (SELECT value FROM json_each(:j))' : ''} AND px IS NOT NULL GROUP BY px ORDER BY count(*) DESC LIMIT 1`,
+    px = (await db.get(`SELECT px FROM episodes WHERE title_id = :t AND (season = :s OR :s = 0) ${nums ? 'AND number IN (SELECT value FROM json_each(:j))' : ''} AND px IS NOT NULL GROUP BY px ORDER BY count(*) DESC LIMIT 1`,
       { ':t': id, ':s': season, ...(nums ? { ':j': JSON.stringify(nums) } : {}) }))?.px;
   }
   const now = lv(px);
-  await setSession(userId, 'ql', { titleId: id, season, nums });
-  return paint(chatId, msgId, `${prefix}${head(t, season)}\n\n<b>Sifati qaysi?</b>\n${now ? `Video oʻlchami ${px}p, shuning uchun <b>${levelName(now)}</b> belgilab turibdi. Toʻgʻri boʻlsa, oʻshani bosing.` : 'Video oʻlchami koʻrinmadi, oʻzingiz tanlang.'}`,
+  await setSession(userId, 'ql', { titleId: id, season, nums, ...(fix ? { fix } : {}) });
+  return paint(chatId, msgId, `${prefix}${season || !t.multi || t.parts ? head(t, season) : `<b>${esc(t.name)}</b>, hamma fasllari`}\n\n<b>Sifati qaysi?</b>\n${fix ? `Hozir ${px ? `${px}p` : 'nomaʼlum'} deb yozilgan. Toʻgʻrisini tanlang.` : now ? `Telegram ${px}p deb koʻrsatyapti (◆), lekin bu notoʻgʻri boʻlishi mumkin: 1080p fayl ham koʻpincha 720p deb turadi. Haqiqiy sifatini tanlang.` : 'Video oʻlchami koʻrinmadi, oʻzingiz tanlang.'}`,
     [ORDER.map((q) => ({ t: `${q === now ? '◆ ' : ''}${label(q)}`, d: `a:ql:${q}`, ...(q === now ? { style: 'success' } : {}) })).slice(0, 1),
       ...ORDER.slice(1).map((q) => [{ t: `${q === now ? '◆ ' : ''}${label(q)}`, d: `a:ql:${q}`, ...(q === now ? { style: 'success' } : {}) }])]);
 }
@@ -36,6 +37,14 @@ export async function setLevel(chatId, userId, q, data, msgId) {
   await clearSession(userId);
   const t = await getTitle(data.titleId);
   if (!t) return null;
+  if (data.fix) {
+    const at = { ':t': t.id, ':p': LEVELS[q][1] };
+    if (t.multi) await db.run(`UPDATE episodes SET px = :p WHERE title_id = :t AND (season = :s OR :s = 0) AND NOT EXISTS (SELECT 1 FROM extra_files x WHERE x.title_id = :t AND x.ep_id = episodes.id AND x.q = :q)`, { ...at, ':s': data.season, ':q': q });
+    else await db.run('UPDATE titles SET px = :p WHERE id = :t AND NOT EXISTS (SELECT 1 FROM extra_files x WHERE x.title_id = :t AND x.ep_id = 0 AND x.q = :q)', { ...at, ':q': q });
+    await writeQuality(t.id);
+    const now = await getTitle(t.id);
+    return showManage(chatId, t.id, msgId, `Sifati toʻgʻrilandi: ${LEVELS[q][1]}p ✅${now.quality && !now.qauto ? '\nKartadagi “Sifati” yozuvini oʻzingiz yozgansiz, unga tegilmadi.' : ''}\n\n`);
+  }
   const args = { ':t': t.id, ':p': LEVELS[q][1] };
   const range = { 3: 'px >= 1080', 2: 'px >= 720 AND px < 1080', 1: 'px < 720' }[q]; // mos kelganida aniq oʻlchami qoladi
   if (t.multi) {
@@ -77,6 +86,7 @@ export async function askMore(chatId, id, season = 0, msgId = null, prefix = '')
   return paint(chatId, msgId, `${prefix}${head(t, season)}\n\nBor sifatlari:\n${lines.join('\n') || 'nomaʼlum'}\n\n${need.length ? `<b>Yana boshqa sifatdagisini ${film ? 'yoki keyingi qismini ' : ''}yuklaysizmi?</b>` : `Uchala sifati ham bor ✅${film ? '\n\n<b>Keyingi qismi bormi?</b>' : ''}`}`, [
     ...need.map((q) => [{ t: `➕ Ha: ${label(q)}`, d: `a:qa:${id}:${season}:${q}` }]),
     film ? [{ t: `➕ Ha: ${next}-qismini qoʻshish`, d: `a:pa:${id}` }] : [],
+    ORDER.some((q) => st.have[q]) ? [{ t: '✏️ Sifati notoʻgʻri yozilgan', d: `a:qw:${id}:${season}` }] : [],
     ...chunk(st.extra.map((q) => ({ t: `🗑 ${levelName(q)}`, d: `a:qx:${id}:${season}:${q}` })), 3),
     [{ t: need.length || film ? '✅ Yoʻq, tugatdim' : '✅ Tugatdim', d: `a:qdone:${id}`, style: 'success' }],
   ]);
@@ -99,7 +109,7 @@ export async function open(chatId, userId, id, season, msgId = null) {
     const list = await db.all('SELECT season, count(*) AS n FROM episodes WHERE title_id = :t GROUP BY season ORDER BY season', { ':t': id });
     if (!list.length) return null;
     if (list.length > 1) {
-      return send(chatId, `<b>${esc(t.name)}</b>\n\nQaysi faslga boshqa sifat qoʻshamiz?`, { kb: [...chunk(list.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:qm:${id}:${r.season}` })), 2), [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]] });
+      return send(chatId, `<b>${esc(t.name)}</b>\n\nQaysi faslga boshqa sifat qoʻshamiz?`, { kb: [...chunk(list.map((r) => ({ t: `${r.season}-fasl (${r.n} qism)`, d: `a:qm:${id}:${r.season}` })), 2), [{ t: '✏️ Hamma faslining sifatini toʻgʻrilash', d: `a:qw:${id}:0` }], [{ t: '⬅️ Orqaga', d: `a:m:${id}` }]] });
     }
     season = list[0].season;
   }

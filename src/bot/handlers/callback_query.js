@@ -133,7 +133,10 @@ async function adminAction(q, args, answer) {
     case 'img': return (await im.reportPicked(chatId, userId)) || answer('Avval seriallarni belgilang.', true);
     case 'imd': return (await im.showDetail(chatId, id, Number(args[2]))) || answer('Bu hisobot eskirgan.', true);
     case 'imt': if (!(await im.toggleOption(id, args[2]))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '🔎 Qayta hisoblanmoqda…');
-    case 'ims': if (!(await im.confirmImport(id))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '💾 Saqlanmoqda. Tugagach xabar beraman.');
+    case 'ims': return (await im.askQuality(chatId, id, msgId)) || answer('Bu hisobot eskirgan.', true);
+    case 'imy': return (await im.showEach(chatId, id, Number(args[2]), msgId)) || answer('Bu hisobot eskirgan.', true);
+    case 'imyt': await im.turnQuality(id, Number(args[2])); return (await im.showEach(chatId, id, Number(args[3]), msgId)) || answer('Bu hisobot eskirgan.', true);
+    case 'imz': if (!(await im.saveWith(id, Number(args[2])))) return answer('Bu hisobot eskirgan.', true); return edit(chatId, msgId, '💾 Saqlanmoqda. Tugagach xabar beraman.');
     case 'imq': await im.cancelImport(id); return edit(chatId, msgId, 'Bekor qilindi, hech narsa saqlanmadi.', { kb: [BACK] });
     case 'imu': return (await im.askUndo(chatId, id, msgId)) || answer('Bekor qiladigan narsa yoʻq.', true);
     case 'imuk': await im.undoImport(id); return edit(chatId, msgId, 'Yuklash bekor qilindi ✅', { kb: [BACK] });
@@ -164,6 +167,7 @@ async function adminAction(q, args, answer) {
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
     case 'apn': return answer(await autopost.postNow(id || 0, chatId) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
     case 'ql': { const d = need('ql'); return d ? quality.setLevel(chatId, userId, id, d, msgId) : answer(OLD, true); }
+    case 'qw': return (await quality.askLevel(chatId, userId, { id, season: Number(args[2]) || 0, fix: true }, msgId)) || answer('Media topilmadi.', true);
     case 'qm': return (await quality.open(chatId, userId, id, Number(args[2]) || 0)) || answer('Avval qismlarini yuklang.', true);
     case 'qa': return (await quality.askFile(chatId, userId, id, Number(args[2]), Number(args[3]))) || answer('Media topilmadi.', true);
     case 'qx': return (await quality.dropLevel(chatId, id, Number(args[2]), Number(args[3]), msgId)) || answer('Media topilmadi.', true);

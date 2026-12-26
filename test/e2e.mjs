@@ -117,6 +117,7 @@ const rep = await until(/qism qoʻshiladi/);
 const saveBtn = rep?.p.reply_markup.inline_keyboard.flat().find((b) => /Saqlash: 3 serial, 45 qism/.test(b.text));
 check(saveBtn, 'hisobot: 3 serial, 45 qism');
 if (saveBtn) await tap(OWNER, saveBtn.callback_data);
+check(calls().some((c) => /Sifati qaysi\?[\s\S]*Import0/.test(c.p.text || '')), 'importda sifati soʻraldi'); await tap(OWNER, 'a:imz:1:1080');
 check(await until(/Saqlandi:<\/b> 3 ta serial, 45 ta qism/), 'import saqlandi');
 await post({ channel_post: { message_id: 60, date: Math.floor(Date.now() / 1000), chat: { id: -100, type: 'channel' }, caption: 'Import1 1-fasl 60-qism', video: { file_id: 'CH60' } } });
 check(calls().some((c) => /60-qism kanaldan qoʻshildi/.test(c.p.text || '')), 'yangi post oʻzi qoʻshildi');
