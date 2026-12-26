@@ -46,7 +46,8 @@ export const soonSections = async () => (await getSetting('soon')) || {};
 
 export async function menuKeyboard(userId, c = null) {
   const n = c || await counts(userId);
-  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
+  const admin = await isAdmin(userId); // Hafta topi faqat adminlarda koʻrinadi
+  return MENU_ROWS.map((row) => row.filter((s) => admin || s !== 'top').map((s) => ({ s, t: n[s] ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
 }
 // Oxirgi ochgan qismi: start ekranida bitta tugma bilan davom ettiradi
 async function lastWatched(userId) {
@@ -287,7 +288,7 @@ async function logView(userId, titleId) {
 // Bosh menyudagi boʻlim: yangi xabar boʻlib ochiladi
 export async function openSection(chatId, userId, key) {
   if (key === 'qidiruv') return showSearchPrompt(chatId);
-  if (key === 'top') return showTop(chatId);
+  if (key === 'top') return (await isAdmin(userId)) ? showTop(chatId) : home(chatId, { id: userId }); // eski xabarlardagi tugma
   if (key === 'saqla') return showFavorites(chatId, userId);
   return showCatalog(chatId, key);
 }

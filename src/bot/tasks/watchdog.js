@@ -9,6 +9,7 @@ import { resumeReady } from '../lib/admin/ready.js';
 import { resumeAlt } from '../lib/admin/altNames.js';
 import { resumeImports } from '../lib/admin/importer.js';
 import { flushStaleInboxes } from '../lib/admin/media.js';
+import { fillReal } from '../lib/admin/edit.js';
 import { resumeCopy } from '../lib/admin/copy.js';
 import { checkLimit, weekly } from '../lib/admin/pulse.js';
 import { answerRequests } from '../lib/notify.js';
@@ -16,7 +17,7 @@ import { answerRequests } from '../lib/notify.js';
 // Har 5 daqiqada. Har bir ish alohida: bittasi xato bersa, qolganlari bajarilaveradi
 const JOBS = {
   broadcast: resumeStuck, qismlar: flushStaleInboxes, yuklash: resumeImports, brend: resumeBrand, ai: () => resumeAi(OWNER_ID), nomlar: resumeAlt,
-  imdb: fillImdb, avtopost: tickAutopost, tayyor: resumeReady, koʻchirish: resumeCopy,
+  imdb: fillImdb, avtopost: tickAutopost, tayyor: resumeReady, koʻchirish: resumeCopy, qismlarsoni: fillReal,
   soʻrovlar: async () => { if (await kv.add('reqs:check', 1, { ttl: 1500 })) await answerRequests(); }, limit: checkLimit, haftalik: weekly,
 };
 export default async function () {

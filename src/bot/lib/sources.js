@@ -36,7 +36,7 @@ export const imdbId = (s) => String(s || '').match(/\btt\d{6,9}\b/)?.[0] || null
 // ---------- TVmaze ----------
 function fromShow(s) {
   return {
-    name: s.name, year: Number(String(s.premiered || '').slice(0, 4)) || null, country: s.network?.country?.name || s.webChannel?.country?.name || null,
+    id: s.id, name: s.name, year: Number(String(s.premiered || '').slice(0, 4)) || null, country: s.network?.country?.name || s.webChannel?.country?.name || null,
     genres: s.genres || [], language: s.language || '', animation: s.type === 'Animation' || (s.genres || []).includes('Anime'),
     imdb: s.externals?.imdb || null,
     text: String(s.summary || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(), url: s.url,
@@ -48,6 +48,15 @@ async function tvmaze({ original, year, imdb }) {
   return list.map((x) => x.show).filter((s) => s && (alike(s.name, original) >= NEAR || (words(original).length > 1 && same(s.name, original) && same(original, s.name))))
     .map((s) => ({ ...fromShow(s), fit: alike(s.name, original) })).sort((a, b) => b.fit - a.fit)
     .find((s) => !year || (s.year && Math.abs(s.year - year) <= 1)) || null;
+}
+
+// Shu kungacha chiqqan qismlar: { fasl: oxirgi qism raqami }. Topilmasa null
+export async function realSeasons(q) {
+  const s = await tvmaze({ ...q, imdb: imdbId(q.original) });
+  if (!s?.id) return null;
+  const out = {};
+  for (const e of (await get(`https://api.tvmaze.com/shows/${s.id}/episodes`)) || []) if (e.number && (!e.airstamp || Date.parse(e.airstamp) < Date.now())) out[e.season] = Math.max(out[e.season] || 0, e.number);
+  return Object.keys(out).length ? out : null;
 }
 
 // ---------- Vikipediya ----------

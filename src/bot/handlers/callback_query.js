@@ -356,7 +356,7 @@ export default async function (q) {
       if (args[1] !== 'k') await remove(chatId, msgId); // tanlandi: roʻyxat kerak emas (k: Boshqarishdan koʻrish)
     } else if (cmd === 'm') {
       if (args[0] === 'qosh') return void await showExtra(chatId, q.message); // start xabarining oʻzi oʻzgaradi
-      if (args[0] === 'drama') await home(chatId, q.from); // olib tashlangan boʻlimning eski tugmasi
+      if (args[0] === 'drama' || (args[0] === 'top' && !admin)) await home(chatId, q.from); // olib tashlangan boʻlimning eski tugmasi
       else await openSection(chatId, userId, args[0]);
       await remove(chatId, msgId);
     } else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar

@@ -278,7 +278,7 @@ test('saqlanganlar, top, statistika va sahifalash', async () => {
   await tap(USER, 'f:5', { reply_markup: kb });
   assert.ok(of('editMessageReplyMarkup')[0].reply_markup.inline_keyboard.flat().some((b) => b.text === '✅ Saqlangan'));
   await say(USER, 'Saqlanganlar'); assert.match(texts(), /<b>1\.<\/b> film 5/);
-  await say(USER, 'Top'); assert.match(texts(), /<b>1\.<\/b> film 5/);
+  await say(OWNER, 'Top'); assert.match(texts(), /<b>1\.<\/b> film 5/); await tap(OWNER, 'm:top'); assert.match(texts(), /film 5: 1 marta/); await tap(USER, 'm:top'); assert.doesNotMatch(texts(), /Hafta topi/); await say(USER, 'Top'); assert.doesNotMatch(texts(), /Hafta topi/); await say(USER, '/start'); assert.ok(!buttons().some((b) => /Top/.test(b.text))); await say(OWNER, '/start'); btn('Top');
   await onChatMember({ chat: { id: USER, type: 'private' }, new_chat_member: { status: 'kicked' } });
   await tap(OWNER, 'a:stat');
   assert.match(texts(), /Jami odam +2\n/); assert.match(texts(), /Botni bloklagan +1</); assert.match(texts(), /Kinolar +23\n/);
@@ -407,7 +407,7 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta\n🧸 Multfilmlar: <i>tez orada<\/i>\n🌸 Animelar: <i>tez orada<\/i>\n🎞 Jami qismlar: <b>1<\/b> ta/);
   assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.inline_keyboard.map((r) => r.map((b) => b.text));
-  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🌸 Animelar', '🧸 Multfilmlar'], ['🔥 Top', '❤️ Saqlanganlar'], ['🧩 Qoʻshimcha']]);
+  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🌸 Animelar', '🧸 Multfilmlar'], ['❤️ Saqlanganlar'], ['🧩 Qoʻshimcha']]);
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /Jami: 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
@@ -995,7 +995,7 @@ test('menyu xabar tagida, eski pastki menyu olib tashlanadi, tanlanganda roʻyxa
   await tap(USER, btn('2'), { video: { file_id: 'E1' } }); assert.equal(of('sendVideo')[0].video, 'E2'); assert.ok(!gone(), 'avvalgi qism chatda qoladi');
   world.fail = (m) => (m === 'sendVideo' ? new BotApiError(500, 'x') : null); const err = console.error; console.error = () => {};
   await addFilm('Kino'); await tap(USER, 't:2'); console.error = err; world.fail = null; assert.ok(!gone(), 'yangisi kelmasa, eskisi oʻchmaydi');
-  for (const k of ['qidiruv', 'top', 'saqla', 'kino']) { await tap(USER, `m:${k}`); assert.ok(buttons().some((b) => b.callback_data === 'home'), k); }
+  for (const k of ['qidiruv', 'saqla', 'kino']) { await tap(USER, `m:${k}`); assert.ok(buttons().some((b) => b.callback_data === 'home'), k); }
   await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Koʻrish')); assert.ok(!gone());
   clean();
 });
@@ -1102,7 +1102,7 @@ test('qidiruv: asl nom, xato imlo, AI taxmini, boshqa nomlarni toʻldirish', asy
   const asked = [];
   world.http = async (u) => { asked.push(u); return { ok: true, status: 200, json: async () => ({ entities: { Q1: { labels: { en: { value: 'Squid Game' }, ru: { value: 'Игра в кальмара' }, uz: { value: 'Kalmar oʻyini' } }, aliases: { en: [{ value: 'Round Six' }, { value: 'Pingvin' }] }, claims: { P1476: [{ mainsnak: { datavalue: { value: { text: '오징어 게임', language: 'ko' } } } }] } } } }) }; };
   world.ai = (m, { messages }) => ({ response: /JSON array of at most 6/.test(messages[0].content) ? '["Skvid geym", "Kalmar oʻyini", "<b>x</b>"]' : /identify TV titles/.test(messages[0].content) ? '[{"n":1,"original":"","sure":0}]' : '{"ids":[]}' });
-  queue.length = 0; await watchdog(); assert.ok(queue.some((j) => j.name === 'altRun'));
+  queue.length = 0; await db.run('UPDATE titles SET real_at = 9000000000'); await watchdog(); assert.ok(queue.some((j) => j.name === 'altRun'));
   for (let i = 0; i < 4; i++) await altTask();
   assert.deepEqual((await db.all('SELECT alt FROM titles ORDER BY id')).map((r) => r.alt), ['Squid Game | Игра в кальмара | Round Six | Skvid geym | b x /b', '', '']);
   assert.match(asked[0], /titles=Squid%20Game/); queue.length = 0; await watchdog(); assert.ok(!queue.some((j) => j.name === 'altRun'), 'hammasi toʻldirilgan');
@@ -1581,5 +1581,15 @@ test('limit ogohlantirishi va dushanba hisoboti faqat egasiga', async (t) => {
   calls.length = 0; await checkLimit(); assert.equal(calls.length, 0); await kv.delete('limit:check');
   await db.batch(Array.from({ length: 2600 }, (_, i) => ["INSERT INTO users (tg_id, first_name, created_at, last_active_at) VALUES (:i, 'x', 0, :n)", { ':i': i + 10000, ':n': Date.now() / 1000 | 0 }]));
   await checkLimit(); await kv.delete('limit:check'); await checkLimit(); assert.equal(of('sendMessage').length, 1); assert.match(texts(), /Bepul limitga yaqinlashdik[\s\S]*2 60\d/);
+  clean();
+});
+
+test('asl qismlar soni: yetishmagan qism va fasllar aniq koʻrinadi, raqamlashi boshqacha serial tekshirilmaydi', async () => {
+  const add = async (id, name, seasons) => { await db.run("INSERT INTO titles (id, type, multi, name, search, created_at, year) VALUES (:i, 'serial', 1, :n, :n, 0, '2020')", { ':i': id, ':n': name }); await db.run("INSERT INTO ai_items (title_id, status, original, year, updated_at) VALUES (:i, 'done', :n, 2020, 0)", { ':i': id, ':n': name }); for (const [s, n] of seasons) for (let k = 1; k <= n; k++) await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (:i, :s, :k, 'video', :f)", { ':i': id, ':s': s, ':k': k, ':f': `${id}-${s}-${k}` }); };
+  await add(1, 'Pingvin', [[1, 8], [2, 3]]); await add(2, 'Naruto', [[1, 30]]);
+  const eps = (l) => l.flatMap(([season, n]) => Array.from({ length: n }, (_, i) => ({ season, number: i + 1, airstamp: '2020-01-01T00:00:00Z' })));
+  world.http = async (u) => { const body = /shows\?q=Pingvin/.test(u) ? [{ show: { id: 7, name: 'Pingvin', premiered: '2020-01-01' } }] : /shows\?q=Naruto/.test(u) ? [{ show: { id: 8, name: 'Naruto', premiered: '2020-01-01' } }] : /shows\/7\/episodes/.test(u) ? [...eps([[1, 8], [2, 8], [3, 4]]), { season: 4, number: 1, airstamp: '2999-01-01T00:00:00Z' }] : eps([[1, 10], [2, 10]]); return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }; };
+  await watchdog(); await tap(OWNER, 'a:gp'); assert.match(texts(), /Pingvin<\/b>\n• 2-fasl: <b>4–8-qismlar<\/b> hali yuklanmagan\n• 3-fasl hali yuklanmagan$/); assert.doesNotMatch(texts(), /Naruto/);
+  await tap(OWNER, btn('Pingvin')); assert.match(texts(), /⚠️ 2-fasl: <b>4–8/); await tap(USER, 'a:gp'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   clean();
 });

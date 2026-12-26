@@ -1,10 +1,11 @@
 import { db } from 'sdk';
 import { TYPES } from '../config.js';
-import { chunk, cut, esc, fmt, norm } from '../util.js';
+import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { edit, send } from '../tg.js';
 import { clearSession, setSession } from '../store.js';
 import { getTitle } from '../catalog.js';
 import { altList, findTitles } from '../search.js';
+import { realSeasons } from '../sources.js';
 import { FIELDS, parseMeta } from '../meta.js';
 import { writeQuality } from '../quality.js';
 import { ranges } from './media.js';
@@ -121,7 +122,7 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
   }
   const rows = await seasonsOf(id);
   const n = rows.reduce((a, r) => a + r.n, 0);
-  const twin = (await epProblems(id))[0]?.list.filter((l) => /bitta video/.test(l)) || [];
+  const twin = (await epProblems(id))[0]?.list.filter((l) => /bitta video|yuklanmagan/.test(l)) || [];
   const lines = rows.slice(0, 40).map((r) => { const no = lost(r); return `• ${t.parts ? 'Qismlari' : `${r.season}-fasl`}: ${r.n} qism (${ranges(r.nums.split(',').map(Number))})${no.length ? `\n   ⚠️ yoʻq: ${no.length > 30 ? `${no.length} ta` : ranges(no)}` : ''}`; });
   return paint(chatId, msgId, cut(`${prefix}🎞 <b>${esc(t.name)}</b>: ${fmt(n)} qism\n\n${lines.join('\n') || 'Qismlari hali yuklanmagan.'}${twin.map((l) => `\n⚠️ ${l}`).join('')}`, 3900), [
     t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:pa:${id}` }] : [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Yangi fasl', d: `a:sadd:${id}` }],
@@ -132,9 +133,22 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
 }
 
 // ---------- Qismlar tekshiruvi: qaysi serialning aynan qaysi qismida muammo bor ----------
+// Asl qismlar soni haftada bir yangilanadi (watchdog, har safar 4 ta serial)
+export async function fillReal() {
+  const now = nowSec();
+  const rows = await db.all(`SELECT t.id, a.original, coalesce(a.year, CAST(t.year AS INTEGER)) AS year FROM titles t JOIN ai_items a ON a.title_id = t.id AND a.original IS NOT NULL
+    WHERE t.multi = 1 AND t.parts = 0 AND coalesce(t.real_at, 0) < :t ORDER BY coalesce(t.real_at, 0), t.id LIMIT 4`, { ':t': now - 604800 });
+  for (const r of rows) {
+    await db.run('UPDATE titles SET real_at = :n WHERE id = :i', { ':n': now - 518400, ':i': r.id }); // xato boʻlsa, ertaga qayta
+    try {
+      const real = await realSeasons({ original: r.original, year: r.year || null });
+      await db.run('UPDATE titles SET real_eps = :r, real_at = :n WHERE id = :i', { ':r': real ? JSON.stringify(real) : null, ':n': now, ':i': r.id });
+    } catch (e) { console.error('asl qismlar', r.id, String(e?.message || e)); }
+  }
+}
 export async function epProblems(only = 0) {
   const w = only ? 'AND e.title_id = :t' : ''; const a = only ? { ':t': only } : {};
-  const rows = await db.all(`SELECT e.title_id AS id, t.name, t.parts, e.season, max(e.number) AS top, count(*) AS n, group_concat(e.number) AS nums FROM episodes e JOIN titles t ON t.id = e.title_id WHERE 1 = 1 ${w} GROUP BY e.title_id, e.season ORDER BY t.name COLLATE NOCASE, e.season`, a);
+  const rows = await db.all(`SELECT e.title_id AS id, t.name, t.parts, t.real_eps, e.season, max(e.number) AS top, count(*) AS n, group_concat(e.number) AS nums FROM episodes e JOIN titles t ON t.id = e.title_id WHERE 1 = 1 ${w} GROUP BY e.title_id, e.season ORDER BY t.name COLLATE NOCASE, e.season`, a);
   const out = new Map();
   const add = (r, text) => { const x = out.get(r.id) || { id: r.id, name: r.name, list: [] }; x.list.push(text); out.set(r.id, x); };
   const last = new Map();
@@ -148,6 +162,15 @@ export async function epProblems(only = 0) {
   const twins = await db.all(`SELECT e.title_id AS id, t.name, t.parts, json_group_array(json_array(e.season, e.number)) AS eps FROM episodes e JOIN titles t ON t.id = e.title_id LEFT JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id
     WHERE 1 = 1 ${w} GROUP BY e.title_id, CASE WHEN p.size > 0 THEN 's' || p.size ELSE e.file_id END HAVING count(*) > 1 ORDER BY t.name COLLATE NOCASE`, a);
   for (const r of twins) add(r, `<b>${JSON.parse(r.eps).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(([s, n]) => `${r.parts ? '' : `${s}-fasl `}${n}-qism`).join(' va ')}</b>: bitta video, biri notoʻgʻri`);
+  // Asl soniga yetmagani. Biror fasli aslidan koʻp boʻlsa, raqamlash boshqacha: solishtirilmaydi
+  const own = new Map(); for (const r of rows) own.set(r.id, [...(own.get(r.id) || []), r]);
+  for (const list of own.values()) {
+    const real = JSON.parse(list[0].real_eps || 'null');
+    if (!real || list[0].parts || list.some((r) => r.top > (real[r.season] || 0) + 1)) continue;
+    for (const r of list) if (r.top < real[r.season]) add(r, `${r.season}-fasl: <b>${ranges(Array.from({ length: real[r.season] - r.top }, (_, i) => r.top + 1 + i))}-qism${real[r.season] - r.top > 1 ? 'lar' : ''}</b> hali yuklanmagan`);
+    const later = Object.keys(real).map(Number).filter((s) => s > last.get(list[0].id));
+    if (later.length) add(list[0], `${ranges(later)}-fasl hali yuklanmagan`);
+  }
   return [...out.values()].sort((x, y) => x.name.localeCompare(y.name));
 }
 export async function showProblems(chatId, msgId) {
