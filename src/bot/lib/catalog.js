@@ -1,3 +1,4 @@
+import { watchOpen } from './guard.js';
 import { cache, db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
@@ -245,8 +246,9 @@ export async function openTitle(chatId, userId, id) {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
   if (t.multi) return openSeries(chatId, userId, t);
-  await sendMedia(chatId, t, metaCard(t), { kb: await cardKb(userId, t) }, await storageId(), t.cover || t.poster);
-  return logView(userId, t.id);
+  const sent = await sendMedia(chatId, t, metaCard(t), { kb: await cardKb(userId, t) }, await storageId(), t.cover || t.poster);
+  await logView(userId, t.id);
+  return watchOpen(userId, t.id, null, sent);
 }
 
 // ---------- Serial: karta (fasllar) → fasl bosilsa 1-qism, video tagida qismlar. Har bir qism alohida xabar ----------
@@ -304,8 +306,9 @@ export async function openEpisode(chatId, userId, epId) {
   if (!x) return send(chatId, 'Bu qism topilmadi yoki oʻchirilgan.');
   const { ep, t } = x;
   const caption = `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${ep.season}-fasl, ${ep.number}-qism</blockquote>`;
-  await sendMedia(chatId, ep, caption, { kb: await episodeKb(ep, t) }, await storageId(), ep.cover || t.poster);
-  return logView(userId, t.id);
+  const sent = await sendMedia(chatId, ep, caption, { kb: await episodeKb(ep, t) }, await storageId(), ep.cover || t.poster);
+  await logView(userId, t.id);
+  return watchOpen(userId, t.id, ep.id, sent);
 }
 
 export async function toggleFavorite(userId, titleId) {

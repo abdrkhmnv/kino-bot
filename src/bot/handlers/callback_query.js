@@ -10,6 +10,9 @@ import {
   DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
 import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
+import * as report from '../lib/admin/report.js';
+import { trackAct } from '../lib/audit.js';
+import { banned, banOf, banText } from '../lib/guard.js';
 import { askImdb } from '../lib/admin/imdb.js';
 import * as autopost from '../lib/admin/autopost.js';
 import { askAlt } from '../lib/admin/altNames.js';
@@ -23,7 +26,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr', 'rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -120,6 +123,19 @@ async function adminAction(q, args, answer) {
     case 'bmm': await media.setSection(Number(args[2]), a); await answer('Oʻtkazildi ✅'); return im.showMoveList(chatId, userId, a, Number(args[3]), msgId);
     case 'mt': return media.askSection(chatId, id, msgId);
     case 'mts': await media.setSection(id, args[2]); await answer('Oʻtkazildi ✅'); return media.showManage(chatId, id, msgId);
+    case 'rp': await clearSession(userId); return report.showReport(chatId, msgId);
+    case 'rpm': return report.showMedia(chatId, id, args[2] === '1', msgId);
+    case 'rpl': return report.showLog(chatId, id, Number(args[2]) || 0, msgId);
+    case 'rps': await answer('Hisoblanmoqda…'); return report.showFullStats(chatId, msgId);
+    case 'rpu': return report.showUsers(chatId, id, msgId);
+    case 'rpn': return report.showUsers(chatId, id, msgId, true);
+    case 'rpq': return report.askUser(chatId, userId);
+    case 'rpc': return report.showUser(chatId, id);
+    case 'rpb': return (await report.banUser(chatId, id, args[2], msgId)) ? answer(args[2] === 'x' ? 'Cheklov olib tashlandi ✅' : 'Cheklandi ⛔') : answer('Bu odamni cheklab boʻlmaydi: u admin yoki topilmadi.', true);
+    case 'rpi': await report.ignoreUser(chatId, id, args[2] === 'x', msgId); return answer(args[2] === 'x' ? 'Yana kuzatiladi' : 'Bu odam boʻyicha ogohlantirish kelmaydi');
+    case 'rpa': return report.showAlerts(chatId, id, msgId);
+    case 'rpg': await report.nextLevel(); return report.showReport(chatId, msgId);
+    case 'rpf': await answer('Fayl tayyorlanmoqda…'); return report.sendFile(chatId, a);
     case 'ap': await clearSession(userId); return q.message.photo ? autopost.showAutopost(chatId) : autopost.showAutopost(chatId, msgId);
     case 'apt': await autopost.toggleAutopost(); return autopost.showAutopost(chatId, msgId);
     case 'apg': await autopost.nextGap(); return autopost.showAutopost(chatId, msgId);
@@ -219,10 +235,15 @@ export default async function (q) {
 
     if (cmd === 'a') {
       if (!admin) return;
-      await adminAction(q, args, answer);
+      // Jurnal: ogohlantirish oynasi chiqsa, amal bajarilmagan (apn da u muvaffaqiyat xabari)
+      const log = OWNER_ONLY.has(args[0]) && !isOwner(userId) ? null : await trackAct(userId, args[0], args);
+      let refused = false;
+      const res = await adminAction(q, args, (text, alert = false) => { if (alert && args[0] !== 'apn') refused = true; return answer(text, alert); });
+      if (log && !refused && res !== null) await log();
       return;
     }
 
+    if (!admin) { const b = await banOf(userId); if (banned(b)) return void await answer(banText(b), true); }
     if (!admin && await isClosed()) return void await answer(CLOSED_ALERT, true);
 
     if (!admin || cmd === 'sub') {

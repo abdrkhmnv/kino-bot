@@ -4,6 +4,7 @@ import { chunk, cut, esc, fmt, nowSec } from '../util.js';
 import { bare, charValue, slotValue } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, send } from '../tg.js';
 import { setAdminMenu } from '../commands.js';
+import { logAdmin } from '../audit.js';
 import { parseRef } from '../links.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { BANNER_SLOTS, banners, soonSections } from '../catalog.js';
@@ -103,6 +104,7 @@ const UPSERT = `INSERT INTO channels (chat_id, title, url, kind, req, active, cr
     ON CONFLICT(chat_id) DO UPDATE SET title = :t, url = :u, kind = :k, req = :r, active = 1`;
 async function saveChat(chatId, d) {
   await db.run(UPSERT, { ':c': d.id, ':t': d.title, ':u': d.url, ':k': d.kind, ':r': d.req, ':now': nowSec() });
+  await logAdmin(chatId, 'Majburiy obunaga qoʻshdi', d.title);
   await clearSession(chatId);
   await send(chatId, `${KIND_ICON[d.kind]} <b>${esc(d.title)}</b> qoʻshildi ✅${d.req ? '\nOdam zayavka yuborishi bilan bot uni obuna boʻlgan deb hisoblaydi.' : ''}`);
   return showChannels(chatId);
@@ -113,6 +115,7 @@ export async function saveLink(chatId, d, name) {
   // Haqiqiy chat raqamlari manfiy, shuning uchun musbat son toʻqnashmaydi
   const last = (await db.get('SELECT max(chat_id) AS n FROM channels')).n || 0;
   await db.run(UPSERT, { ':c': old?.chat_id ?? Math.max(Date.now(), last + 1), ':t': title, ':u': d.url, ':k': d.kind, ':r': 0, ':now': nowSec() });
+  await logAdmin(chatId, 'Majburiy obunaga qoʻshdi', title);
   await clearSession(chatId);
   await send(chatId, `${KIND_ICON[d.kind]} <b>${esc(title)}</b> qoʻshildi ✅\nHavolasi bosilsa, bajarilgan hisoblanadi.`);
   return showChannels(chatId);

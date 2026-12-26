@@ -49,6 +49,13 @@ check((await fetch('http://localhost:8787/go/99/1/' + 'a'.repeat(20), { redirect
 await tap(USER, 'sub'); check(/Yangi qoʻshilganlar/.test(calls().at(-1).p.text || '') || calls().slice(-3).some((c) => /Seriallar/.test(c.p.text || '')), 'havola bosilgach yoʻl ochiq');
 await tap(OWNER, 'a:chd:1');
 
+// hisobot paneli: hamma soʻrovlar haqiqiy D1 da
+const last = () => calls().filter((c) => c.p.chat_id === OWNER).at(-1);
+for (const [d, rx] of [['rp', /Hisobot paneli/], ['rpm:1:0', /Media holati/], ['rpl:1:0', /Oʻzgarishlar/], ['rps', /Toʻliq statistika/], ['rpu:1', /Foydalanuvchilar/], [`rpc:${USER}`, /Oxirgi faollik/], ['rpa:1', /Ogohlantirishlar/]]) {
+  await tap(OWNER, `a:${d}`); check(rx.test(last()?.p.text || ''), `panel: ${d}`);
+}
+await tap(OWNER, 'a:rpf:u'); check(calls().some((c) => c.m === 'sendDocument' || c.method === 'sendDocument'), 'foydalanuvchilar fayli');
+
 // serial: batch orqali tartiblash
 await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla'); await tap(OWNER, 'a:type:serial');
 for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });

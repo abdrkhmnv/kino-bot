@@ -4,6 +4,7 @@ import { chunk, codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
+import { logAdmin } from '../audit.js';
 import { altList, findTitles } from '../search.js';
 import { postText } from '../post.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
@@ -111,6 +112,7 @@ export async function gotType(chatId, userId, choice, data, msgId) {
       ':p': rows.find((r) => r.cover)?.cover || null, ':now': nowSec() });
   const { id } = res.rows[0];
   await applyMeta(id, parseMeta(first.cap));
+  await logAdmin(userId, 'Media qoʻshdi', `${data.title} (${TYPES[type].one})`);
 
   const soon = (await soonSections())[type] ? `⏳ ${TYPES[type].many} boʻlimi hozir “tez orada” holatida: Sozlamalardan ochasiz.\n` : '';
   if (multi) {
@@ -235,6 +237,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     ...(rows.some((r) => r.cover) ? [['UPDATE titles SET poster = :p WHERE id = :t AND poster IS NULL', { ':t': s.titleId, ':p': rows.find((r) => r.cover).cover }]] : []),
     ...rows.map((r) => ['DELETE FROM inbox WHERE id = :id', { ':id': r.id }]),
   ]);
+  await logAdmin(userId, 'Qism yukladi', `${(await getTitle(s.titleId))?.name}: ${s.season}-fasl, ${rows.length} ta qism (${ranges(plan.map((p) => p.n))})`);
   // Zaxira kanalga nusxa fon vazifasida, 10 tadan
   if (await storageId()) {
     const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL AND src_chat_id IS NULL ORDER BY number', args)).map((r) => r.id);
@@ -380,6 +383,7 @@ export async function publishPost(chatId, userId, data) {
   try {
     await sendPost(ch.id, data, p);
     await db.run('UPDATE titles SET posted_at = :now WHERE id = :t', { ':now': nowSec(), ':t': data.id }); // avtopost takrorlamaydi
+    await logAdmin(userId, 'Kanalga post chiqardi', (await getTitle(data.id))?.name);
     return send(chatId, `Post <b>${esc(ch.title)}</b> kanaliga chiqdi ✅`, { kb: [BACK] });
   } catch (e) {
     return send(chatId, `Post chiqmadi: ${esc(e?.description || 'xato')}. Bot kanalda admin va post yozish huquqi borligini tekshiring.`, { kb: [BACK] });

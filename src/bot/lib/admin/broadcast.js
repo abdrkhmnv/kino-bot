@@ -63,8 +63,8 @@ export async function runBatch({ id, seq }) {
 
   const b = await db.get('SELECT * FROM broadcasts WHERE id = :id', { ':id': id });
   const retry = JSON.parse(b.retry).slice(0, BROADCAST_BATCH);
-  const fresh = await db.all('SELECT tg_id FROM users WHERE tg_id > :c AND bot_blocked = 0 ORDER BY tg_id LIMIT :l',
-    { ':c': b.last_tg_id, ':l': BROADCAST_BATCH - retry.length });
+  const fresh = await db.all('SELECT tg_id FROM users WHERE tg_id > :c AND bot_blocked = 0 AND (ban_until IS NULL OR ban_until BETWEEN 0 AND :now) ORDER BY tg_id LIMIT :l',
+    { ':now': nowSec(), ':c': b.last_tg_id, ':l': BROADCAST_BATCH - retry.length });
   const ids = [...retry, ...fresh.map((r) => r.tg_id)];
 
   if (!ids.length) {

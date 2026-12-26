@@ -63,7 +63,7 @@ export const EMOJI_USER = [
 ];
 export const EMOJI_ADMIN = [
   ['➕', 'Qoʻshish'], ['➖', 'Qismni oʻchirish'], ['▶️', 'Boshlash'], ['🗑', 'Oʻchirish'], ['✏️', 'Tahrirlash'], ['📝', 'Yozish'], ['📖', 'Tavsif'], ['🖼', 'Rasm, afisha'], ['🗂', 'Boʻlim, fasl'],
-  ['⭐', 'IMDb baholari'], ['📦', 'Tayyor postlar'], ['📥', 'Kanaldan yuklash'], ['📨', 'Zayavka bilan'], ['📃', 'Seriallar roʻyxati'], ['📋', 'Hisobot, takliflar'], ['🤖', 'AI yordamchi'], ['🔎', 'Qidirilmoqda'], ['📊', 'Statistika'], ['📣', 'Broadcast'], ['📢', 'Kanalga post'],
+  ['⭐', 'IMDb baholari'], ['📦', 'Tayyor postlar'], ['🛡', 'Hisobot paneli'], ['🧾', 'Oʻzgarishlar'], ['⛔', 'Cheklov'], ['🙈', 'Eʼtiborsiz qoldirish'], ['📥', 'Kanaldan yuklash'], ['📨', 'Zayavka bilan'], ['📃', 'Seriallar roʻyxati'], ['📋', 'Hisobot, takliflar'], ['🤖', 'AI yordamchi'], ['🔎', 'Qidirilmoqda'], ['📊', 'Statistika'], ['📣', 'Broadcast'], ['📢', 'Kanalga post'],
   ['🔗', 'Majburiy obuna'], ['👥', 'Adminlar'], ['🗄', 'Zaxira kanal'], ['💾', 'Zaxiralash'], ['♻️', 'Tiklash, takror'], ['🔒', 'Yopish, himoya'], ['🔓', 'Ochish'], ['🟢', 'Yoqilgan'], ['⚪️', 'Oʻchirilgan'],
   ['🔔', 'Avtomatik: yoqilgan'], ['🔕', 'Avtomatik: oʻchirilgan'], ['▫️', 'Belgilanmagan'], ['☑️', 'Hammasini belgilash'], ['🔄', 'Yangilash'], ['↩️', 'Qaytarish'], ['✖️', 'Bekor qilish'], ['❌', 'Topilmadi, xato'],
   ['⚠️', 'Ogohlantirish'], ['❓', 'Shubhali'], ['⏹', 'Toʻxtatish'], ['⏱', 'Vaqt'], ['👁', 'Koʻrish'], ['👆', 'Tepadagi xabar'], ['🟩', 'Jarayon: bajarilgan'], ['⬜', 'Jarayon: qolgan'],

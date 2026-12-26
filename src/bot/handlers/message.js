@@ -6,6 +6,9 @@ import { closedScreen, isClosed } from '../lib/closed.js';
 import { cut, esc, idOf } from '../lib/util.js';
 import { dropOldMenu, getTitle, home, menuKey, openSection, openTitle } from '../lib/catalog.js';
 import { search } from '../lib/search.js';
+import * as report from '../lib/admin/report.js';
+import { trackStep } from '../lib/audit.js';
+import { banned, banOf, banText, checkLeak } from '../lib/guard.js';
 import { gotImdb } from '../lib/admin/imdb.js';
 import * as autopost from '../lib/admin/autopost.js';
 import { gotAlt } from '../lib/admin/altNames.js';
@@ -22,7 +25,7 @@ import { restoreBackup } from '../lib/backup.js';
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
 const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch', 'ch_add']);
-const OWNER_STEPS = new Set(['admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'page_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
+const OWNER_STEPS = new Set(['rp_user', 'admin_add', 'set_channel', 'restore', 'start_photo', 'start_text', 'page_text', 'banner', 'im_ch', 'im_names', 'ai_name', 'ai_names']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
 async function adminStep(message, text, session) {
@@ -60,6 +63,7 @@ async function adminStep(message, text, session) {
       return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
     case 'ai_names': await needText(() => ai.gotOriginals(chatId, userId, text)); return true;
+    case 'rp_user': await needText(() => report.findUser(chatId, userId, text)); return true;
     case 'imdb': await needText(() => gotImdb(chatId, userId, text)); return true;
     case 'ap_main': await needText(() => autopost.gotMain(chatId, userId, text)); return true;
     case 'ap_lang': await needText(() => autopost.gotLang(chatId, userId, text)); return true;
@@ -156,7 +160,17 @@ async function adminStep(message, text, session) {
   return true;
 }
 
+// Jurnal: bosqich tugagan boʻlsa (sessiya yopilgan), amal bajarilgan
+async function loggedStep(message, text, session) {
+  const log = mediaOf(message) || (OWNER_STEPS.has(session?.step) && !isOwner(message.from.id)) ? null : await trackStep(message.from.id, session, text);
+  const used = await adminStep(message, text, session);
+  if (log && used && !(await getSession(message.from.id))) await log();
+  return used;
+}
+
 export default async function (message) {
+  // Guruhda faqat bitta narsa tekshiriladi: himoyalangan videomiz tarqatilmadimi
+  if (/group$/.test(message?.chat?.type || '') && (message.video || message.document)) { await loadEmojis(); await checkLeak(message, `“${cut(message.chat.title || 'guruh', 60)}” guruhi`); return; }
   if (message?.chat?.type !== 'private' || !message.from) return;
   const chatId = message.chat.id;
   const userId = message.from.id;
@@ -177,8 +191,11 @@ export default async function (message) {
       if (cmd === '/admin') { await clearSession(userId); await media.clearInbox(userId); return await showPanel(chatId, userId); }
       if (cmd === '/cancel') { await clearSession(userId); await media.clearInbox(userId); return await send(chatId, 'Bekor qilindi.'); }
       // Menyu tugmasi va /start boshlangan amalni toʻxtatadi
-      if (!key && cmd !== '/start' && await adminStep(message, text, session)) return;
+      if (!key && cmd !== '/start' && await loggedStep(message, text, session)) return;
     } else {
+      const ban = await banOf(userId);
+      if (banned(ban)) return await send(chatId, banText(ban));
+      if (message.video || message.document) await checkLeak(message, 'botning oʻziga yubordi');
       if (await isClosed()) return await closedScreen(chatId, message.from);
       const missing = await missingChannels(userId);
       if (missing.length) {

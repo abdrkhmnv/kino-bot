@@ -13,6 +13,7 @@ export async function showPanel(chatId, userId, msgId = null) {
   const owner = isOwner(userId);
   const closed = await isClosed();
   const kb = [
+    owner ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [],
     [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: '📊 Statistika', d: 'a:stat' }],
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],

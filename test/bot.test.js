@@ -830,7 +830,7 @@ test('emojilar: har qanday emoji oddiy, premium yoki emojisizga almashadi, hamma
   await say(OWNER, { text, entities: [{ type: 'custom_emoji', offset: text.indexOf('⭐'), length: 1, custom_emoji_id: '88' }] }); assert.match(texts(), /Botda yoʻq: 🦄/);
   await say(OWNER, '/admin');
   const panel = of('sendMessage').at(-1); const b = panel.reply_markup.inline_keyboard.flat();
-  assert.match(panel.text, /^🔧 <b>Admin panel/); assert.deepEqual([b[0].text, b[0].icon_custom_emoji_id], ['Media qoʻshish', '88']); assert.ok(b.some((x) => x.text === 'Emojilar'));
+  assert.match(panel.text, /^🔧 <b>Admin panel/); assert.deepEqual([b[1].text, b[1].icon_custom_emoji_id], ['Media qoʻshish', '88']); assert.ok(b.some((x) => x.text === 'Emojilar'));
   await tap(USER, 'e:1'); assert.equal(of('sendVideo')[0].reply_markup.inline_keyboard[4][0].text, '21–27 👉');
   // Almashtirilgan emojilar zanjir boʻlib ketmaydi, nusxalanadigan matnga tegilmaydi
   await tap(OWNER, 'a:eme:salom'); await say(OWNER, '✅'); await tap(OWNER, 'a:emb'); await say(OWNER, '✅ 👌');
@@ -1154,5 +1154,54 @@ test('IMDb bahosi: OMDb kaliti bilan oʻzi toʻladi, kalitsiz bitta xabarda yozi
   await say(OWNER, '3. Nomsiz = \n2. Pingvin / The Penguin = 8,5'); assert.match(texts(), /1 ta IMDb bahosi saqlandi/);
   assert.equal((await db.get('SELECT imdb FROM titles WHERE id = 2')).imdb, '8.5');
   await tap(USER, 'a:apr'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  clean();
+});
+
+test('hisobot paneli: faqat egasida, jurnal, media holati, statistika, foydalanuvchilar, fayl', async () => {
+  await addFilm('Pingvin', 'serial', 'E1'); await say(OWNER, video('E3', '3-qism')); await tap(OWNER, 'a:epdone');
+  await say(USER, '/start'); await say(888, '/start'); await say(OWNER, '/start'); await tap(OWNER, 'a:ada'); await say(OWNER, '888');
+  // Boshqa admin: tugmasi yoʻq, toʻgʻridan-toʻgʻri bossa ham ochilmaydi
+  await say(888, '/admin'); assert.ok(!buttons().some((b) => /Hisobot/.test(b.text)));
+  for (const d of ['rp', 'rpm:1:0', 'rpl:1:0', 'rps', 'rpu:1', 'rpn:1', 'rpq', `rpc:${USER}`, `rpb:${USER}:0`, `rpi:${USER}`, 'rpa:1', 'rpg', 'rpf:u']) { await tap(888, `a:${d}`); assert.deepEqual(calls.map((c) => c.method), ['answerCallbackQuery'], d); assert.match(of('answerCallbackQuery')[0].text, /faqat asosiy adminda/); }
+  await tap(USER, 'a:rp'); assert.deepEqual(calls.filter((c) => c.method !== 'answerCallbackQuery'), []);
+  // Qoʻshimcha admin oʻzgartiradi, egasi kimligini koʻradi
+  await tap(888, 'a:name:1'); await say(888, 'Pingvin 2024'); await tap(888, 'a:name:1'); await say(888, '!!!'); await tap(888, 'a:cancel');
+  await tap(888, 'a:lock'); await addFilm('Vaqtincha', 'kino', 'V'); await tap(888, 'a:delok:2'); await tap(888, 'a:guess');
+  await say(OWNER, '/admin'); await tap(OWNER, btn('Hisobot paneli')); assert.match(texts(), /Faqat sizga[\s\S]*Foydalanuvchilar: <b>3<\/b>[\s\S]*Media: <b>1<\/b>, kamchiligi bor: <b>1/);
+  await tap(OWNER, btn('Oʻzgarishlar')); const t = texts();
+  assert.match(t, /<b>U888 @user888<\/b>\nMediani oʻchirdi: <i>Vaqtincha/); assert.match(t, /<b>Siz<\/b>\nMedia qoʻshdi: <i>Vaqtincha \(Kino\)/); assert.match(t, /U888 @user888<\/b>\nNomini oʻzgartirdi: <i>Pingvin: Pingvin 2024/); assert.doesNotMatch(t, /Botni yopdi|!!!/, 'ruxsatsiz va xato amallar yozilmaydi');
+  assert.match(t, /Qism yukladi: <i>Pingvin: 1-fasl, 1 ta qism \(3\)/); assert.match(t, /Admin qoʻshdi: <i>888/);
+  await tap(OWNER, btn('U888 (2)')); assert.doesNotMatch(texts(), /<b>Siz<\/b>/);
+  await tap(OWNER, 'a:rpm:1:1'); assert.match(texts(), /Pingvin 2024<\/b> <code>#1<\/code>\n1 fasl, 2 qism[\s\S]*1 ta qism tushib qolgan, afisha, tavsif/);
+  await say(USER, 'yoʻq narsa'); await tap(USER, 'rq'); await tap(USER, `e:1`); await tap(OWNER, 'a:rps'); assert.match(texts(), /Toʻliq statistika[\s\S]*Kunma-kun[\s\S]*Eng koʻp ochilgan[\s\S]*Eng koʻp soʻralgan/); assert.ok(texts().length < 4000);
+  await tap(OWNER, 'a:rpu:1'); assert.match(texts(), /U777<\/b> @user777\n<code>777<\/code>/);
+  await tap(OWNER, 'a:rpq'); await say(OWNER, '@USER777'); assert.match(texts(), /ID: <code>777<\/code>[\s\S]*Koʻrishlari: 1/);
+  await tap(OWNER, 'a:rpq'); await say(OWNER, 'bunaqasi'); assert.match(texts(), /topilmadi/); await say(OWNER, 'U'); assert.match(texts(), /Topildi: 3 ta/);
+  await db.run("UPDATE users SET first_name = '=HYPERLINK(\"x\")' WHERE tg_id = 777"); await tap(OWNER, 'a:rpf:u'); let csv = new TextDecoder().decode(of('sendDocument')[0].document.bytes);
+  assert.match(csv, /ID,Username/); assert.match(csv, /777,"user777","'=HYPERLINK\(""x""\)"/); assert.equal(csv.trim().split('\n').length, 4);
+  await tap(OWNER, 'a:rpf:m'); csv = new TextDecoder().decode(of('sendDocument')[0].document.bytes); assert.match(csv, /1,"Pingvin 2024",Seriallar,1,2,/);
+  clean();
+});
+
+test('himoya: tez yuklash va tarqatish haqida ogohlantirish, cheklash, eʼtiborsiz qoldirish', async () => {
+  await addFilm('Pingvin', 'serial', 'E1'); for (let i = 2; i <= 16; i++) await say(OWNER, video(`E${i}`, `${i}-qism`)); await tap(OWNER, 'a:epdone');
+  const warned = () => of('sendMessage').filter((p) => p.chat_id === OWNER && /⚠️/.test(p.text));
+  await say(USER, '/start'); await say(888, '/start');
+  for (let i = 1; i <= 14; i++) { await tap(USER, `e:${i}`); assert.equal(warned().length, 0); }
+  await tap(USER, 'e:15'); assert.equal(warned().length, 1); assert.match(warned()[0].text, /Juda tez[\s\S]*@user777[\s\S]*<code>777<\/code>[\s\S]*15 ta video[\s\S]*isbot emas/);
+  const act = btn('7 kun'); await tap(USER, 'e:16'); assert.equal(warned().length, 0, 'kuniga bir marta');
+  // Cheklangan odam hech narsa ocholmaydi va broadcast olmaydi
+  await tap(OWNER, act); assert.match(texts(), /⛔ cheklangan/);
+  await tap(USER, 'e:1'); assert.equal(of('sendVideo').length, 0); assert.match(of('answerCallbackQuery')[0].text, /vaqtincha cheklangan/); await say(USER, '/start 101'); assert.match(texts(), /cheklangan/); assert.equal(of('sendPhoto').length + of('sendVideo').length, 0);
+  await tap(OWNER, 'a:rpn:1'); assert.match(texts(), /777/); await db.run('UPDATE users SET ban_until = 5 WHERE tg_id = 777'); await tap(USER, 'e:1'); assert.equal(of('sendVideo').length, 1, 'muddati tugadi');
+  await tap(OWNER, 'a:rpb:777:0'); await tap(USER, 'e:1'); assert.match(of('answerCallbackQuery')[0].text, /cheklangan\.$/); await tap(OWNER, 'a:rpb:777:x'); await tap(USER, 'e:1'); assert.equal(of('sendVideo').length, 1);
+  await tap(OWNER, `a:rpb:${OWNER}:0`); assert.equal(of('answerCallbackQuery')[0].show_alert, true, 'egasini cheklab boʻlmaydi');
+  // Tarqatish: himoyalangan video guruhda boshqa odamdan
+  const group = (id, uid) => { calls.length = 0; return onMessage({ message_id: 1, chat: { id: -9, type: 'supergroup', title: 'Chat' }, from: { id, first_name: 'Z', username: 'zed' }, video: { file_id: 'x', file_unique_id: uid } }); };
+  await db.run("INSERT INTO settings (key, value) VALUES ('protect', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'");
+  await group(555, 'u-E2'); assert.match(warned()[0].text, /tarqatdi[\s\S]*@zed[\s\S]*Pingvin, 1-fasl 2-qism\. Joyi: “Chat” guruhi/); await group(555, 'u-E2'); assert.equal(calls.length, 0); await group(556, 'boshqa'); assert.equal(calls.length, 0); await group(OWNER, 'u-E2'); assert.equal(calls.length, 0);
+  await tap(OWNER, 'a:rpi:888'); await group(888, 'u-E2'); assert.equal(calls.length, 0, 'eʼtiborsiz qoldirilgan');
+  await tap(OWNER, 'a:rpa:1'); assert.match(texts(), /Ogohlantirishlar<\/b>: 2 ta/);
+  for (const n of [25, 40, 'oʻchiq', 10]) { await tap(OWNER, 'a:rpg'); btn(n === 'oʻchiq' ? 'Sezgirlik: oʻchiq' : `${n} ta video`); }
   clean();
 });
