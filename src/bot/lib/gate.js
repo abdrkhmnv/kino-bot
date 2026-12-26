@@ -91,12 +91,11 @@ const TODO = {
 export function gateView(missing) {
   const count = (k) => missing.filter((c) => c.kind === k).length;
   const kinds = Object.keys(TODO).filter(count);
-  const req = missing.some((c) => c.req) ? '\n\n<i>Zayavka soʻraydigan joyga zayavka yuborsangiz kifoya, qabul qilinishini kutmaysiz.</i>' : '';
   const plain = kinds.length === 1 && kinds[0] === 'channel';
   return {
     text: `${em('salom')} Assalomu alaykum!\n\n${plain
       ? `Medialarni ochish uchun shu ${missing.length > 1 ? 'kanallarga' : 'kanalga'} obuna boʻling, keyin <b>Tekshirish</b> tugmasini bosing.`
-      : `Medialarni ochish uchun:\n\n${kinds.map((k) => TODO[k][1](count(k))).join('\n')}\n\nKeyin <b>Tekshirish</b> tugmasini bosing.`}${req}`,
+      : `Medialarni ochish uchun:\n\n${kinds.map((k) => TODO[k][1](count(k))).join('\n')}\n\nKeyin <b>Tekshirish</b> tugmasini bosing.`}`,
     kb: [
       ...missing.map((c) => [{ ...(c.kind === 'channel' ? { s: 'kanal' } : {}), t: `${TODO[c.kind][0]}${cut(c.title, 40)}`, url: c.url }]),
       [{ s: 'ok', t: 'Tekshirish', d: 'sub', style: 'success' }],
