@@ -1095,17 +1095,20 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   clean();
 });
 
-test('avtopost: kanalda premium emoji ishlamasa, uzatish usuliga oʻtadi', async () => {
-  const { setSetting } = await import('../src/bot/lib/store.js');
-  await addFilm('Pingvin', 'serial', 'A'); await tap(OWNER, 'a:epdone'); await addFilm('Taxtlar', 'serial', 'B'); await tap(OWNER, 'a:epdone');
+test('avtopost: “uzatilgan” yozuvisiz chiqadi, premium emoji saqlanishi bir marta tekshiriladi', async () => {
+  const { setSetting } = await import('../src/bot/lib/store.js'); const { cache, kv } = await import('./sdk.js');
+  for (const n of ['Pingvin', 'Taxtlar', 'Uchinchi']) { await addFilm(n, 'serial', n); await tap(OWNER, 'a:epdone'); }
   await db.run("UPDATE titles SET poster = 'P', descr = 'd', genre = 'g'"); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('serial', '555')");
-  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: 9e9 });
-  const { cache } = await import('./sdk.js'); await cache.delete('emojis');
-  calls.length = 0; world.premium = (p) => p.chat_id === OWNER; // kanalda oddiy emojiga aylanadi
-  await postTask({ id: 1 });
-  assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage').filter((p) => p.chat_id === -500).length, 1, 'oddiy emojilisi oʻchiriladi');
-  calls.length = 0; await postTask({ id: 2 }); assert.equal(of('sendPhoto').filter((p) => p.chat_id === -500).length, 0); assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage')[0].chat_id, OWNER);
-  world.premium = null; clean();
+  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: 9e9 }); await cache.delete('emojis');
+  const toChannel = () => calls.filter((c) => c.params?.chat_id === -500 && c.method !== 'getChat').map((c) => c.method);
+  calls.length = 0; await postTask({ id: 1 });
+  assert.deepEqual(toChannel(), ['copyMessage']); assert.equal(of('forwardMessage')[0].chat_id, OWNER); assert.equal(of('deleteMessage').filter((p) => p.chat_id === OWNER).length, 2);
+  assert.equal(await kv.get('ap:way'), 'copy');
+  calls.length = 0; await postTask({ id: 2 }); assert.deepEqual(toChannel(), ['copyMessage']); assert.equal(of('forwardMessage').length, 0);
+  // Nusxada emoji saqlanmasa: keyingilari toʻgʻridan-toʻgʻri, baribir yozuvsiz
+  await kv.delete('ap:way'); world.keepsEmoji = false; await db.run('UPDATE titles SET posted_at = NULL'); calls.length = 0; await postTask({ id: 3 }); assert.equal(await kv.get('ap:way'), 'direct');
+  calls.length = 0; await postTask({ id: 1 }); assert.deepEqual(toChannel(), ['sendPhoto']);
+  world.keepsEmoji = true; clean();
 });
 
 test('havola bilan kirganda start xabari chiqmaydi, media darhol ochiladi', async () => {

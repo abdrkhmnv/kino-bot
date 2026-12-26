@@ -43,6 +43,7 @@ async function setup(origin) {
   if (await kv.add('ap:init', 1)) await initAutopost();
   if (await kv.add('ap:main1', 1)) await setMain('cinegouz'); // bir marta: asosiy kanal
   if (await kv.add('ap:move1', 1)) { try { await moveTo('cinegouz'); } catch (e) { console.error('post kanali', e?.description || e); } }
+  if (await kv.add('ap:way1', 1)) await kv.set('ap:next', 0); // yangi usul keyingi 5 daqiqalik tekshiruvda bitta postda sinaladi
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }

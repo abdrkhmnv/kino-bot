@@ -11,7 +11,7 @@ import { fillOne, hasKey } from './imdb.js';
 import { BACK, CANCEL } from './panel.js';
 
 // Avtopost: botdagi serial va animelar kanalga tasodifiy oraliqda, yangi qoʻshilganlari esa yuklab boʻlingach chiqadi.
-// Sozlama 'autopost': { on, gap, since, lang, plain }. since: shundan keyin qoʻshilganlar “yangi” hisoblanadi.
+// Sozlama 'autopost': { on, gap, since, lang, main }. since: shundan keyin qoʻshilganlar “yangi” hisoblanadi.
 const GAPS = [[30, 90, '30–90 daqiqa'], [60, 180, '1–3 soat'], [180, 360, '3–6 soat'], [360, 720, '6–12 soat']];
 const FROM_HOUR = 8; // 08:00–24:00, Toshkent
 const SETTLE = 900; // yangi media qoʻshilgach kamida 15 daqiqa kutiladi: qismlari va afishasi joylansin
@@ -82,25 +82,24 @@ async function enrich(id) {
 }
 
 const hasPremium = (m) => (m?.caption_entities || m?.entities || []).some((e) => e.type === 'custom_emoji');
-// Telegram botlarga premium emojini shaxsiy chat va guruhda ruxsat beradi. Kanalda oddiy emojiga aylantirib qoʻysa,
-// post avval admin chatida yasalib, kanalga uzatiladi: uzatilganda emojilar saqlanadi. Qaysi usul ishlashi bir marta aniqlanadi.
-async function publish(ch, t, text, plain) {
-  const mode = plain ? 'direct' : await kv.get('ap:mode');
-  if (mode !== 'forward') {
-    const m = await sendPhoto(ch.id, t.poster, text, {});
-    if (mode || !text.includes('<tg-emoji')) return m;
-    if (hasPremium(m)) { await kv.set('ap:mode', 'direct'); return m; }
-    const f = await viaForward(ch, t, text).catch(() => null);
-    if (!f || !hasPremium(f)) { if (f) await remove(ch.id, f.message_id); return m; }
-    await kv.set('ap:mode', 'forward');
-    await remove(ch.id, m.message_id);
-    return f;
+// Post kanalda “uzatilgan” yozuvisiz, kanal nomidan chiqadi. Telegram botning kanalga toʻgʻridan yuborgan postida premium emojini
+// oddiyga aylantiradi, shuning uchun post admin chatida yasalib, kanalga nusxalanadi (copyMessage). Nusxada emoji saqlangan-saqlanmagani
+// bir marta tekshiriladi; saqlanmasa, keyingilari toʻgʻridan-toʻgʻri yuboriladi.
+async function publish(ch, t, text) {
+  const mode = await kv.get('ap:way');
+  if (mode === 'direct' || !text.includes('<tg-emoji')) return sendPhoto(ch.id, t.poster, text);
+  const quiet = { disable_notification: true };
+  const src = await sendPhoto(OWNER_ID, t.poster, text, { extra: quiet });
+  let m;
+  try { m = await api.copyMessage({ chat_id: ch.id, from_chat_id: OWNER_ID, message_id: src.message_id }); } finally { await remove(OWNER_ID, src.message_id); }
+  if (!mode) {
+    try {
+      const back = await api.forwardMessage({ chat_id: OWNER_ID, from_chat_id: ch.id, message_id: m.message_id, ...quiet });
+      await kv.set('ap:way', hasPremium(back) ? 'copy' : 'direct');
+      await remove(OWNER_ID, back.message_id);
+    } catch (e) { console.error('avtopost tekshiruv', e?.description || e); }
   }
-  return viaForward(ch, t, text);
-}
-async function viaForward(ch, t, text) {
-  const src = await sendPhoto(OWNER_ID, t.poster, text, { extra: { disable_notification: true } });
-  try { return await api.forwardMessage({ chat_id: ch.id, from_chat_id: OWNER_ID, message_id: src.message_id }); } finally { await remove(OWNER_ID, src.message_id); }
+  return m;
 }
 
 export async function runAutopost({ id, force = false }) {
@@ -115,7 +114,7 @@ export async function runAutopost({ id, force = false }) {
   const own = await db.run('UPDATE titles SET posted_at = :now WHERE id = :t AND posted_at IS :o', { ':now': nowSec(), ':t': id, ':o': old.posted_at });
   if (!own.rowsAffected) return;
   try {
-    const m = await publish(ch, t, text, c.plain);
+    const m = await publish(ch, t, text);
     await db.run('UPDATE titles SET post_msg = :m WHERE id = :t', { ':m': m?.message_id ?? null, ':t': id });
     await kv.set('ap:last', nowSec());
     if (force) await send(OWNER_ID, `${em('ok')} <b>${esc(t.name)}</b> kanalga chiqdi.`, { kb: [[{ t: '📢 Avtopost', d: 'a:ap' }]] });
@@ -138,7 +137,6 @@ export async function showAutopost(chatId, msgId = null) {
   const bare = await db.all(`SELECT t.name FROM titles t WHERE t.posted_at IS NULL AND t.poster IS NULL AND ${FULL} ORDER BY t.id LIMIT 5`);
   const next = await kv.get('ap:next') || 0;
   const im = await db.get('SELECT count(*) AS n, count(imdb) AS k FROM titles');
-  const forward = await kv.get('ap:mode') === 'forward';
   const text = `📢 <b>Avtopost</b>\n\nHolati: ${c.on ? '🔔 yoqilgan' : '🔕 oʻchirilgan'}\nKanal: ${ch ? `<b>${esc(ch.title)}</b>` : 'belgilanmagan'}\n`
     + `Navbatda: <b>${fmt(wait)}</b> ta serial va anime\nChiqqan: <b>${fmt(done)}</b> ta\nOraliq: tasodifiy, ${gapOf(c)[2]} (08:00–24:00)\n${c.on && wait ? `Keyingisi: taxminan ${fmtDate(Math.max(next, nowSec()))}\n` : ''}`
     + `⭐ IMDb bahosi bor: <b>${fmt(im.k)}</b> / ${fmt(im.n)}${hasKey() ? ' (qolgani oʻzi toʻladi)' : ''}\n\nYangi serial yoki kino yuklansa, 15 daqiqadan keyin navbatsiz chiqadi.${bare.length ? `\n\n🖼 Afishasi yoʻq, chiqmaydi: ${esc(bare.map((r) => r.name).join(', '))}` : ''}`;
@@ -149,7 +147,6 @@ export async function showAutopost(chatId, msgId = null) {
     im.k < im.n ? [{ t: '⭐ IMDb baholarini yozish', d: 'a:apr' }] : [],
     [{ t: `🗣 Ovoz: ${c.lang ? cut(c.lang, 25) : 'yozilmagan'}`, d: 'a:apl' }],
     [{ t: `🏠 Asosiy kanal: ${c.main ? `@${c.main}` : 'post kanali'}`, d: 'a:apm' }],
-    forward ? [{ t: c.plain ? '✨ Premium emoji: oʻchiq' : '✨ Premium emoji: yoqilgan', d: 'a:app' }] : [],
     [{ t: ch ? '📢 Kanalni almashtirish' : '📢 Kanalni belgilash', d: 'a:setc:post' }], BACK,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
@@ -160,7 +157,6 @@ export async function toggleAutopost() {
   if (!c.on) await nextIn(rand(60, 600));
 }
 export const nextGap = async () => { const c = await conf(); await patch({ gap: ((c.gap ?? 1) + 1) % GAPS.length }); return planNext(await conf()); };
-export const togglePlain = async () => patch({ plain: !(await conf()).plain });
 
 export async function askLang(chatId, userId) {
   await setSession(userId, 'ap_lang');

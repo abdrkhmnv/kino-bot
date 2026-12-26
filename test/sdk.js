@@ -67,6 +67,11 @@ const special = {
     if (!p) throw new BotApiError(400, 'Bad Request: message to forward not found');
     return { message_id: ++mid, ...p };
   },
+  copyMessage: ({ chat_id, from_chat_id, message_id }) => {
+    if (world.gone.has(chat_id)) throw new BotApiError(403, 'Forbidden: bot was blocked by the user');
+    const m = { message_id: ++mid }; const own = sent.get(`${from_chat_id}/${message_id}`);
+    sent.set(`${chat_id}/${mid}`, { ...(world.keepsEmoji === false ? {} : own), message_id: mid }); return m;
+  },
   deleteMessages: () => true,
   uploadStickerFile: () => ({ file_id: `up${++mid}` }),
   createNewStickerSet: ({ name }) => { (world.sets ??= new Set()).add(name); return true; },
