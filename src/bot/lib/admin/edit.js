@@ -36,6 +36,7 @@ export async function showList(chatId, userId, type = 'all', page = 1, msgId = n
   return paint(chatId, msgId, text, [
     [tab('all', 'Hammasi'), ...(bad.length || type === 'kam' ? [tab('kam', `⚠️ Toʻliq emas (${fmt(bad.length)})`)] : [])],
     ...chunk(Object.entries(TYPES).filter(([k]) => list.some((r) => r.type === k)).map(([k, v]) => tab(k, v.many, v.slot)), 2),
+    type === 'kam' || type === 'all' ? [{ t: '🔎 Qaysi qismlarda muammo bor', d: 'a:gp' }] : [],
     ...rows.slice((p - 1) * SIZE, p * SIZE).map((r) => [{ ...(type === 'kam' ? {} : { s: TYPES[r.type].slot }), t: cut(`${r.pending ? '⏳ ' : ''}${r.name}${type === 'kam' ? ` (${r.miss.join(', ')})` : r.year ? ` (${r.year})` : ''}`, 55), d: `a:m:${r.id}` }]),
     pages > 1 ? [{ t: '⬅️', d: `a:md:${type}:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:md:${type}:${p < pages ? p + 1 : 1}` }] : [],
     BACK,
@@ -120,13 +121,44 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
   }
   const rows = await seasonsOf(id);
   const n = rows.reduce((a, r) => a + r.n, 0);
+  const twin = (await epProblems(id))[0]?.list.filter((l) => /bitta video/.test(l)) || [];
   const lines = rows.slice(0, 40).map((r) => { const no = lost(r); return `• ${t.parts ? 'Qismlari' : `${r.season}-fasl`}: ${r.n} qism (${ranges(r.nums.split(',').map(Number))})${no.length ? `\n   ⚠️ yoʻq: ${no.length > 30 ? `${no.length} ta` : ranges(no)}` : ''}`; });
-  return paint(chatId, msgId, cut(`${prefix}🎞 <b>${esc(t.name)}</b>: ${fmt(n)} qism\n\n${lines.join('\n') || 'Qismlari hali yuklanmagan.'}`, 3900), [
+  return paint(chatId, msgId, cut(`${prefix}🎞 <b>${esc(t.name)}</b>: ${fmt(n)} qism\n\n${lines.join('\n') || 'Qismlari hali yuklanmagan.'}${twin.map((l) => `\n⚠️ ${l}`).join('')}`, 3900), [
     t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:pa:${id}` }] : [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Yangi fasl', d: `a:sadd:${id}` }],
     n ? [{ t: '🎞 Sifatlari', d: `a:qm:${id}` }] : [],
     n ? [{ t: '➖ Qism oʻchirish', d: `a:epdel:${id}` }, ...(t.parts ? [] : [{ t: '🗑 Fasl oʻchirish', d: `a:sdl:${id}` }])] : [],
     back,
   ]);
+}
+
+// ---------- Qismlar tekshiruvi: qaysi serialning aynan qaysi qismida muammo bor ----------
+export async function epProblems(only = 0) {
+  const w = only ? 'AND e.title_id = :t' : ''; const a = only ? { ':t': only } : {};
+  const rows = await db.all(`SELECT e.title_id AS id, t.name, t.parts, e.season, max(e.number) AS top, count(*) AS n, group_concat(e.number) AS nums FROM episodes e JOIN titles t ON t.id = e.title_id WHERE 1 = 1 ${w} GROUP BY e.title_id, e.season ORDER BY t.name COLLATE NOCASE, e.season`, a);
+  const out = new Map();
+  const add = (r, text) => { const x = out.get(r.id) || { id: r.id, name: r.name, list: [] }; x.list.push(text); out.set(r.id, x); };
+  const last = new Map();
+  for (const r of rows) {
+    const prev = last.get(r.id) || 0;
+    if (r.season > prev + 1) add(r, `${ranges(Array.from({ length: r.season - prev - 1 }, (_, i) => prev + 1 + i))}-fasl yoʻq`);
+    last.set(r.id, r.season);
+    if (r.top > r.n) { const no = lost(r); add(r, `${r.parts ? '' : `${r.season}-fasl: `}<b>${ranges(no)}-qism${no.length > 1 ? 'lar' : ''}</b> yoʻq`); }
+  }
+  // Bitta video ikki qismga tushib qolgan: fayli yoki kanal postidagi hajmi baytigacha bir xil
+  const twins = await db.all(`SELECT e.title_id AS id, t.name, t.parts, json_group_array(json_array(e.season, e.number)) AS eps FROM episodes e JOIN titles t ON t.id = e.title_id LEFT JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id
+    WHERE 1 = 1 ${w} GROUP BY e.title_id, CASE WHEN p.size > 0 THEN 's' || p.size ELSE e.file_id END HAVING count(*) > 1 ORDER BY t.name COLLATE NOCASE`, a);
+  for (const r of twins) add(r, `<b>${JSON.parse(r.eps).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(([s, n]) => `${r.parts ? '' : `${s}-fasl `}${n}-qism`).join(' va ')}</b>: bitta video, biri notoʻgʻri`);
+  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name));
+}
+export async function showProblems(chatId, msgId) {
+  const list = await epProblems();
+  const back = [{ t: '⬅️ Medialar', d: 'a:md:all:1' }];
+  if (!list.length) return paint(chatId, msgId, '🔎 <b>Qismlar tekshiruvi</b>\n\nHamma qismlar joyida ✅', [back]);
+  let text = `🔎 <b>Qismlar tekshiruvi</b>\n\n${list.length} ta medianing qismlarida muammo bor. Tuzatish uchun nomini bosing.`;
+  let n = 0;
+  for (const x of list.slice(0, 40)) { const part = `\n\n<b>${esc(cut(x.name, 60))}</b>\n${x.list.map((l) => `• ${l}`).join('\n')}`; if (text.length + part.length > 3700) break; text += part; n++; }
+  if (n < list.length) text += `\n\nYana ${list.length - n} ta bor: shularni tuzatsangiz, qolgani chiqadi.`;
+  return paint(chatId, msgId, text, [...chunk(list.slice(0, n).map((x) => ({ t: cut(x.name, 28), d: `a:mv:${x.id}` })), 2), back]);
 }
 
 // Qism oʻchirish: fasl va qism raqami tugmadan tanlanadi. Yozib yuborsa ham boʻladi (“1-fasl 5-qism”)

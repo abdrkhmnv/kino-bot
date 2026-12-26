@@ -21,7 +21,3 @@ for (const [t, l] of seasons) {
   const real = {}; for (const e of await get(`https://api.tvmaze.com/shows/${show.id}/episodes`) || []) if (!e.airstamp || Date.parse(e.airstamp) < Date.now()) real[e.season] = Math.max(real[e.season] || 0, e.number || 0);
   console.log('REAL', t, `yil ${show.premiered?.slice(0, 4)}/${it.year ?? '-'}`, 'bizda', l.sort((a, b) => a - b).map((s) => `${s}:${Math.max(...by.get(`${t}:${s}`).map((e) => e.n))}`).join(' '), '| asli', Object.entries(real).map((x) => x.join(':')).join(' '));
 }
-// Fayl ochiladimi: katta video “too big” deydi (yaroqli), buzilgani boshqa xato beradi
-const bad = {}; let i = 0;
-await Promise.all(Array.from({ length: 6 }, async () => { while (i < eps.length) { const e = eps[i++]; for (let a = 0; a < 4; a++) { const r = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/getFile?file_id=${encodeURIComponent(e.f)}`).then((x) => x.json()).catch(() => ({ error_code: 429 })); if (r.error_code === 429) { await new Promise((ok) => { setTimeout(ok, ((r.parameters?.retry_after || 3) + 1) * 1000); }); continue; } if (!r.ok && !/too big/i.test(r.description)) (bad[`${e.t}:${e.s}`] ??= []).push(`${e.n}(${r.description.slice(0, 40)})`); break; } } }));
-console.log('FILES', eps.length, 'yaroqsiz', JSON.stringify(bad));

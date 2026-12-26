@@ -1477,6 +1477,9 @@ test('qism raqami tugmadan oʻchiriladi, tushib qolgani koʻrinadi, xavfli tugma
   await addFilm('Pingvin', 'serial', 'E1'); await tap(OWNER, 'a:epdone');
   for (const [s, n] of [[1, 2], [1, 4], [2, 1]]) await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (1, :s, :n, 'video', 'f')", { ':s': s, ':n': n });
   await tap(OWNER, 'a:mv:1'); assert.match(texts(), /1-fasl: 3 qism \(1–2, 4\)\n   ⚠️ yoʻq: 3/);
+  await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (1, 4, 1, 'video', 'Z'), (1, 4, 2, 'video', 'Z')"); await tap(OWNER, 'a:md:all:1'); await tap(OWNER, btn('muammo bor'));
+  assert.match(texts(), /Pingvin<\/b>\n• 1-fasl: <b>3-qism<\/b> yoʻq\n• 3-fasl yoʻq/); assert.match(texts(), /4-fasl 1-qism va 4-fasl 2-qism<\/b>: bitta video/); await tap(OWNER, btn('Pingvin')); assert.match(texts(), /⚠️ yoʻq: 3/);
+  await db.run('DELETE FROM episodes WHERE season = 4'); await db.run("UPDATE episodes SET file_id = 'F' || id");
   await tap(OWNER, btn('Qism oʻchirish')); await tap(OWNER, btn('1-fasl (3)')); await tap(OWNER, btn('4')); assert.match(texts(), /1-fasl 4-qism<\/b> oʻchirilsinmi/); assert.equal((await db.get('SELECT count(*) AS n FROM episodes')).n, 4);
   const yes = btn('Ha, oʻchirish'); await tap(OWNER, yes); assert.match(texts(), /1-fasl 4-qism oʻchirildi ✅/); btn('2'); await tap(OWNER, yes); assert.match(of('answerCallbackQuery')[0].text, /allaqachon/);
   assert.equal((await db.get("SELECT detail FROM admin_log WHERE action = 'Qismni oʻchirdi'")).detail, 'Pingvin: 1-fasl 4-qism');

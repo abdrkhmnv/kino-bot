@@ -117,6 +117,7 @@ async function adminAction(q, args, answer) {
     case 'sdx': return (await media.deleteSeason(chatId, id, Number(args[2]), msgId)) || answer('Bu fasl allaqachon oʻchirilgan.', true);
     case 'm': return media.showManage(chatId, id, card);
     case 'md': return editor.showList(chatId, userId, a, Number(args[2]) || 1, card);
+    case 'gp': await clearSession(userId); return editor.showProblems(chatId, msgId);
     case 'mi': return editor.showInfo(chatId, id, msgId);
     case 'mv': return editor.showVideos(chatId, id, msgId);
     case 'mp': return (await editor.showPoster(chatId, userId, id, msgId)) || answer('Media topilmadi.', true);
