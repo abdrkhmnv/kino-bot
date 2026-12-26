@@ -81,7 +81,7 @@ export async function remove(chatId, messageId) {
   try { await api.deleteMessage({ chat_id: chatId, message_id: messageId }); } catch (_) { /* oʻchirilgan */ }
 }
 
-export const sendPhoto = (chatId, photo, caption, view) => call('sendPhoto', { chat_id: chatId, photo, caption, parse_mode: 'HTML' }, view);
+export const sendPhoto = (chatId, photo, caption, view = {}) => call('sendPhoto', { chat_id: chatId, photo, caption, parse_mode: 'HTML', ...view.extra }, view);
 
 // Rasmli xabarning izohini tahrirlash (varaqlash). Boʻlmasa, yangi rasm yuboriladi.
 export async function editCaption(chatId, messageId, photo, html, view = {}) {

@@ -33,6 +33,7 @@ jobs:
           q "SELECT type, count(*) AS media, sum(poster IS NOT NULL) AS poster, sum(cover IS NOT NULL) AS cover, sum(country IS NOT NULL) AS country, sum(lang IS NOT NULL) AS lang, sum(year IS NOT NULL) AS year, sum(quality IS NOT NULL) AS quality, sum(genre IS NOT NULL) AS genre, sum(descr IS NOT NULL) AS descr, max(length(descr)) AS maxd, sum((SELECT 1 FROM ai_items a WHERE a.title_id = titles.id AND a.source LIKE '%wikipedia%') IS NOT NULL) AS wiki, sum((SELECT 1 FROM episodes e WHERE e.title_id = titles.id LIMIT 1) IS NOT NULL) AS hasep, sum((SELECT p.cover FROM episodes e JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id WHERE e.title_id = titles.id AND p.cover IS NOT NULL LIMIT 1) IS NOT NULL) AS epcover FROM titles GROUP BY type"
           q "SELECT sum(w >= 1800 OR h >= 1800) AS p1080, sum(w BETWEEN 1200 AND 1799) AS p720, sum(w < 1200) AS low, count(*) AS n FROM episodes e JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id"
           q "SELECT (SELECT count(*) FROM settings WHERE key = 'post') AS postset, (SELECT c.id FROM channels c WHERE c.chat_id = (SELECT json_extract(value, '\$.id') FROM settings WHERE key = 'post')) AS postIsGate, (SELECT count(*) FROM channels WHERE kind = 'channel' AND active = 1) AS chans, (SELECT count(*) FROM users) AS users"
+          q "SELECT 'autopost' AS autopost, (SELECT json_extract(value, '\$.on') FROM settings WHERE key = 'autopost') AS isOn, (SELECT count(*) FROM settings WHERE key = 'post') AS chan, sum(posted_at > 0) AS posted, sum(posted_at > 0 AND post_msg IS NOT NULL) AS sent, sum(posted_at IS NULL) AS waiting, sum(rate <> '') AS rated, sum(genre IS NOT NULL) AS genre, (SELECT value FROM kv WHERE key = 'k:ap:mode') AS mode, (SELECT value FROM kv WHERE key = 'k:ap:next') - strftime('%s', 'now') AS nextin FROM titles"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Majburiy obuna holati (nom va havolalarsiz)
         env:
@@ -42,8 +43,6 @@ jobs:
           sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
           npx wrangler d1 execute kino-bot --remote --json --command "SELECT c.*, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id) AS seen, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id AND joined_at IS NOT NULL) AS joined, (SELECT group_concat(step) FROM sessions WHERE step LIKE 'ch_%') AS steps, (SELECT value FROM settings WHERE key = 'closed') AS closed FROM channels c UNION ALL SELECT 0,0,'','',0,0,'-',0,0,0,(SELECT group_concat(step) FROM sessions WHERE step LIKE 'ch_%'),(SELECT value FROM settings WHERE key = 'closed')" > /tmp/ch.json
           node scripts/diag-gate.mjs /tmp/ch.json
-          npx wrangler d1 execute kino-bot --remote --json --command "SELECT key, value FROM settings WHERE key = 'storage'" > /tmp/st.json
-          node scripts/test-emoji.mjs /tmp/st.json
       - name: Navbat xatolari (jonli)
         run: |
           (timeout 5 npx wrangler tail kino-bot --format json || true) | node -e '

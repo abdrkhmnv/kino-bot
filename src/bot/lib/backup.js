@@ -3,7 +3,7 @@ import { nowSec, fmtDate } from './util.js';
 import { getSetting } from './store.js';
 
 const TABLES = {
-  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by'],
+  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'rate'],
   episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id'],
   channels: ['chat_id', 'title', 'url', 'active', 'created_at', 'kind', 'req'],
   emojis: ['slot', 'custom_id'],
@@ -59,14 +59,15 @@ export async function restoreBackup(fileId) {
   for (const [t, cols] of Object.entries(TABLES)) {
     const key = KEYS[t];
     for (const row of data[t] || []) {
-      const args = Object.fromEntries(cols.map((c) => [`:${c}`, row[c] ?? OLD_ROW[`${t}.${c}`] ?? null]));
+      const has = cols.filter((c) => row[c] !== undefined || `${t}.${c}` in OLD_ROW); // eski zaxirada yoʻq ustunlar (masalan, posted_at) tegilmaydi
+      const args = Object.fromEntries(has.map((c) => [`:${c}`, row[c] ?? OLD_ROW[`${t}.${c}`] ?? null]));
       if (t === 'titles' && row.type === 'drama') args[':type'] = 'serial'; // eski zaxira: Dramalar boʻlimi olib tashlangan
       if (t === 'episodes') { // boshqa id bilan yozilgan shu qism toʻqnashmasin
         list.push(['DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n AND id <> :i',
           { ':t': row.title_id, ':s': row.season, ':n': row.number, ':i': row.id }]);
       }
-      list.push([`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map((c) => `:${c}`).join(', ')})
-        ON CONFLICT(${key}) DO UPDATE SET ${cols.filter((c) => c !== key).map((c) => `${c} = :${c}`).join(', ')}`, args]);
+      list.push([`INSERT INTO ${t} (${has.join(', ')}) VALUES (${has.map((c) => `:${c}`).join(', ')})
+        ON CONFLICT(${key}) DO UPDATE SET ${has.filter((c) => c !== key).map((c) => `${c} = :${c}`).join(', ')}`, args]);
     }
   }
   // 500 tadan: har biri bitta soʻrov hisoblanadi

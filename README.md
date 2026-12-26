@@ -39,6 +39,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 ## Foydalanuvchi
 
+- **Avtopost:** botdagi serial va animelar kanalga tasodifiy oraliqda, yangi yuklangan serial va kinolar 15 daqiqadan keyin post boʻlib chiqadi. /admin → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
 - Qidiruv: imlo xatosi bilan ham, asl (inglizcha, ruscha) nomi bilan ham topadi. Boshqa nomlar Vikidata va AI’dan fonda yigʻiladi, Boshqarish → **Boshqa nomlari** dan qoʻlda ham yoziladi. Topilmasa, AI taxmin qiladi (kuniga 200 tagacha)
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
 - **Kanaldan yuklash**: bot admin boʻlgan kanaldagi aralash videolarni serial nomlari roʻyxati boʻyicha fasl va qismlarga yigʻadi (takrorlarsiz, eng yaxshi sifatlisi), yangi qismlarni oʻzi qoʻshadi

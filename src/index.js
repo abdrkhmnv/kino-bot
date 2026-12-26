@@ -12,6 +12,8 @@ import scan from './bot/tasks/scan.js';
 import brand from './bot/tasks/brand.js';
 import aiRun from './bot/tasks/aiRun.js';
 import altRun from './bot/tasks/altRun.js';
+import autopost from './bot/tasks/autopost.js';
+import { initAutopost } from './bot/lib/admin/autopost.js';
 import nameList from './bot/tasks/nameList.js';
 import importRun from './bot/tasks/importRun.js';
 import broadcast from './bot/tasks/broadcast.js';
@@ -22,7 +24,7 @@ import backupEpisodes from './bot/tasks/backupEpisodes.js';
 const HANDLERS = {
   message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest, channel_post: channelPost,
 };
-const TASKS = { broadcast, watchdog, backup, backupEpisodes, scan, importRun, nameList, aiRun, altRun, brand };
+const TASKS = { broadcast, watchdog, backup, backupEpisodes, scan, importRun, nameList, aiRun, altRun, autopost, brand };
 
 // Cron vaqtlari wrangler.jsonc bilan bir xil boʻlsin
 const CRONS = { '*/5 * * * *': 'watchdog', '0 22 * * *': 'backup' };
@@ -38,6 +40,7 @@ async function setup(origin) {
   await setMenus();
   // Bir marta: CineGo stikerlari toʻplami yaratiladi
   if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
+  if (await kv.add('ap:init', 1)) await initAutopost();
   const me = await api.getMe();
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }

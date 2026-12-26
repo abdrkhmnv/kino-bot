@@ -51,6 +51,7 @@ export class BotApiError extends Error {
 export const calls = []; // [{ method, params }]
 export const world = { members: new Set(), gone: new Set(), fail: null, files: new Map(), chats: {} };
 let mid = 1000;
+const sent = new Map();
 const special = {
   createChatInviteLink: () => ({ invite_link: 'https://t.me/+abc' }),
   getMe: () => ({ id: 1, username: 'kinotest_bot' }),
@@ -59,6 +60,8 @@ const special = {
     : { status: world.members.has(`${chat_id}:${user_id}`) ? 'member' : 'left' }),
   getFileContent: (id) => world.files.get(id),
   forwardMessage: ({ from_chat_id, message_id }) => {
+    const own = sent.get(`${from_chat_id}/${message_id}`);
+    if (own) return { ...own, message_id: ++mid };
     const p = world.posts?.[`${from_chat_id}/${message_id}`];
     if (!p) throw new BotApiError(400, 'Bad Request: message to forward not found');
     return { message_id: ++mid, ...p };
@@ -96,6 +99,9 @@ export const api = new Proxy({}, {
     if (special[method]) return special[method](p);
     if (world.gone.has(p.chat_id)) throw new BotApiError(403, 'Forbidden: bot was blocked by the user');
     validate(method, p);
-    return { message_id: ++mid };
+    const rich = /<tg-emoji/.test(p.text ?? p.caption ?? '') && (world.premium?.(p) ?? true); // premium emoji qabul qilindimi
+    const m = { message_id: ++mid, ...(rich ? { caption_entities: [{ type: 'custom_emoji' }] } : {}) };
+    sent.set(`${p.chat_id}/${m.message_id}`, m);
+    return m;
   },
 });

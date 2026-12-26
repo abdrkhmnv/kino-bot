@@ -5,6 +5,7 @@ import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
 import { altList, findTitles } from '../search.js';
+import { postText } from '../post.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 
@@ -356,8 +357,8 @@ export async function askPost(chatId, userId, id) {
 async function postParts(data) {
   const t = await getTitle(data.id);
   if (!t) return null;
-  const text = data.text ? esc(data.text) : metaCard(t);
-  return { text, watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
+  if (!data.text) return { text: await postText(t, await getSetting('post'), (await getSetting('autopost'))?.lang), watch: [] }; // avtopost bilan bir xil koʻrinish
+  return { text: esc(data.text), watch: [{ s: 'kino', t: 'Botda koʻrish', url: await deepLink(codeOf(t.id)) }] };
 }
 const sendPost = (chatId, data, p, extra = []) => (data.photo
   ? sendPhoto(chatId, data.photo, p.text, { kb: [p.watch, ...extra] })
@@ -378,6 +379,7 @@ export async function publishPost(chatId, userId, data) {
   if (!ch || !p) return send(chatId, 'Post chiqmadi: kanal yoki media topilmadi.');
   try {
     await sendPost(ch.id, data, p);
+    await db.run('UPDATE titles SET posted_at = :now WHERE id = :t', { ':now': nowSec(), ':t': data.id }); // avtopost takrorlamaydi
     return send(chatId, `Post <b>${esc(ch.title)}</b> kanaliga chiqdi ✅`, { kb: [BACK] });
   } catch (e) {
     return send(chatId, `Post chiqmadi: ${esc(e?.description || 'xato')}. Bot kanalda admin va post yozish huquqi borligini tekshiring.`, { kb: [BACK] });

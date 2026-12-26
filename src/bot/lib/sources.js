@@ -24,6 +24,7 @@ function fromShow(s) {
   return {
     name: s.name, year: Number(String(s.premiered || '').slice(0, 4)) || null, country: s.network?.country?.name || s.webChannel?.country?.name || null,
     genres: s.genres || [], language: s.language || '', animation: s.type === 'Animation' || (s.genres || []).includes('Anime'),
+    rating: s.rating?.average || null,
     text: String(s.summary || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(), url: s.url,
   };
 }
@@ -94,3 +95,6 @@ export async function otherNames(q) {
   if (!show) return title ? [title] : [];
   return [show.name, ...((await get(`https://api.tvmaze.com/shows/${show.id}/akas`)) || []).map((a) => a.name)];
 }
+
+// Reyting, janr va yil (faqat seriallar)
+export const showInfo = (q) => tvmaze({ ...q, imdb: imdbId(q.original) });

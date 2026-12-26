@@ -83,6 +83,27 @@ export async function askJson(system, user) {
   try { const l = JSON.parse(s.slice(s.indexOf('['), s.lastIndexOf(']') + 1)); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch (_) { return []; }
 }
 
+export const genreUz = (list) => (list || []).map((g) => GENRE[g]).filter(Boolean).slice(0, 3).join(', ');
+// Janri topilmaganlar uchun: tavsifi boʻyicha tayyor roʻyxatdan tanlaydi
+export async function genresOf(t, original) {
+  const all = [...new Set(Object.values(GENRE))];
+  const got = await askJson(`Pick the genres of a TV series or film. Choose 1 to 3, most fitting first, ONLY from this list: ${all.join(', ')}. Answer only a JSON array of strings copied exactly from the list.`, `${original || t.name}\n${t.descr}`);
+  return got.map((g) => all.find((x) => norm(x) === norm(g))).filter(Boolean).slice(0, 3).join(', ') || null;
+}
+// Bitta mediani tasdiqsiz toʻldirish (avtopost): faqat ishonchli topilgani va faqat boʻsh maydonlar. Qolgani AI boʻlimida tasdiq kutadi
+export async function autoDescribe(t) {
+  const one = () => db.get('SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.title_id = :t', { ':t': t.id });
+  await db.run('INSERT INTO ai_items (title_id, updated_at) VALUES (:t, :now) ON CONFLICT(title_id) DO NOTHING', { ':t': t.id, ':now': nowSec() });
+  let a = await one();
+  if (a.status === 'new') { await findBatch([{ title_id: t.id, name: t.name, cap: null }]); a = await one(); }
+  if (a.status === 'known') { await describe(a); a = await one(); }
+  if (a.status !== 'ready' || !a.ok || !a.descr) return;
+  await db.batch([
+    ['UPDATE titles SET descr = coalesce(descr, :d), country = coalesce(country, :c), year = coalesce(year, :y), genre = coalesce(genre, :g) WHERE id = :t', { ':d': a.descr, ':c': a.country, ':y': a.year ? String(a.year) : null, ':g': a.genre, ':t': t.id }],
+    ["UPDATE ai_items SET status = 'done' WHERE title_id = :t", { ':t': t.id }],
+  ]);
+}
+
 async function findBatch(rows) {
   const line = (r, i) => `${i + 1}. ${r.name}${r.cap ? ` | hint: ${cut(r.cap.replace(/\s+/g, ' '), 160)}` : ''}`;
   const got = new Map();

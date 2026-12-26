@@ -3,8 +3,9 @@ import { em } from './tg.js';
 
 // Kartadagi maydonlar: ustun nomi, koʻrinadigan nomi, emoji joyi, tanib olinadigan kalit soʻzlar
 export const FIELDS = [
+  { col: 'imdb', label: 'IMDb', slot: 'baho', keys: ['imdb', 'reyting', 'reytingi', 'рейтинг', 'rating'] },
   { col: 'country', label: 'Davlati', slot: 'davlat', keys: ['davlati', 'davlat', 'mamlakat', 'mamlakati', 'страна', 'country'] },
-  { col: 'lang', label: 'Tarjima', slot: 'til', keys: ['tarjima', 'tarjimasi', 'til', 'tili', 'перевод', 'язык', 'озвучка', 'language'] },
+  { col: 'lang', label: 'Tarjima', slot: 'til', keys: ['tarjima', 'tarjimasi', 'til', 'tili', 'ovoz', 'ovozi', 'перевод', 'язык', 'озвучка', 'language'] },
   { col: 'year', label: 'Yili', slot: 'yil', keys: ['yili', 'yil', 'год', 'year'] },
   { col: 'quality', label: 'Sifati', slot: 'yil', keys: ['sifati', 'sifat', 'качество', 'quality'] },
   { col: 'genre', label: 'Janri', slot: 'janr', keys: ['janri', 'janr', 'жанр', 'жанры', 'genre'] },
@@ -26,6 +27,7 @@ export function parseMeta(text) {
       if (q && !out.quality) out.quality = q[1].toUpperCase().replace('P', 'p');
       value = value.replace(/\s*[|/,]\s*(\d{3,4}p|4k|hd|full\s*hd).*$/i, '').trim();
     }
+    if (col === 'imdb') value = value.replace(/\s*\/\s*10\b.*$/, '').replace(',', '.');
     out[col] = value === '-' ? null : cut(value, col === 'genre' ? 120 : 60);
   }
   return out;

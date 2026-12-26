@@ -12,6 +12,7 @@ import onChannelPost from '../src/bot/handlers/channel_post.js';
 import brandTask from '../src/bot/tasks/brand.js';
 import aiTask from '../src/bot/tasks/aiRun.js';
 import altTask from '../src/bot/tasks/altRun.js';
+import postTask from '../src/bot/tasks/autopost.js';
 import nameTask from '../src/bot/tasks/nameList.js';
 import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/names.js';
 import { setSetting } from '../src/bot/lib/store.js';
@@ -457,7 +458,7 @@ test('maʼlumot kartasi: forward qilingan izohdan oʻqiladi, admin andoza bilan 
   assert.match(card, /<blockquote>📝 <b>Nomi:<\/b> Pingvin\n🌍 <b>Davlati:<\/b> AQSH\n🗣 <b>Tarjima:<\/b> Uzb, Eng, Rus\n📅 <b>Yili:<\/b> 2024 \| 1080p\n🎭 <b>Janri:<\/b> Kriminal, drama, triller<\/blockquote>/); assert.doesNotMatch(card, /Kod/);
 
   await tap(OWNER, 'a:meta:1');
-  assert.match(texts(), /<pre>Davlati: AQSH\nTarjima: Uzb, Eng, Rus\nYili: 2024\nSifati: 1080p\nJanri: Kriminal, drama, triller<\/pre>/);
+  assert.match(texts(), /<pre>IMDb: \nDavlati: AQSH\nTarjima: Uzb, Eng, Rus\nYili: 2024\nSifati: 1080p\nJanri: Kriminal, drama, triller<\/pre>/);
   await say(OWNER, 'Davlati: Janubiy Koreya\nSifati: -');
   const u = await db.get('SELECT country, quality, genre FROM titles');
   assert.deepEqual([u.country, u.quality, u.genre], ['Janubiy Koreya', null, 'Kriminal, drama, triller']);
@@ -1042,4 +1043,66 @@ test('qidiruv: asl nom, xato imlo, AI taxmini, boshqa nomlarni toʻldirish', asy
   // Serial tanlashda ham ishlaydi
   await say(OWNER, video('Z1')); await tap(OWNER, btn('Mavjud serialga')); await say(OWNER, 'skuid game'); btn('Kalmar oʻyini');
   clean();
+});
+
+test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) => {
+  const { initAutopost } = await import('../src/bot/lib/admin/autopost.js');
+  const day = Date.UTC(2026, 11, 26, 7, 0, 0); // Toshkentda 12:00
+  t.mock.timers.enable({ apis: ['Date'], now: day });
+  const later = (min) => t.mock.timers.setTime(Date.now() + min * 60000);
+  const run = async () => { calls.length = 0; await watchdog(); const l = queue.filter((j) => j.name === 'autopost'); queue.length = 0; for (const j of l) await postTask(j.input); return l; };
+  const posts = () => of('sendPhoto').filter((p) => p.chat_id === -500);
+  for (const [n, f] of [['Pingvin', 'A'], ['Taxtlar', 'B'], ['Afishasiz', 'C']]) { await addFilm(n, 'serial', f); await tap(OWNER, 'a:epdone'); }
+  await addFilm('Eski kino'); await db.run("UPDATE titles SET poster = 'P' || id, descr = 'Tavsif <matni>', posted_at = CASE multi WHEN 0 THEN 0 END WHERE name <> 'Afishasiz'");
+  await db.run("UPDATE titles SET poster = NULL, descr = 'x' WHERE name = 'Afishasiz'");
+  await db.run("UPDATE titles SET imdb = '8.5', genre = 'kriminal, drama', lang = 'Uzb, Eng', year = '2024', quality = '1080p' WHERE id = 1");
+  await db.run("INSERT INTO channels (chat_id, title, url, req, created_at) VALUES (-500, 'CineGo', 'https://t.me/+abc', 1, 0)");
+  world.http = async () => ({ ok: true, status: 200, json: async () => [{ show: { name: 'Game of Thrones', premiered: '2011-04-17', rating: { average: 8.9 }, genres: ['Drama', 'Fantasy'], summary: '' } }] });
+  await db.run("INSERT INTO ai_items (title_id, status, original, sure, updated_at) VALUES (2, 'done', 'Game of Thrones', 100, 0)");
+  later(1); queue.length = 0; await initAutopost();
+  assert.deepEqual(await db.get("SELECT value FROM settings WHERE key = 'post'"), { value: '{"id":-500,"title":"CineGo"}' });
+  calls.length = 0; await postTask(queue.shift().input); assert.match(texts(), /Avtopost yoqildi/); assert.match(texts(), /Navbatda: <b>2<\/b> ta/); assert.match(texts(), /chiqmaydi: Afishasiz/); assert.equal(posts().length, 0);
+
+  assert.equal((await run()).length, 0, '15 daqiqa kutadi'); later(16);
+  const got = [];
+  for (let i = 0; i < 2; i++) { assert.equal((await run()).length, 1); assert.equal(posts().length, 1); got.push(posts()[0]); assert.equal((await run()).length, 0, 'keyingisi oraliqdan keyin'); later(181); }
+  assert.equal((await run()).length, 0, 'navbat tugadi: afishasiz va eski kino chiqmaydi');
+  const by = (n) => got.find((p) => p.caption.includes(`<b>${n}</b>`));
+  assert.equal(by('Pingvin').caption, '📺 <b>Pingvin</b>\n\n<b>IMDb:</b> 8.5/10\n<b>Janr:</b> Kriminal, drama\n<b>Ovoz:</b> Uzb, Eng\n<b>Fasllar soni:</b> 1 ta\n<b>Sifat:</b> 1080p\n<b>Chiqarilgan yili:</b> 2024\n\n<blockquote expandable><b>Qisqacha tavsif:</b>\nTavsif &lt;matni&gt;</blockquote>\n\n🎥 <a href="https://t.me/test_bot?start=101"><b>Tomosha qilish</b></a>\n\n📢 <a href="https://t.me/+abc">CineGo</a> - <b>Asosiy kanalimiz</b>'.replace('test_bot', by('Pingvin').caption.match(/t\.me\/(\w+)\?/)[1]));
+  assert.match(by('Taxtlar').caption, /<b>Reyting:<\/b> 8\.9\/10 \(TVmaze\)\n<b>Janr:<\/b> Drama, fantastika[\s\S]*yili:<\/b> 2011/);
+
+  // Yangi kino: 15 daqiqadan keyin navbatsiz; afishasi yoʻqligi bir marta aytiladi
+  await addFilm('Yangi kino', 'kino', 'N'); await db.run("UPDATE titles SET descr = 'z' WHERE name = 'Yangi kino'"); later(5); assert.equal((await run()).length, 0); later(11);
+  assert.equal((await run()).length, 0); assert.match(texts(), /Yangi kino<\/b> kanalga chiqmadi: afishasi/); await run(); assert.doesNotMatch(texts(), /afishasi/);
+  await db.run("UPDATE titles SET poster = 'PN' WHERE name = 'Yangi kino'"); assert.equal((await run()).length, 1); assert.match(posts()[0].caption, /🎬 <b>Yangi kino<\/b>/); assert.doesNotMatch(posts()[0].caption, /Fasllar/);
+  // Takroriy vazifa ikkinchi marta chiqarmaydi
+  const { id } = await db.get("SELECT id FROM titles WHERE name = 'Yangi kino'"); calls.length = 0; await postTask({ id }); assert.equal(calls.length, 0);
+
+  // Oʻchirilganda va kechasi chiqmaydi
+  await db.run('UPDATE titles SET posted_at = NULL WHERE id = 1'); await tap(OWNER, 'a:ap'); later(400);
+  await tap(OWNER, 'a:apt'); assert.match(texts(), /🔕 oʻchirilgan/); assert.equal((await run()).length, 0);
+  await tap(OWNER, 'a:apt'); assert.match(texts(), /🔔 yoqilgan/); t.mock.timers.setTime(Date.UTC(2026, 11, 26, 22, 0, 0)); assert.equal((await run()).length, 0, 'Toshkentda 03:00');
+  t.mock.timers.setTime(Date.UTC(2026, 11, 27, 5, 0, 0));
+  // Kanal xatosi: post navbatda qoladi, admin ogohlantiriladi
+  world.fail = (m, p) => (m === 'sendPhoto' && p.chat_id === -500 ? new BotApiError(403, 'Forbidden: bot is not a member of the channel chat') : null);
+  await run(); assert.match(texts(), /Kanalga post chiqmadi/); assert.equal((await db.get('SELECT posted_at FROM titles WHERE id = 1')).posted_at, null); world.fail = null; errors.length = 0;
+  // Qoʻlda: namuna, hozir chiqarish, ovoz, oraliq
+  await tap(OWNER, 'a:apl'); await say(OWNER, 'Oʻzbek tilida'); assert.match(JSON.stringify(calls), /Ovoz: Oʻzbek tilida/);
+  await tap(OWNER, 'a:apg'); assert.match(texts(), /3–6 soat/);
+  await tap(OWNER, 'a:apv:0'); assert.equal(of('sendPhoto')[0].chat_id, OWNER); queue.length = 0; await tap(OWNER, btn('Shuni hozir')); calls.length = 0; await postTask(queue.shift().input); assert.equal(posts().length, 1);
+  await tap(USER, 'a:apt'); assert.equal((await db.get("SELECT json_extract(value, '$.on') AS o FROM settings WHERE key = 'autopost'")).o, 1);
+  clean();
+});
+
+test('avtopost: kanalda premium emoji ishlamasa, uzatish usuliga oʻtadi', async () => {
+  const { setSetting } = await import('../src/bot/lib/store.js');
+  await addFilm('Pingvin', 'serial', 'A'); await tap(OWNER, 'a:epdone'); await addFilm('Taxtlar', 'serial', 'B'); await tap(OWNER, 'a:epdone');
+  await db.run("UPDATE titles SET poster = 'P', descr = 'd', genre = 'g'"); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('serial', '555')");
+  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: 9e9 });
+  const { cache } = await import('./sdk.js'); await cache.delete('emojis');
+  calls.length = 0; world.premium = (p) => p.chat_id === OWNER; // kanalda oddiy emojiga aylanadi
+  await postTask({ id: 1 });
+  assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage').filter((p) => p.chat_id === -500).length, 1, 'oddiy emojilisi oʻchiriladi');
+  calls.length = 0; await postTask({ id: 2 }); assert.equal(of('sendPhoto').filter((p) => p.chat_id === -500).length, 0); assert.equal(of('forwardMessage').length, 1); assert.equal(of('deleteMessage')[0].chat_id, OWNER);
+  world.premium = null; clean();
 });

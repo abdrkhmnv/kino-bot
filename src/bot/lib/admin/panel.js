@@ -17,6 +17,7 @@ export async function showPanel(chatId, userId, msgId = null) {
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
     [...(owner ? [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }] : [])],
+    owner ? [{ t: '📢 Avtopost', d: 'a:ap' }] : [],
     [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }, ...(owner ? [{ t: '🎨 CineGo toʻplami', d: 'a:br' }] : [])],
     // Adminlar va sozlamalar faqat asosiy adminda
     owner ? [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }] : [],
