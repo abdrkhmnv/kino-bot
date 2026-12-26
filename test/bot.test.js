@@ -54,6 +54,11 @@ async function addFilm(name, type = 'kino', file = `f-${name}`) {
 const AUTO_OK = 'CREATE TRIGGER auto_ok AFTER INSERT ON titles WHEN NEW.pending = 1 BEGIN UPDATE titles SET pending = 0, ok_at = NEW.created_at WHERE id = NEW.id; END';
 const needOk = () => db.run('DROP TRIGGER auto_ok');
 beforeEach(async () => { await reset(); await db.run(AUTO_OK); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; });
+// Avtopost: egasining chatida tayyorlanib uzatiladi (premium emoji saqlanadi), kanalga nusxa yoki toʻgʻridan-toʻgʻri post ketmaydi
+const channelPosts = (ch = -500) => {
+  assert.equal(of('sendPhoto').filter((p) => p.chat_id === ch).length + of('copyMessage').filter((p) => p.chat_id === ch).length, 0);
+  return of('forwardMessage').some((p) => p.chat_id === ch) ? of('sendPhoto').filter((p) => p.chat_id === OWNER && /Tomosha qilish/.test(p.caption) && !p.reply_markup) : [];
+};
 const clean = () => assert.deepEqual(errors, []);
 
 test('kino qoʻshiladi, katalog, kod va nom orqali ochiladi', async () => {
@@ -1060,7 +1065,7 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   t.mock.timers.enable({ apis: ['Date'], now: day });
   const later = (min) => t.mock.timers.setTime(Date.now() + min * 60000);
   const run = async () => { calls.length = 0; await watchdog(); const l = queue.filter((j) => j.name === 'autopost' && j.input.id); queue.length = 0; for (const j of l) await postTask(j.input); return l; };
-  const posts = () => of('sendPhoto').filter((p) => p.chat_id === -500);
+  const posts = () => channelPosts();
   for (const [n, f] of [['Pingvin', 'A'], ['Taxtlar', 'B'], ['Afishasiz', 'C']]) { await addFilm(n, 'serial', f); await tap(OWNER, 'a:epdone'); }
   await addFilm('Eski kino'); await db.run("UPDATE titles SET ok_at = NULL, poster = 'P' || id, descr = 'Tavsif <matni>', posted_at = CASE multi WHEN 0 THEN 0 END WHERE name <> 'Afishasiz'");
   await db.run("UPDATE titles SET poster = NULL, descr = 'x' WHERE name = 'Afishasiz'");
@@ -1092,7 +1097,7 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   await tap(OWNER, 'a:apt'); assert.match(texts(), /🔔 yoqilgan/); t.mock.timers.setTime(Date.UTC(2026, 11, 26, 22, 0, 0)); assert.equal((await run()).length, 0, 'Toshkentda 03:00');
   t.mock.timers.setTime(Date.UTC(2026, 11, 27, 5, 0, 0));
   // Kanal xatosi: post navbatda qoladi, admin ogohlantiriladi
-  world.fail = (m, p) => (m === 'sendPhoto' && p.chat_id === -500 ? new BotApiError(403, 'Forbidden: bot is not a member of the channel chat') : null);
+  world.fail = (m, p) => (m === 'forwardMessage' && p.chat_id === -500 ? new BotApiError(403, 'Forbidden: bot is not a member of the channel chat') : null);
   await run(); assert.match(texts(), /Kanalga post chiqmadi/); assert.equal((await db.get('SELECT posted_at FROM titles WHERE id = 1')).posted_at, null); world.fail = null; errors.length = 0;
   // Qoʻlda: namuna, hozir chiqarish, ovoz, oraliq
   await tap(OWNER, 'a:apl'); await say(OWNER, 'Oʻzbek tilida'); assert.match(JSON.stringify(calls), /Ovoz: Oʻzbek tilida/);
@@ -1107,7 +1112,7 @@ test('yangi media: tavsif toʻldiriladi, tasdiqlanadi, keyin botda va kanalda ch
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 7, 0, 0) }); await needOk();
   const later = (sec) => t.mock.timers.setTime(Date.now() + sec * 1000);
   await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: Math.floor(Date.now() / 1000) - 5 }); await kv.set('ap:next', 9e9);
-  const work = async () => { calls.length = 0; const l = queue.splice(0).filter((j) => j.name === 'autopost'); for (const j of l) await postTask(j.input); for (const j of queue.splice(0).filter((x) => x.name === 'autopost' && x.input.id)) await postTask(j.input); return of('sendPhoto').filter((p) => p.chat_id === -500).map((p) => /<b>(.+?)<\/b>/.exec(p.caption)[1]); };
+  const work = async () => { calls.length = 0; const l = queue.splice(0).filter((j) => j.name === 'autopost'); for (const j of l) await postTask(j.input); for (const j of queue.splice(0).filter((x) => x.name === 'autopost' && x.input.id)) await postTask(j.input); return channelPosts().map((p) => /<b>(.+?)<\/b>/.exec(p.caption)[1]); };
   const guest = async () => { await say(USER, '/start'); };
   await guest(); queue.length = 0;
   // Kino: AI tavsif topolmadi, tugma chiqmaydi, foydalanuvchi koʻrmaydi
@@ -1122,7 +1127,7 @@ test('yangi media: tavsif toʻldiriladi, tasdiqlanadi, keyin botda va kanalda ch
   await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Tasdiqlash va botga')); assert.match(texts(), /Tasdiqlandi va botga joylandi[\s\S]*1 daqiqada/); assert.ok(!buttons().some((b) => /Tasdiqlash va/.test(b.text))); btn('Kanalga post qilish');
   await tap(OWNER, 'a:okt:1'); assert.equal(of('answerCallbackQuery')[0].show_alert, true, 'ikki marta tasdiqlanmaydi');
   await say(USER, 'Tungi reys'); assert.match(texts(), /Topildi/); await tap(USER, 't:1'); assert.equal(of('sendVideo').length, 1);
-  later(62); assert.deepEqual(await work(), ['Tungi reys']); assert.equal(of('forwardMessage').length + of('copyMessage').length + of('sendMessage').length, 0); later(62); await watchdog(); assert.deepEqual(await work(), []);
+  later(62); assert.deepEqual(await work(), ['Tungi reys']); assert.equal(of('sendMessage').length, 0); assert.equal(of('deleteMessage').length, 1, 'egasining chatida iz qolmaydi'); assert.ok(of('sendPhoto')[0].disable_notification); later(62); await watchdog(); assert.deepEqual(await work(), []);
   // Serial: AI ishonchli topsa, karta tayyor holda keladi; tasdiqlangan serialga yangi qism qoʻshish qayta tasdiq soʻramaydi
   world.ai = (model) => (/llama/.test(model) ? { response: [{ n: 1, original: 'Squid Game', year: 2021, country: 'South Korea', kind: 'serial', sure: 100 }] } : { choices: [{ message: { content: 'Qarzga botgan odamlar katta pul uchun sirli oʻyinda qatnashadi va hayotini tikadi.' } }] });
   world.http = (url) => (/wikipedia/.test(url) ? { ok: true, json: async () => ({ query: { pages: { 1: { index: 1, title: 'Squid Game', extract: 'Squid Game is a television series.', fullurl: 'https://en.wikipedia.org/wiki/Squid_Game' } } } }) } : { ok: true, json: async () => [] });
