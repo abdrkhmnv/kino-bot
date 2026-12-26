@@ -1062,7 +1062,7 @@ test('majburiy obuna: guruh, bot va ijtimoiy tarmoq havolalari', async () => {
   // Yaroqsizlari
   await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/+AbCd'); assert.match(texts(), /tekshirib boʻlmaydi/); await say(OWNER, 'salom'); assert.match(texts(), /Tushunmadim/); await say(OWNER, 'javascript:alert(1)'); assert.match(texts(), /Tushunmadim/); await tap(OWNER, 'a:cancel');
 
-  await say(USER, '/start 101'); assert.match(texts(), /👥 guruhlarga qoʻshiling\n🤖 botga kirib, <b>Start<\/b> bosing\n🔗 havolani oching[\s\S]*Zayavka/);
+  await say(USER, '/start 101'); assert.match(texts(), /👥 guruhlarga qoʻshiling\n🤖 botga kirib, <b>Start<\/b> bosing\n🔗 havolani oching/); assert.doesNotMatch(texts(), /Zayavka/);
   const url = (t) => buttons().find((b) => b.text.includes(t)).url;
   const [bot, insta] = [url('🤖 @Misol_bot'), url('🔗 Bizning Instagram')]; assert.match(bot, /^https:\/\/bot\.dev\/go\/1\/777\/[0-9a-f]{20}$/);
   world.members.add('-1009:777'); await onJoinRequest({ chat: { id: -1010 }, from: { id: USER } });
