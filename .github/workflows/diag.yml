@@ -42,6 +42,10 @@ jobs:
           q "SELECT 'miss' AS miss, group_concat(okey || ' ' || year || CASE WHEN poster IS NULL THEN ' -afisha' ELSE '' END || CASE WHEN descr IS NULL THEN ' -tavsif' ELSE '' END, '; ') AS l FROM ready WHERE poster IS NULL OR (st = 2 AND descr IS NULL)"
           q "SELECT 'wait' AS wait, okey, year, tries, at - unixepoch() AS inn FROM ready WHERE st < 2 AND (tries > 0 OR at > 0) LIMIT 15"
           q "SELECT 'pause' AS pause, (SELECT value FROM kv WHERE key = 'k:ready:pause') AS untilt, unixepoch() AS now"
+          q "SELECT 'top' AS top, count(*) AS views, count(DISTINCT title_id) AS titles, (unixepoch() - max(created_at)) / 60 AS lastmin, sum(created_at > unixepoch() - 3600) AS h1, sum(created_at > unixepoch() - 10800) AS h3, sum(created_at > unixepoch() - 86400) AS d1 FROM views WHERE created_at > unixepoch() - 604800"
+          q "SELECT 'toplive' AS toplive, group_concat(title_id || ':' || n, ' ') AS l FROM (SELECT v.title_id, count(*) AS n FROM views v JOIN titles t ON t.id = v.title_id AND t.pending = 0 WHERE v.created_at > unixepoch() - 604800 GROUP BY v.title_id ORDER BY n DESC LIMIT 12)"
+          q "SELECT 'topold' AS topold, group_concat(title_id || ':' || n, ' ') AS l FROM (SELECT v.title_id, count(*) AS n FROM views v JOIN titles t ON t.id = v.title_id AND t.pending = 0 WHERE v.created_at BETWEEN unixepoch() - 604800 AND unixepoch() - 10800 GROUP BY v.title_id ORDER BY n DESC LIMIT 12)"
+          q "SELECT 'topcache' AS topcache, key, length(value) AS len FROM kv WHERE key LIKE '%top%'"
           q "SELECT 'panel' AS panel, (SELECT value FROM settings WHERE key = 'protect') AS protect, (SELECT count(*) FROM admins) AS admins, (SELECT count(*) FROM admin_log) AS log, (SELECT count(*) FROM alerts) AS alerts, (SELECT count(*) FROM media_uids) AS uids, (SELECT max(burst_n) FROM users) AS maxburst, (SELECT count(*) FROM users) AS users"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Majburiy obuna holati (nom va havolalarsiz)
