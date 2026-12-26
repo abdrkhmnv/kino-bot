@@ -23,7 +23,8 @@ check(hook.secret_token === KEY && hook.allowed_updates.includes('chat_join_requ
 
 await say(OWNER, { video: { file_id: 'VID1' } });
 await say(OWNER, 'Tungi reys');
-await tap(OWNER, 'a:type:kino');
+await tap(OWNER, 'a:type:kino'); await tap(OWNER, 'a:ql:2');
+await tap(OWNER, 'a:qa:1:0:3'); await say(OWNER, { video: { file_id: 'VID1HD', width: 1920, height: 1080 } }); await tap(OWNER, 'a:qdone:1');
 check(calls().some((c) => /Saqlandi ✅[\s\S]*101/.test(c.p.text || '')), 'kino qoʻshildi, kod 101');
 // yangi media tasdiqlanguncha yashirin
 const confirm = async (id) => { await tap(OWNER, `a:dsc:${id}`); await say(OWNER, 'Sinov tavsifi'); await tap(OWNER, `a:pst:${id}`); await say(OWNER, { photo: [{ file_id: 'PST', width: 9, height: 16 }] }); await tap(OWNER, `a:okt:${id}`); };
@@ -40,6 +41,7 @@ const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id ===
 check(menu?.p.reply_markup?.inline_keyboard?.[1]?.[0]?.text === '🎬 Kinolar (1)', 'foydalanuvchiga menyu');
 await tap(USER, 't:1');
 check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.p.chat_id === USER), 'video yuborildi');
+await tap(USER, 'qs:t:1:3'); check(calls().some((c) => c.method === 'editMessageMedia' && c.p.media?.media === 'VID1HD'), 'sifat almashdi');
 await say(USER, 'тунги');
 check(calls().some((c) => /Topildi: 1 ta/.test(c.p.text || '')), 'kirillcha qidiruv');
 
@@ -63,7 +65,7 @@ await tap(OWNER, 'a:rpf:u'); check(calls().some((c) => c.m === 'sendDocument' ||
 // serial: batch orqali tartiblash
 await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla'); await tap(OWNER, 'a:type:serial');
 for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });
-await tap(OWNER, 'a:epdone');
+await tap(OWNER, 'a:epdone'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, 'a:qdone:2');
 await tap(USER, 't:2'); check(/topilmadi/.test(calls().filter((c) => c.p.chat_id === USER && c.p.text).at(-1).p.text), 'tasdiqlanmagan serial yashirin');
 await confirm(2); await tap(USER, 't:2');
 const card = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1);

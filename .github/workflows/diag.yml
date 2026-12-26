@@ -37,6 +37,7 @@ jobs:
           q "SELECT 'tasdiq' AS tasdiq, sum(pending) AS pending, sum(ok_at IS NOT NULL) AS okd, sum(posted_at = 0) AS manual, sum(posted_at IS NULL) AS nullpost, count(*) AS n FROM titles"
           q "SELECT 'soon' AS soon, (SELECT value FROM settings WHERE key = 'soon') AS v, (SELECT count(*) FROM titles WHERE type = 'kino' AND pending = 0) AS kino, (SELECT count(*) FROM titles WHERE pending = 1) AS wait"
           q "SELECT 'posts' AS posts, sum(post_msg IS NOT NULL) AS bot, sum(post_msg IS NOT NULL AND ok_at IS NOT NULL) AS fresh, sum(posted_at > unixepoch() - 7200 AND post_msg IS NOT NULL) AS last2h FROM titles"
+          q "SELECT 'sifat' AS sifat, (SELECT count(*) FROM episodes) AS eps, (SELECT count(px) FROM episodes) AS known, (SELECT count(*) FROM titles WHERE coalesce(quality, '') = '') AS nolabel, (SELECT sum(qauto) FROM titles) AS bot, (SELECT count(*) FROM extra_files) AS extra"
           q "SELECT 'panel' AS panel, (SELECT value FROM settings WHERE key = 'protect') AS protect, (SELECT count(*) FROM admins) AS admins, (SELECT count(*) FROM admin_log) AS log, (SELECT count(*) FROM alerts) AS alerts, (SELECT count(*) FROM media_uids) AS uids, (SELECT max(burst_n) FROM users) AS maxburst, (SELECT count(*) FROM users) AS users"
           q "SELECT count(*) AS posts, sum(guess IS NULL) AS noguess, sum(num IS NOT NULL) AS num FROM src_posts"
       - name: Majburiy obuna holati (nom va havolalarsiz)

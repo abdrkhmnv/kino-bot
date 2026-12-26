@@ -1,3 +1,4 @@
+import { qualityOf } from './names.js';
 import { api, cache, db } from 'sdk';
 import { getSetting } from './store.js';
 import { em, mapButton, mapHtml, setEmojis } from './emoji.js';
@@ -128,13 +129,26 @@ export async function sendMedia(chatId, media, caption, view, storageId, cover =
   }
 }
 
+// Xabardagi videoni boshqa sifatdagisiga almashtiradi
+export async function editMedia(chatId, messageId, media, caption, view, cover = null) {
+  const put = (withCover) => call('editMessageMedia', { chat_id: chatId, message_id: messageId,
+    media: { type: media.kind === 'document' ? 'document' : 'video', media: media.file_id, caption: mapHtml(caption), parse_mode: 'HTML', ...(media.kind === 'document' ? {} : { supports_streaming: true }), ...(withCover ? { cover } : {}) } }, view);
+  const pic = media.kind === 'document' ? null : cover;
+  try { return await put(!!pic); } catch (e) {
+    if (notModified(e)) return null;
+    if (!pic || isGone(e) || e?.code !== 400) throw e;
+    return put(false);
+  }
+}
+
 const biggest = (sizes) => (Array.isArray(sizes) && sizes.length ? sizes[sizes.length - 1].file_id : null);
 
 export function mediaOf(message) {
   const v = message.video;
-  if (v) return { kind: 'video', file_id: v.file_id, name: v.file_name, cover: biggest(v.cover) };
+  const px = (x) => qualityOf({ w: x.width, h: x.height, search: `${x.file_name || ''} ${message.caption || ''}`.toLowerCase() }) || null;
+  if (v) return { kind: 'video', file_id: v.file_id, name: v.file_name, cover: biggest(v.cover), px: px(v) };
   const d = message.document;
-  if (d && String(d.mime_type || '').startsWith('video/')) return { kind: 'document', file_id: d.file_id, name: d.file_name };
+  if (d && String(d.mime_type || '').startsWith('video/')) return { kind: 'document', file_id: d.file_id, name: d.file_name, px: px(d) };
   return null;
 }
 

@@ -45,7 +45,7 @@ export function metaCard(t) {
     if (f.col === 'quality') continue;
     let v = t[f.col];
     if (f.col === 'year') v = [t.year, t.quality].filter(Boolean).join(' | ');
-    if (v) rows.push(`${em(f.slot)} <b>${f.label}:</b> ${esc(v)}`);
+    if (v) rows.push(`${em(f.slot)} <b>${f.col === 'year' && !t.year ? 'Sifati' : f.label}:</b> ${esc(v)}`);
   }
   if (!hasMeta(t) && t.info) rows.push(`${em('yil')} ${esc(t.info)}`);
   return `<blockquote>${rows.join('\n')}</blockquote>${t.descr ? `\n<i>${esc(t.descr)}</i>` : ''}`;

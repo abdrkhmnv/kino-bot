@@ -17,6 +17,7 @@ import { setAdminMenu } from '../lib/commands.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
 import * as media from '../lib/admin/media.js';
 import * as ai from '../lib/admin/ai.js';
+import * as quality from '../lib/admin/quality.js';
 import * as im from '../lib/admin/importer.js';
 import * as manage from '../lib/admin/manage.js';
 import { confirmBroadcast } from '../lib/admin/broadcast.js';
@@ -24,7 +25,7 @@ import { restoreBackup } from '../lib/backup.js';
 
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
 
-const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'bc_msg', 'bc_ready', 'im_ch', 'ch_add']);
+const MEDIA_STEPS = new Set(['add_media', 'add_name', 'add_type', 'pick_series', 'pick_season', 'add_ep', 'qf', 'bc_msg', 'bc_ready', 'im_ch', 'ch_add']);
 const OWNER_STEPS = new Set(['rp_user']);
 
 // Admin boshlagan amalning navbatdagi javobi. true: xabar ishlatildi.
@@ -36,6 +37,7 @@ async function adminStep(message, text, session) {
 
   // Boshqa bosqichda turib video yuborilsa, bu yangi yuklash
   if (mediaOf(message) && step && !MEDIA_STEPS.has(step)) {
+    if (step === 'ql') await quality.leave(data);
     await clearSession(userId);
     await media.gotMedia(chatId, userId, message, null);
     return true;
@@ -61,6 +63,8 @@ async function adminStep(message, text, session) {
         await send(chatId, 'Faslni tugmadan tanlang yoki raqamini yozing. Masalan: <code>2</code>', { kb: [CANCEL] });
       }
       return true;
+    case 'ql': if (message.photo) break; await send(chatId, 'Sifatini yuqoridagi tugmalardan tanlang.'); return true;
+    case 'qf': await quality.saveFile(chatId, userId, message, data); return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;
     case 'ai_names': await needText(() => ai.gotOriginals(chatId, userId, text)); return true;
     case 'rp_user': await needText(() => report.findUser(chatId, userId, text)); return true;

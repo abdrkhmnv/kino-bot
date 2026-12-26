@@ -41,6 +41,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 - **Hisobot paneli (faqat asosiy admin):** media holati va kamchiliklari, admin amallari jurnali, toʻliq statistika, foydalanuvchilar (ID, username, CSV), shubhali yuklab olish haqida ogohlantirish, bloklash yoki vaqtincha cheklash
 - **Tasdiqlash:** yangi kino yoki serial avval yashirin turadi, tavsif va maʼlumotlari fonda toʻldiriladi. Tavsif va afishasi boʻlgach **Tasdiqlash** tugmasi chiqadi, shundan keyin foydalanuvchilarga koʻrinadi. Kutayotganlar: /admin → Tasdiq kutmoqda
+- **Sifat:** har bir media Yuqori (1080p), Standart (720p) va Past (480p) nusxada boʻlishi mumkin. Yuklash oxirida bot sifatini soʻraydi (oʻlchamidan oʻzi belgilab turadi) va yana boshqasini yuklashni taklif qiladi. Bir nechta boʻlsa, video tagida sifat tugmalari chiqadi, tanlov eslab qolinadi. Keyin qoʻshish: Boshqarish → Sifat qoʻshish
 - **Avtopost:** tasdiqlangan media 1 daqiqada kanalga post boʻlib chiqadi (08:00–24:00). /admin → Avtopost: yoqish/oʻchirish, oraliq, namuna, hozir chiqarish
 - Qidiruv: imlo xatosi bilan ham, asl (inglizcha, ruscha) nomi bilan ham topadi. Boshqa nomlar Vikidata va AI’dan fonda yigʻiladi, Boshqarish → **Boshqa nomlari** dan qoʻlda ham yoziladi. Topilmasa, AI taxmin qiladi (kuniga 200 tagacha)
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi

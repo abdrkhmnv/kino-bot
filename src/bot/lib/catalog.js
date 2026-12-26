@@ -3,8 +3,10 @@ import { cache, db, kv } from 'sdk';
 import { metaCard, yearOf } from './meta.js';
 import { EPISODES_PER_PAGE, TYPES, PAGE_SIZE } from './config.js';
 import { chunk, codeOf, cut, esc, fmt, nowSec } from './util.js';
-import { button, deepLink, edit, editCaption, editKb, editPhoto, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
+import { button, deepLink, edit, editCaption, editKb, editMedia, editPhoto, em, isGone, remove, send, sendMedia, sendPhoto } from './tg.js';
 import { getSetting, isAdmin, storageId } from './store.js';
+import { choose, levelRow, remember, variants, writeQuality } from './quality.js';
+import { qualityOf } from './names.js';
 
 // Asosiy menyu: /start xabari tagidagi tugmalar
 const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['anime', 'mult'], ['top', 'saqla'], ['qosh']];
@@ -200,9 +202,9 @@ async function rateButton(titleId) {
 }
 
 // Karta tugmalari: fasllar (serialda), ulashish, koʻrmoqchiman, baholash, asosiy menyu
-async function cardKb(userId, t) {
+async function cardKb(userId, t, list = [], now = null) {
   const seasons = t.multi ? await seasonsOf(t.id) : [];
-  const rows = [...seasonRows(t.id, seasons), [await shareButton(t)], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
+  const rows = [levelRow(list, now, `t:${t.id}`), ...seasonRows(t.id, seasons), [await shareButton(t)], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
   if (await isAdmin(userId)) rows.push([{ t: '⚙️ Boshqarish', d: `a:m:${t.id}` }]);
   return rows;
 }
@@ -224,7 +226,9 @@ export async function rate(userId, titleId, stars) {
 }
 export async function restoreCard(chatId, msgId, userId, titleId) {
   const t = await getTitle(titleId);
-  return t ? editKb(chatId, msgId, { kb: await cardKb(userId, t) }) : null;
+  if (!t) return null;
+  const list = t.multi ? [] : await variants(t.id, 0, t);
+  return editKb(chatId, msgId, { kb: await cardKb(userId, t, list, list.length ? await choose(userId, list) : null) });
 }
 
 // Bitta odam bir serialni ketma-ket koʻrsa, 6 soat ichida bitta koʻrish (Top va statistika uchun)
@@ -245,12 +249,26 @@ export async function openSection(chatId, userId, key) {
 // Tasdiqlanmagan mediani faqat adminlar ocha oladi
 const closedFor = async (userId, t) => !!t.pending && !(await isAdmin(userId));
 
+// Oʻlchami nomaʼlum eski video: birinchi yuborilganda Telegram javobidan bilib olinadi, sifat yozuvi yoʻq boʻlsa qoʻyiladi
+async function learn(t, ep, v, sent) {
+  if (!v.main || v.px || !sent?.video?.width) return;
+  try {
+    const px = qualityOf({ w: sent.video.width, h: sent.video.height });
+    if (!px) return;
+    await db.run(`UPDATE ${ep ? 'episodes' : 'titles'} SET px = :p WHERE id = :i AND px IS NULL`, { ':p': px, ':i': ep ? ep.id : t.id });
+    if (!t.quality) await writeQuality(t.id);
+  } catch (e) { console.error('sifat', String(e?.message || e)); }
+}
+
 export async function openTitle(chatId, userId, id) {
   const t = await getTitle(id);
   if (!t || await closedFor(userId, t)) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
   if (t.multi) return openSeries(chatId, userId, t);
-  const sent = await sendMedia(chatId, t, metaCard(t), { kb: await cardKb(userId, t) }, await storageId(), t.cover || t.poster);
+  const list = await variants(t.id, 0, t);
+  const v = await choose(userId, list);
+  const sent = await sendMedia(chatId, v, metaCard(t), { kb: await cardKb(userId, t, list, v) }, await storageId(), t.cover || t.poster);
   await logView(userId, t.id);
+  await learn(t, null, v, sent);
   return watchOpen(userId, t.id, null, sent);
 }
 
@@ -272,7 +290,9 @@ export async function openSeason(chatId, userId, titleId, season) {
 }
 
 // Video tagidagi tugmalar: shu fasl qismlari (20 tadan), Fasllar, Yopish, Ulashish
-async function episodeKb(ep, t, start = null) {
+async function episodeKb(ep, t, userId, start = null, own = null) {
+  const vs = own?.list || await variants(t.id, ep.id, ep);
+  const now = own?.v || await choose(userId, vs);
   const list = await db.all('SELECT id, number FROM episodes WHERE title_id = :t AND season = :s ORDER BY number', { ':t': t.id, ':s': ep.season });
   const size = EPISODES_PER_PAGE;
   const at = Math.max(0, list.findIndex((e) => e.id === ep.id));
@@ -283,7 +303,7 @@ async function episodeKb(ep, t, start = null) {
   if (from + size < list.length) pages.push({ t: `${range(from + size)} ⏩`, d: `eg:${ep.id}:${from + size}` });
   return [
     ...chunk(list.slice(from, from + size).map((e) => ({ t: e.id === ep.id ? `◆ ${e.number}` : String(e.number), d: e.id === ep.id ? 'noop' : `e:${e.id}` })), 5),
-    pages, [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }, { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t)],
+    pages, levelRow(vs, now, `e:${ep.id}`), [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }, { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t)],
   ];
 }
 async function episode(epId) {
@@ -293,9 +313,9 @@ async function episode(epId) {
 }
 
 // ⏪ / ⏩ va Fasllar: video oʻzgarmaydi, faqat tagidagi tugmalar almashadi
-export async function pageEpisodes(chatId, msgId, epId, start = null) {
+export async function pageEpisodes(chatId, msgId, userId, epId, start = null) {
   const x = await episode(epId);
-  return x ? editKb(chatId, msgId, { kb: await episodeKb(x.ep, x.t, start) }) : null;
+  return x ? editKb(chatId, msgId, { kb: await episodeKb(x.ep, x.t, userId, start) }) : null;
 }
 export async function showSeasons(chatId, msgId, epId) {
   const x = await episode(epId);
@@ -303,14 +323,38 @@ export async function showSeasons(chatId, msgId, epId) {
   return editKb(chatId, msgId, { kb: [...seasonRows(x.t.id, await seasonsOf(x.t.id), x.ep.season), [{ s: 'oldin', t: 'Qismlar', d: `eg:${epId}` }, { s: 'yopish', t: 'Yopish', d: 'x' }]] });
 }
 
+const epCaption = (t, ep, v) => `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${ep.season}-fasl, ${ep.number}-qism${v.px ? `\nSifat: <b>${v.px}p</b>` : ''}</blockquote>`;
+
+// Sifat tugmasi: shu xabardagi video almashadi, tanlov keyingi medialar uchun eslab qolinadi
+export async function switchQuality(chatId, msgId, userId, kind, id, q) {
+  if (![0, 1, 2, 3].includes(q)) return null;
+  const x = kind === 'e' ? await episode(id) : { t: await getTitle(id), ep: null };
+  if (!x?.t || await closedFor(userId, x.t)) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
+  const { t, ep } = x;
+  const list = await variants(t.id, ep?.id, ep || t);
+  if (q) await remember(userId, q);
+  const v = list.find((y) => y.q === q) || await choose(userId, list);
+  const view = { kb: ep ? await episodeKb(ep, t, userId, null, { list, v }) : await cardKb(userId, t, list, v) };
+  try {
+    const sent = await editMedia(chatId, msgId, v, ep ? epCaption(t, ep, v) : metaCard(t), view, ep?.cover || t.cover || t.poster);
+    if (sent) await watchOpen(userId, t.id, ep?.id ?? null, sent);
+    return true;
+  } catch (e) {
+    if (isGone(e)) throw e;
+    return ep ? openEpisode(chatId, userId, ep.id) : openTitle(chatId, userId, t.id); // juda eski xabar: yangisi keladi
+  }
+}
+
 // Qism har doim yangi xabar boʻlib keladi, avvalgilari chatda qoladi
 export async function openEpisode(chatId, userId, epId) {
   const x = await episode(epId);
   if (!x || await closedFor(userId, x.t)) return send(chatId, 'Bu qism topilmadi yoki oʻchirilgan.');
   const { ep, t } = x;
-  const caption = `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${ep.season}-fasl, ${ep.number}-qism</blockquote>`;
-  const sent = await sendMedia(chatId, ep, caption, { kb: await episodeKb(ep, t) }, await storageId(), ep.cover || t.poster);
+  const list = await variants(t.id, ep.id, ep);
+  const v = await choose(userId, list);
+  const sent = await sendMedia(chatId, v, epCaption(t, ep, v), { kb: await episodeKb(ep, t, userId, null, { list, v }) }, await storageId(), ep.cover || t.poster);
   await logView(userId, t.id);
+  await learn(t, ep, v, sent);
   return watchOpen(userId, t.id, ep.id, sent);
 }
 

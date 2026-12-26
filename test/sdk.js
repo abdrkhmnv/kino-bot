@@ -9,7 +9,7 @@ export async function reset() {
   const dir = new URL('../migrations/', import.meta.url);
   for (const f of readdirSync(dir).sort()) sql.exec(readFileSync(new URL(f, dir), 'utf8'));
   stores.cache.clear(); stores.kv.clear(); queue.length = 0; calls.length = 0; world.members.clear(); world.gone.clear();
-  world.fail = null; world.files.clear(); world.posts = {}; world.ai = () => ({ response: '{"ids":[]}' });
+  world.fail = null; world.files.clear(); world.posts = {}; world.dims = {}; world.ai = () => ({ response: '{"ids":[]}' });
 }
 const plain = (r) => (r ? { ...r } : null);
 export const db = {
@@ -50,7 +50,7 @@ export class BotApiError extends Error {
   constructor(code, description, parameters) { super(description); Object.assign(this, { code, description, parameters }); }
 }
 export const calls = []; // [{ method, params }]
-export const world = { members: new Set(), gone: new Set(), fail: null, files: new Map(), chats: {} };
+export const world = { members: new Set(), gone: new Set(), fail: null, files: new Map(), chats: {}, dims: {} };
 let mid = 1000;
 const sent = new Map();
 const special = {
@@ -106,7 +106,7 @@ export const api = new Proxy({}, {
     if (world.gone.has(p.chat_id)) throw new BotApiError(403, 'Forbidden: bot was blocked by the user');
     validate(method, p);
     const rich = /<tg-emoji/.test(p.text ?? p.caption ?? '') && (world.premium?.(p) ?? true); // premium emoji qabul qilindimi
-    const m = { message_id: ++mid, ...(p.video ? { video: { file_id: p.video, file_unique_id: `u-${p.video}` } } : {}), ...(rich ? { caption_entities: [{ type: 'custom_emoji' }] } : {}) };
+    const m = { message_id: ++mid, ...(p.video ? { video: { file_id: p.video, file_unique_id: `u-${p.video}`, ...(world.dims[p.video] || {}) } } : {}), ...(rich ? { caption_entities: [{ type: 'custom_emoji' }] } : {}) };
     sent.set(`${p.chat_id}/${m.message_id}`, m);
     return m;
   },

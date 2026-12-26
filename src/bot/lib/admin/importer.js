@@ -3,7 +3,7 @@ import { TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, mediaOf, send } from '../tg.js';
 import { clearSession, setSession } from '../store.js';
-import { bestOf, guessName, matchName, parseEpisode, parseNames } from '../names.js';
+import { bestOf, guessName, matchName, parseEpisode, parseNames, qualityOf } from '../names.js';
 import { FIELDS, parseMeta } from '../meta.js';
 import { BACK, CANCEL } from './panel.js';
 import { checkChannel } from './manage.js';
@@ -379,11 +379,11 @@ async function saveOne(imp, row) {
     { ':n': name, ':s': norm(name), ':i': imp.id, ':now': nowSec(), ...Object.fromEntries(FIELDS.map((f) => [`:${f.col}`, meta[f.col] ?? null])) })).rows;
   }
   await db.batch([
-    [`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, import_id, auto)
-      SELECT :t, e.season, e.number, p.kind, p.file_id, p.cover, p.msg_id, p.chat_id, :i, 0
+    [`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, import_id, auto, px)
+      SELECT :t, e.season, e.number, p.kind, p.file_id, p.cover, p.msg_id, p.chat_id, :i, 0, CASE WHEN max(p.w, p.h) >= 1800 THEN 1080 WHEN max(p.w, p.h) >= 1200 THEN 720 WHEN max(p.w, p.h) >= 800 THEN 480 WHEN max(p.w, p.h) > 0 THEN 360 END
       FROM import_eps e JOIN src_posts p ON p.chat_id = e.chat_id AND p.msg_id = e.msg_id WHERE e.import_id = :i AND e.pos = :p
       ON CONFLICT(title_id, season, number) DO ${imp.over ? `UPDATE SET kind = excluded.kind, file_id = excluded.file_id, cover = excluded.cover,
-        src_msg_id = excluded.src_msg_id, src_chat_id = excluded.src_chat_id, import_id = excluded.import_id, storage_msg_id = NULL` : 'NOTHING'}`, { ...key, ':t': t.id }],
+        src_msg_id = excluded.src_msg_id, src_chat_id = excluded.src_chat_id, import_id = excluded.import_id, px = excluded.px, storage_msg_id = NULL` : 'NOTHING'}`, { ...key, ':t': t.id }],
     ['UPDATE titles SET poster = (SELECT cover FROM episodes WHERE title_id = :t AND cover IS NOT NULL ORDER BY season, number LIMIT 1) WHERE id = :t AND poster IS NULL', { ':t': t.id }],
   ]);
 }
@@ -432,6 +432,7 @@ export async function askUndo(chatId, id, msgId) {
 export async function undoImport(id) {
   const empty = 'SELECT t.id FROM titles t WHERE t.import_id = :i AND NOT EXISTS (SELECT 1 FROM episodes e WHERE e.title_id = t.id)';
   await db.batch([
+    ['DELETE FROM extra_files WHERE ep_id IN (SELECT id FROM episodes WHERE import_id = :i)', { ':i': id }],
     ['DELETE FROM episodes WHERE import_id = :i', { ':i': id }],
     [`DELETE FROM favorites WHERE title_id IN (${empty})`, { ':i': id }],
     [`DELETE FROM views WHERE title_id IN (${empty})`, { ':i': id }],
@@ -455,9 +456,9 @@ export async function onChannelPost(message) {
   const [t] = near.filter((x) => matchName(p[':cap'], x.name) === '').sort((a, b) => b.name.length - a.name.length);
   if (!t) return;
   const season = p[':se'] || 1;
-  const r = await db.run(`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, auto) VALUES (:t, :s, :n, :k, :f, :v, :m, :c, 0)
+  const r = await db.run(`INSERT INTO episodes (title_id, season, number, kind, file_id, cover, src_msg_id, src_chat_id, auto, px) VALUES (:t, :s, :n, :k, :f, :v, :m, :c, 0, :px)
     ON CONFLICT(title_id, season, number) DO NOTHING`,
-  { ':t': t.id, ':s': season, ':n': p[':n'], ':k': p[':k'], ':f': p[':f'], ':v': p[':v'], ':m': id, ':c': ch.chat_id });
+  { ':t': t.id, ':s': season, ':n': p[':n'], ':k': p[':k'], ':f': p[':f'], ':v': p[':v'], ':m': id, ':c': ch.chat_id, ':px': qualityOf({ w: p[':w'], h: p[':h'] }) || null });
   if (!r.rowsAffected) return;
   if (!t.poster && p[':v']) await db.run('UPDATE titles SET poster = :v WHERE id = :t', { ':v': p[':v'], ':t': t.id });
   await send(ch.admin_id, `🔔 <b>${esc(t.name)}</b>: ${season}-fasl ${p[':n']}-qism kanaldan qoʻshildi.`, { extra: { disable_notification: true } });

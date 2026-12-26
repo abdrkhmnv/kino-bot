@@ -86,7 +86,7 @@ async function enrich(id) {
 export async function prepare(id, chat) {
   if (!(await getTitle(id))?.pending) return;
   await enrich(id);
-  await showManage(chat, id);
+  if (chat) await showManage(chat, id);
 }
 const FULLY = `t.pending = 1 AND t.poster IS NOT NULL AND coalesce(t.descr, '') <> '' AND ${FULL}`;
 async function plan() { // tasdiqlangach post bilan nima boʻlishi

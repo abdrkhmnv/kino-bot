@@ -7,7 +7,7 @@ import { gateItems, gateView, missingChannels } from '../lib/gate.js';
 import { CLOSED_ALERT, isClosed } from '../lib/closed.js';
 import { esc, idOf, norm, nowSec } from '../lib/util.js';
 import {
-  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
+  DEFAULT_START, favView, getTitle, home, openEpisode, openSeason, openSection, openTitle, pageEpisodes, rate, restoreCard, switchQuality, showCatalog, showFavorites, showSeasons, showStars, toggleFavorite,
 } from '../lib/catalog.js';
 import { DEFAULT_HELP, extraAction, PAGES, showExtra } from '../lib/extra.js';
 import * as report from '../lib/admin/report.js';
@@ -19,6 +19,7 @@ import { askAlt } from '../lib/admin/altNames.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
+import * as quality from '../lib/admin/quality.js';
 import * as brand from '../lib/admin/brand.js';
 import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
@@ -66,7 +67,7 @@ async function adminAction(q, args, answer) {
       const d = need('add_ep');
       if (!d) return answer(OLD, true);
       await media.processInbox(chatId, userId, d);
-      return media.startEpisodes(chatId, userId, d.titleId, id);
+      return media.startEpisodes(chatId, userId, d.titleId, id, true, d.q || 0);
     }
     case 'epdone': { const d = need('add_ep'); return d ? media.finishEpisodes(chatId, userId, d) : answer(OLD, true); }
     case 'm': return media.showManage(chatId, id);
@@ -146,6 +147,11 @@ async function adminAction(q, args, answer) {
     case 'apm': return autopost.askMain(chatId, userId);
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
     case 'apn': return answer(await autopost.postNow(id || 0, chatId) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
+    case 'ql': { const d = need('ql'); return d ? quality.setLevel(chatId, userId, id, d, msgId) : answer(OLD, true); }
+    case 'qm': return (await quality.open(chatId, userId, id, Number(args[2]) || 0)) || answer('Avval qismlarini yuklang.', true);
+    case 'qa': return (await quality.askFile(chatId, userId, id, Number(args[2]), Number(args[3]))) || answer('Media topilmadi.', true);
+    case 'qx': return (await quality.dropLevel(chatId, id, Number(args[2]), Number(args[3]), msgId)) || answer('Media topilmadi.', true);
+    case 'qdone': await clearSession(userId); return quality.done(chatId, id, msgId);
     case 'okt': return (await autopost.approve(chatId, id, msgId)) || answer('Tasdiqlab boʻlmadi: allaqachon tasdiqlangan yoki tavsifi, afishasi toʻliq emas.', true);
     case 'okall': return (await autopost.approveAll(chatId, msgId)) || answer('Tayyor media yoʻq.', true);
     case 'wt': return media.showPending(chatId, id, msgId);
@@ -283,8 +289,9 @@ export default async function (q) {
       else await openSection(chatId, userId, args[0]);
       await remove(chatId, msgId);
     } else if (cmd === 'so' || cmd === 'ss') await openSeason(chatId, userId, n[0], n[1]); // ss: eski kartalar
-    else if (cmd === 'eg') await pageEpisodes(chatId, msgId, n[0], args[1] === undefined ? null : n[1]);
+    else if (cmd === 'eg') await pageEpisodes(chatId, msgId, userId, n[0], args[1] === undefined ? null : n[1]);
     else if (cmd === 'ef') await showSeasons(chatId, msgId, n[0]);
+    else if (cmd === 'qs') await switchQuality(chatId, msgId, userId, args[0], n[1], n[2]);
     else if (cmd === 'x') await remove(chatId, msgId);
     else if (cmd === 'home' && args[0] === 'e') await home(chatId, q.from, q.message);
     else if (cmd === 'home') {
