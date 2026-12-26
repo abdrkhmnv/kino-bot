@@ -42,6 +42,8 @@ jobs:
           sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
           npx wrangler d1 execute kino-bot --remote --json --command "SELECT c.*, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id) AS seen, (SELECT count(*) FROM channel_joins j WHERE j.chat_id = c.chat_id AND joined_at IS NOT NULL) AS joined, (SELECT group_concat(step) FROM sessions WHERE step LIKE 'ch_%') AS steps, (SELECT value FROM settings WHERE key = 'closed') AS closed FROM channels c UNION ALL SELECT 0,0,'','',0,0,'-',0,0,0,(SELECT group_concat(step) FROM sessions WHERE step LIKE 'ch_%'),(SELECT value FROM settings WHERE key = 'closed')" > /tmp/ch.json
           node scripts/diag-gate.mjs /tmp/ch.json
+          npx wrangler d1 execute kino-bot --remote --json --command "SELECT key, value FROM settings WHERE key = 'storage'" > /tmp/st.json
+          node scripts/test-emoji.mjs /tmp/st.json
       - name: Navbat xatolari (jonli)
         run: |
           (timeout 5 npx wrangler tail kino-bot --format json || true) | node -e '
