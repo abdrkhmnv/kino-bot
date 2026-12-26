@@ -24,9 +24,9 @@ async function totals(userId, soon) {
   const key = `totals:${open.join()}`;
   const old = await isAdmin(userId) ? null : await cache.get(key);
   if (old) return old;
-  const types = await db.all('SELECT type, count(*) AS n FROM titles GROUP BY type');
-  const eps = await db.get('SELECT count(*) AS n FROM episodes');
-  const fresh = await db.all(`SELECT name FROM titles WHERE type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY id DESC LIMIT 3`);
+  const types = await db.all('SELECT type, count(*) AS n FROM titles WHERE pending = 0 GROUP BY type');
+  const eps = await db.get('SELECT count(*) AS n FROM episodes WHERE title_id NOT IN (SELECT id FROM titles WHERE pending = 1)');
+  const fresh = await db.all(`SELECT name FROM titles WHERE pending = 0 AND type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY id DESC LIMIT 3`);
   const now = { types: Object.fromEntries(types.map((r) => [r.type, r.n])), eps: eps.n, fresh: fresh.map((r) => r.name) };
   await cache.set(key, now, { ttl: 180 });
   return now;
@@ -128,7 +128,7 @@ const pager = (prefix, page, pages) => [
 export async function showCatalog(chatId, type, page = 1, msgId = null) {
   const info = TYPES[type];
   if (!info) return null;
-  const total = (await db.get('SELECT count(*) AS n FROM titles WHERE type = :t', { ':t': type })).n;
+  const total = (await db.get('SELECT count(*) AS n FROM titles WHERE type = :t AND pending = 0', { ':t': type })).n;
   const photo = await banner(type);
   if ((await soonSections())[type]) {
     return show(chatId, msgId, `${em(info.slot)} <b>${info.many}</b>\n\n<blockquote>⏳ <b>Tez orada qoʻshiladi!</b>\nBu boʻlim ustida ishlayapmiz. Hozircha boshqa boʻlimlarni tomosha qilib turing.</blockquote>`, [[MENU_BTN]], photo);
@@ -137,7 +137,7 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
   const pages = Math.ceil(total / PAGE_SIZE);
   const p = Math.min(Math.max(1, page), pages);
   const from = (p - 1) * PAGE_SIZE;
-  const rows = await db.all('SELECT id, name, info, year FROM titles WHERE type = :t ORDER BY id DESC LIMIT :l OFFSET :o',
+  const rows = await db.all('SELECT id, name, info, year FROM titles WHERE type = :t AND pending = 0 ORDER BY id DESC LIMIT :l OFFSET :o',
     { ':t': type, ':l': PAGE_SIZE, ':o': from });
   return show(chatId, msgId, `${listHead(info.slot, `${info.many} roʻyxati`, p, pages, total)}\n\n${lines(rows, from)}`,
     [...numbers(rows, from), pager(`c:${type}`, p, pages), [MENU_BTN]], photo);
@@ -165,7 +165,7 @@ export async function weekTop(limit) {
   if (!rows) {
     rows = await db.all(
       `SELECT t.id, t.name, t.info, t.year, v.n FROM (SELECT title_id, count(*) AS n FROM views WHERE created_at >= :w GROUP BY title_id) v
-       JOIN titles t ON t.id = v.title_id ORDER BY v.n DESC, t.id DESC LIMIT 10`, { ':w': nowSec() - 7 * 86400 });
+       JOIN titles t ON t.id = v.title_id AND t.pending = 0 ORDER BY v.n DESC, t.id DESC LIMIT 10`, { ':w': nowSec() - 7 * 86400 });
     if (rows.length) await cache.set('top', rows, { ttl: 10800 });
   }
   return rows.slice(0, limit);
@@ -242,9 +242,12 @@ export async function openSection(chatId, userId, key) {
   return showCatalog(chatId, key);
 }
 
+// Tasdiqlanmagan mediani faqat adminlar ocha oladi
+const closedFor = async (userId, t) => !!t.pending && !(await isAdmin(userId));
+
 export async function openTitle(chatId, userId, id) {
   const t = await getTitle(id);
-  if (!t) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
+  if (!t || await closedFor(userId, t)) return send(chatId, 'Bu media topilmadi yoki oʻchirilgan.');
   if (t.multi) return openSeries(chatId, userId, t);
   const sent = await sendMedia(chatId, t, metaCard(t), { kb: await cardKb(userId, t) }, await storageId(), t.cover || t.poster);
   await logView(userId, t.id);
@@ -303,7 +306,7 @@ export async function showSeasons(chatId, msgId, epId) {
 // Qism har doim yangi xabar boʻlib keladi, avvalgilari chatda qoladi
 export async function openEpisode(chatId, userId, epId) {
   const x = await episode(epId);
-  if (!x) return send(chatId, 'Bu qism topilmadi yoki oʻchirilgan.');
+  if (!x || await closedFor(userId, x.t)) return send(chatId, 'Bu qism topilmadi yoki oʻchirilgan.');
   const { ep, t } = x;
   const caption = `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${ep.season}-fasl, ${ep.number}-qism</blockquote>`;
   const sent = await sendMedia(chatId, ep, caption, { kb: await episodeKb(ep, t) }, await storageId(), ep.cover || t.poster);

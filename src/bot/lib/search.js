@@ -13,7 +13,7 @@ export const altList = (alt) => String(alt || '').split('|').map((s) => s.trim()
 async function loadIndex(fresh) {
   let rows = fresh ? null : await cache.get('names');
   if (!rows) {
-    rows = await db.all('SELECT id, name, search, alt, info, year, type, multi, views FROM titles');
+    rows = await db.all('SELECT id, name, search, alt, info, year, type, multi, views, pending FROM titles');
     await cache.set('names', rows, { ttl: 180 });
   }
   return rows;
@@ -99,12 +99,13 @@ async function askAi(rows, text, userId) {
   return ids.map((id) => rows.find((r) => r.id === id)).filter(Boolean);
 }
 
-const row = (r) => [{ s: TYPES[r.type].slot, t: cut(`${r.name}${yearOf(r) ? ` (${yearOf(r)})` : ''}`, 50), d: `t:${r.id}` }];
+const row = (r) => [{ s: TYPES[r.type].slot, t: cut(`${r.pending ? '⏳ ' : ''}${r.name}${yearOf(r) ? ` (${yearOf(r)})` : ''}`, 50), d: `t:${r.id}` }];
 const viaLines = (rows) => { const l = rows.filter((r) => r.via); return l.length ? `\n\n${l.slice(0, 5).map((r) => `<b>${esc(cut(r.via, 60))}</b> bizda: ${esc(cut(r.name, 60))}`).join('\n')}` : ''; };
 
 // true: natija berildi, false: topilmadi
 export async function search(chatId, userId, text) {
-  const rows = await loadIndex(await isAdmin(userId));
+  const admin = await isAdmin(userId);
+  const rows = (await loadIndex(admin)).filter((r) => admin || !r.pending);
   const hit = exact(rows, norm(text));
   const sure = hit.length ? hit : exact(rows, clean(text));
   if (sure.length) {

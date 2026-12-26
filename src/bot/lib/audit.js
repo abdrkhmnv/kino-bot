@@ -15,6 +15,7 @@ export const trimLog = () => db.batch([
 const T = 'title'; // tafsilot: media nomi
 // Tugmalar: amal kodi => [yozuv, tafsilot turi, id nechanchi argumentda]
 const ACTS = {
+  okt: ['Tasdiqlab, botga joyladi', T], okall: ['Hamma tayyor mediani tasdiqladi'],
   lock: ['Botni yopdi'], open: ['Botni ochdi'], delok: ['Mediani oʻchirdi', T], mts: ['Boʻlimini almashtirdi', T], bmm: ['Boʻlimini almashtirdi', T, 1], psx: ['Afishani olib tashladi', T],
   bsend: ['Broadcast yubordi'], bstop: ['Broadcastni toʻxtatdi'], cht: ['Majburiy obunani yoqdi/oʻchirdi', 'chan'], chd: ['Majburiy obunadan olib tashladi', 'chan'],
   emx: ['Emojini asliga qaytardi'], emr: ['Hamma emojini asliga qaytardi'], emn: ['Emojini yashirdi'], bra: ['CineGo emojilarini qoʻydi'], rqd: ['Soʻrovni yopdi'], add_x: ['Adminni olib tashladi', 'arg'],

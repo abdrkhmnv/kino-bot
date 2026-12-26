@@ -11,9 +11,11 @@ export const CANCEL = [{ t: '✖️ Bekor qilish', d: 'a:cancel' }];
 
 export async function showPanel(chatId, userId, msgId = null) {
   const closed = await isClosed();
+  const { n: wait } = await db.get('SELECT count(*) AS n FROM titles WHERE pending = 1');
   const kb = [
     isOwner(userId) ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [], // faqat asosiy adminda
     [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: '📊 Statistika', d: 'a:stat' }],
+    wait ? [{ t: `⏳ Tasdiq kutmoqda (${fmt(wait)})`, d: 'a:wt:1', style: 'success' }] : [],
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
     [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }],

@@ -50,7 +50,10 @@ async function addFilm(name, type = 'kino', file = `f-${name}`) {
 }
 
 // Bot yopiq holda boshlanadi (0006_closed.sql), qolgan testlar ochiq bot bilan ishlaydi
-beforeEach(async () => { await reset(); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; });
+// Media qoʻshilishi bilan tasdiqlangan hisoblanadi, tasdiqlashning oʻzi alohida testlarda (needOk) tekshiriladi
+const AUTO_OK = 'CREATE TRIGGER auto_ok AFTER INSERT ON titles WHEN NEW.pending = 1 BEGIN UPDATE titles SET pending = 0, ok_at = NEW.created_at WHERE id = NEW.id; END';
+const needOk = () => db.run('DROP TRIGGER auto_ok');
+beforeEach(async () => { await reset(); await db.run(AUTO_OK); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; });
 const clean = () => assert.deepEqual(errors, []);
 
 test('kino qoʻshiladi, katalog, kod va nom orqali ochiladi', async () => {
@@ -1056,10 +1059,10 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   const day = Date.UTC(2026, 11, 26, 7, 0, 0); // Toshkentda 12:00
   t.mock.timers.enable({ apis: ['Date'], now: day });
   const later = (min) => t.mock.timers.setTime(Date.now() + min * 60000);
-  const run = async () => { calls.length = 0; await watchdog(); const l = queue.filter((j) => j.name === 'autopost' && !j.input.tick); queue.length = 0; for (const j of l) await postTask(j.input); return l; };
+  const run = async () => { calls.length = 0; await watchdog(); const l = queue.filter((j) => j.name === 'autopost' && j.input.id); queue.length = 0; for (const j of l) await postTask(j.input); return l; };
   const posts = () => of('sendPhoto').filter((p) => p.chat_id === -500);
   for (const [n, f] of [['Pingvin', 'A'], ['Taxtlar', 'B'], ['Afishasiz', 'C']]) { await addFilm(n, 'serial', f); await tap(OWNER, 'a:epdone'); }
-  await addFilm('Eski kino'); await db.run("UPDATE titles SET poster = 'P' || id, descr = 'Tavsif <matni>', posted_at = CASE multi WHEN 0 THEN 0 END WHERE name <> 'Afishasiz'");
+  await addFilm('Eski kino'); await db.run("UPDATE titles SET ok_at = NULL, poster = 'P' || id, descr = 'Tavsif <matni>', posted_at = CASE multi WHEN 0 THEN 0 END WHERE name <> 'Afishasiz'");
   await db.run("UPDATE titles SET poster = NULL, descr = 'x' WHERE name = 'Afishasiz'");
   await db.run("UPDATE titles SET imdb = '8.5', genre = 'kriminal, drama', lang = 'Uzb, Eng', year = '2024', quality = '1080p' WHERE id = 1");
   await db.run("INSERT INTO channels (chat_id, title, url, req, created_at) VALUES (-500, 'CineGo', 'https://t.me/+abc', 1, 0)");
@@ -1077,10 +1080,9 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   assert.equal(by('Pingvin').caption, '📺 <b>Pingvin</b>\n\n<b>IMDb:</b> 8.5/10\n<b>Janr:</b> Kriminal, drama\n<b>Ovoz:</b> Uzb, Eng\n<b>Fasllar soni:</b> 1 ta\n<b>Sifat:</b> 1080p\n<b>Chiqarilgan yili:</b> 2024\n\n<blockquote expandable><b>Qisqacha tavsif:</b>\nTavsif &lt;matni&gt;</blockquote>\n\n🎥 <a href="https://t.me/test_bot?start=101"><b>Tomosha qilish</b></a>\n\n📢 <a href="https://t.me/+abc">CineGo</a> - <b>Asosiy kanalimiz</b>'.replace('test_bot', by('Pingvin').caption.match(/t\.me\/(\w+)\?/)[1]));
   assert.doesNotMatch(by('Taxtlar').caption, /TVmaze|Reyting|IMDb/); assert.match(by('Taxtlar').caption, /<b>Janr:<\/b> Drama, fantastika[\s\S]*yili:<\/b> 2011/);
 
-  // Yangi kino: navbatsiz; afishasi yoʻqligi bir marta aytiladi
-  await addFilm('Yangi kino', 'kino', 'N'); await db.run("UPDATE titles SET descr = 'z' WHERE name = 'Yangi kino'"); later(5); assert.equal((await run()).length, 0); later(11);
-  assert.equal((await run()).length, 0); assert.match(texts(), /Yangi kino<\/b> kanalga chiqmadi: afishasi/); await run(); assert.doesNotMatch(texts(), /afishasi/);
-  await db.run("UPDATE titles SET poster = 'PN' WHERE name = 'Yangi kino'"); assert.equal((await run()).length, 1); assert.match(posts()[0].caption, /🎬 <b>Yangi kino<\/b>/); assert.doesNotMatch(posts()[0].caption, /Fasllar/);
+  // Yangi kino: tasdiqlangach navbatsiz
+  await addFilm('Yangi kino', 'kino', 'N'); await db.run("UPDATE titles SET descr = 'z', poster = 'PN' WHERE name = 'Yangi kino'"); assert.equal((await run()).length, 0); later(2);
+  assert.equal((await run()).length, 1); assert.match(posts()[0].caption, /🎬 <b>Yangi kino<\/b>/); assert.doesNotMatch(posts()[0].caption, /Fasllar/);
   // Takroriy vazifa ikkinchi marta chiqarmaydi
   const { id } = await db.get("SELECT id FROM titles WHERE name = 'Yangi kino'"); calls.length = 0; await postTask({ id }); assert.equal(calls.length, 0);
 
@@ -1101,24 +1103,37 @@ test('avtopost: navbat, koʻrinishi, yangi media, yoqish-oʻchirish', async (t) 
   clean();
 });
 
-test('avtopost: bot oʻzi chiqaradi, yangi media 1 daqiqada, tahrirlanayotgani kutadi', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 7, 0, 0) });
+test('yangi media: tavsif toʻldiriladi, tasdiqlanadi, keyin botda va kanalda chiqadi', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 7, 0, 0) }); await needOk();
   const later = (sec) => t.mock.timers.setTime(Date.now() + sec * 1000);
   await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: Math.floor(Date.now() / 1000) - 5 }); await kv.set('ap:next', 9e9);
-  const step = async () => { const l = queue.filter((j) => j.name === 'autopost'); queue.length = 0; calls.length = 0; for (const j of l) await postTask(j.input); for (const j of queue.splice(0).filter((x) => x.name === 'autopost' && x.input.id)) await postTask(j.input); return of('sendPhoto').map((p) => [p.chat_id, /<b>(.+?)<\/b>/.exec(p.caption)[1]]); };
-  const fill = "UPDATE titles SET poster = coalesce(poster, 'P'), descr = 'd', genre = 'g', year = '2024', imdb = '8'";
-  // Kino: saqlangach 1 daqiqada, nusxasi hech kimning chatiga kelmaydi
-  queue.length = 0; await addFilm('Bir', 'kino', 'F1'); await db.run(fill); assert.ok(queue.some((j) => j.name === 'autopost' && j.input.tick)); later(62);
-  assert.deepEqual(await step(), [[-500, 'Bir']]); assert.equal(of('forwardMessage').length + of('copyMessage').length + of('sendMessage').length, 0);
-  // Serial: qismlari yuklanayotganda chiqmaydi, Tugatishdan 1 daqiqa keyin chiqadi
-  later(62); await addFilm('Ikki', 'serial', 'S1'); await db.run(fill); later(300); await tap(OWNER, 'noop'); queue.length = 0; await watchdog(); assert.deepEqual(await step(), []);
-  await tap(OWNER, 'a:epdone'); await tap(OWNER, 'a:name:2'); later(62); assert.deepEqual(await step(), [], 'nomi tahrirlanmoqda'); await say(OWNER, 'Ikki yangi'); queue.length = 0; await watchdog(); assert.deepEqual(await step(), [[-500, 'Ikki yangi']]);
-  // Afisha keyin qoʻyilsa ham 1 daqiqada
-  later(62); await addFilm('Uch', 'kino', 'F3'); later(62); await db.run("UPDATE titles SET poster = NULL, descr = 'd', genre = 'g', year = '2024', imdb = '8' WHERE id = 3"); assert.deepEqual(await step(), []);
-  await tap(OWNER, 'a:pst:3'); await say(OWNER, { photo: [{ file_id: 'PH', width: 10, height: 20 }] }); later(62); assert.deepEqual(await step(), [[-500, 'Uch']]);
-  // Nusxalash tugmalari yoʻq; oʻchirilganda chiqmaydi
-  await tap(OWNER, 'a:ap'); assert.ok(!buttons().some((b) => /Usul|tayyorlash|almashtirish \(|eski/.test(b.text))); assert.match(texts(), /1 daqiqada/);
-  await tap(OWNER, 'a:apt'); later(62); await addFilm('Toʻrt', 'kino', 'F4'); await db.run(fill); later(62); assert.deepEqual(await step(), []);
+  const work = async () => { calls.length = 0; const l = queue.splice(0).filter((j) => j.name === 'autopost'); for (const j of l) await postTask(j.input); for (const j of queue.splice(0).filter((x) => x.name === 'autopost' && x.input.id)) await postTask(j.input); return of('sendPhoto').filter((p) => p.chat_id === -500).map((p) => /<b>(.+?)<\/b>/.exec(p.caption)[1]); };
+  const guest = async () => { await say(USER, '/start'); };
+  await guest(); queue.length = 0;
+  // Kino: AI tavsif topolmadi, tugma chiqmaydi, foydalanuvchi koʻrmaydi
+  await addFilm('Tungi reys', 'kino', 'F1'); assert.match(texts(), /toʻldirilmoqda/); assert.ok(!buttons().some((b) => /Tasdiqlash|post qilish/.test(b.text)));
+  assert.deepEqual(await work(), []); assert.match(texts(), /Tasdiqlanmagan[\s\S]*Yetishmayapti: <b>tavsifi, afishasi/); await tap(OWNER, 'a:okt:1'); assert.match(of('answerCallbackQuery')[0].text, /Tasdiqlab boʻlmadi/);
+  await tap(USER, 't:1'); assert.match(texts(), /topilmadi/); assert.equal(of('sendVideo').length, 0); await say(USER, '/start 101'); assert.equal(of('sendVideo').length, 0);
+  await say(USER, 'Tungi reys'); assert.doesNotMatch(texts(), /Topildi/); await tap(USER, 'c:kino:1'); assert.match(texts(), /boʻsh/); await say(USER, '/start'); assert.doesNotMatch(texts(), /Tungi/); assert.ok(buttons().some((b) => /Kinolar \(0\)/.test(b.text)));
+  await say(OWNER, 'Tungi reys'); assert.match(texts(), /Topildi/); btn('⏳ Tungi reys'); await say(OWNER, '/admin'); await tap(OWNER, btn('Tasdiq kutmoqda (1)')); assert.match(texts(), /Tasdiq kutmoqda: 1 ta/); btn('⚠️ Tungi reys');
+  await tap(OWNER, 'a:dsc:1'); await say(OWNER, 'Zoʻr tavsif'); assert.match(texts(), /Yetishmayapti: <b>afishasi</); await tap(OWNER, 'a:pst:1'); await say(OWNER, { photo: [{ file_id: 'PH', width: 10, height: 20 }] });
+  later(300); queue.length = 0; await watchdog(); assert.deepEqual(await work(), [], 'tasdiqsiz post chiqmaydi');
+  // Tasdiqlash: botda koʻrinadi, 1 daqiqada kanalga chiqadi, nusxasi hech kimning chatiga kelmaydi
+  await tap(OWNER, 'a:m:1'); await tap(OWNER, btn('Tasdiqlash va botga')); assert.match(texts(), /Tasdiqlandi va botga joylandi[\s\S]*1 daqiqada/); assert.ok(!buttons().some((b) => /Tasdiqlash va/.test(b.text))); btn('Kanalga post qilish');
+  await tap(OWNER, 'a:okt:1'); assert.equal(of('answerCallbackQuery')[0].show_alert, true, 'ikki marta tasdiqlanmaydi');
+  await say(USER, 'Tungi reys'); assert.match(texts(), /Topildi/); await tap(USER, 't:1'); assert.equal(of('sendVideo').length, 1);
+  later(62); assert.deepEqual(await work(), ['Tungi reys']); assert.equal(of('forwardMessage').length + of('copyMessage').length + of('sendMessage').length, 0); later(62); await watchdog(); assert.deepEqual(await work(), []);
+  // Serial: AI ishonchli topsa, karta tayyor holda keladi; tasdiqlangan serialga yangi qism qoʻshish qayta tasdiq soʻramaydi
+  world.ai = (model) => (/llama/.test(model) ? { response: [{ n: 1, original: 'Squid Game', year: 2021, country: 'South Korea', kind: 'serial', sure: 100 }] } : { choices: [{ message: { content: 'Qarzga botgan odamlar katta pul uchun sirli oʻyinda qatnashadi va hayotini tikadi.' } }] });
+  world.http = (url) => (/wikipedia/.test(url) ? { ok: true, json: async () => ({ query: { pages: { 1: { index: 1, title: 'Squid Game', extract: 'Squid Game is a television series.', fullurl: 'https://en.wikipedia.org/wiki/Squid_Game' } } } }) } : { ok: true, json: async () => [] });
+  await say(OWNER, { ...video('S1'), video: { ...video('S1').video, cover: [{ file_id: 'CV', width: 9, height: 16 }] } }); await say(OWNER, 'Kalmar oʻyini'); await tap(OWNER, 'a:type:serial'); await tap(USER, 't:2'); assert.match(texts(), /topilmadi/);
+  await tap(USER, 'so:2:1'); assert.equal(of('sendVideo').length, 0); await tap(OWNER, 'a:epdone'); await db.run("UPDATE titles SET poster = 'CV' WHERE id = 2"); assert.deepEqual(await work(), []); assert.match(texts(), /Tekshirib chiqing[\s\S]*Qarzga botgan/); await tap(OWNER, btn('Tasdiqlash va botga'));
+  queue.length = 0; await tap(OWNER, 'a:ser:2'); await tap(OWNER, 'a:se:2:1'); await say(OWNER, video('S2')); await tap(OWNER, 'a:epdone'); assert.ok(!queue.some((j) => j.input.prep)); assert.doesNotMatch(texts(), /Tasdiqlanmagan/); assert.equal((await db.get('SELECT pending FROM titles WHERE id = 2')).pending, 0);
+  // Birdaniga; avtopost oʻchiq boʻlsa ham botga joylanadi, post chiqmaydi
+  await setSetting('autopost', { on: false, since: 5 }); for (const n of ['Uch', 'Toʻrt', 'Besh']) await addFilm(n, 'kino', n); await db.run("UPDATE titles SET descr = 'd', poster = 'P' WHERE name IN ('Uch', 'Toʻrt')"); queue.length = 0;
+  await tap(OWNER, 'a:wt:1'); await tap(OWNER, btn('Tayyorlarini tasdiqlash (2)')); assert.match(JSON.stringify(calls), /2 ta media tasdiqlandi[^"]*Avtopost oʻchiq/); assert.equal((await db.get('SELECT count(*) AS n FROM titles WHERE pending = 1')).n, 1); later(62); assert.deepEqual(await work(), []);
+  await tap(USER, 'a:okt:5'); assert.equal((await db.get('SELECT pending FROM titles WHERE id = 5')).pending, 1);
+  await tap(OWNER, 'a:rpl:1:0'); assert.match(texts(), /Tasdiqlab, botga joyladi: <i>Tungi reys/);
   clean();
 });
 test('havola bilan kirganda start xabari chiqmaydi, media darhol ochiladi', async () => {

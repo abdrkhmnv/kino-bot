@@ -7,7 +7,7 @@ import { banner, MENU_BTN, openTitle, show, soonSections, swap } from './catalog
 
 // “Qoʻshimcha” boʻlimi: tasodifiy media, yordam, kabinet, taklif havolasi, donat
 const BACK = [{ s: 'oldin', t: 'Orqaga', d: 'q:m' }];
-const PLAYABLE = '(t.multi = 0 OR EXISTS (SELECT 1 FROM episodes e WHERE e.title_id = t.id))';
+const PLAYABLE = 't.pending = 0 AND (t.multi = 0 OR EXISTS (SELECT 1 FROM episodes e WHERE e.title_id = t.id))';
 
 export const PAGES = { help: 'Yordam matni', donat: 'Donat matni' }; // admin yozadigan matnlar
 export const DEFAULT_HELP = 'Kino, serial yoki anime nomini yozing, bot oʻzi topadi. Imlosida ishonchingiz komil boʻlmasa, bir qismini yozish ham kifoya.\n\n'

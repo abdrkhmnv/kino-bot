@@ -104,7 +104,7 @@ async function adminAction(q, args, answer) {
     case 'aim': await ai.toggleMore(); return ai.showList(chatId, id, msgId);
     case 'ain': return (await ai.askOriginal(chatId, userId, id)) || answer('Bu taklif eskirgan.', true);
     case 'aiw': return (await ai.askOriginals(chatId, userId)) || answer('Tekshirilmagani qolmagan.', true);
-    case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai')) || answer('Bu taklif eskirgan.', true);
+    case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai', Number(args[2]) || 0)) || answer('Bu taklif eskirgan.', true);
     case 'aiv': return (await ai.saveOne(chatId, id, msgId)) || answer('Bu taklif eskirgan.', true);
     case 'ais': return (await ai.saveAi(chatId, msgId)) || answer('Saqlanadigan taklif yoʻq.', true);
     case 'alt': return (await askAlt(chatId, userId, id)) || answer('Media topilmadi.', true);
@@ -146,6 +146,9 @@ async function adminAction(q, args, answer) {
     case 'apm': return autopost.askMain(chatId, userId);
     case 'apv': await answer('Tayyorlanmoqda…'); return (await autopost.sample(chatId, id || 0)) || send(chatId, 'Navbatda hech narsa yoʻq.');
     case 'apn': return answer(await autopost.postNow(id || 0, chatId) ? 'Hozir chiqadi, bir necha soniya kuting.' : 'Navbatda hech narsa yoʻq.', true);
+    case 'okt': return (await autopost.approve(chatId, id, msgId)) || answer('Tasdiqlab boʻlmadi: allaqachon tasdiqlangan yoki tavsifi, afishasi toʻliq emas.', true);
+    case 'okall': return (await autopost.approveAll(chatId, msgId)) || answer('Tayyor media yoʻq.', true);
+    case 'wt': return media.showPending(chatId, id, msgId);
     case 'post': return media.askPost(chatId, userId, id);
     case 'pst': await setSession(userId, 'poster', { id }); return send(chatId, '🖼 Afisha rasmini yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.', { kb: [CANCEL] });
     case 'psx': await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);

@@ -1,4 +1,4 @@
-import { api, db, kv, tasks } from 'sdk';
+import { api, cache, db, kv, tasks } from 'sdk';
 import { OWNER_ID, TYPES, TZ_OFFSET_SEC } from '../config.js';
 import { cut, esc, fmt, fmtDate, nowSec } from '../util.js';
 import { edit, em, send, sendPhoto } from '../tg.js';
@@ -9,13 +9,13 @@ import { showInfo } from '../sources.js';
 import { autoDescribe, genresOf, genreUz } from './ai.js';
 import { fillOne, hasKey } from './imdb.js';
 import { BACK, CANCEL } from './panel.js';
+import { showManage, showPending } from './media.js';
 
 // Avtopost: botdagi serial va animelar kanalga tasodifiy oraliqda, yangi qoʻshilganlari esa yuklab boʻlingach chiqadi.
 // Sozlama 'autopost': { on, gap, since, lang, main }. since: shundan keyin qoʻshilganlar “yangi” hisoblanadi.
 const GAPS = [[30, 90, '30–90 daqiqa'], [60, 180, '1–3 soat'], [180, 360, '3–6 soat'], [360, 720, '6–12 soat']];
 const FROM_HOUR = 8; // 08:00–24:00, Toshkent
-const SETTLE = 60; // yangi media: yuklab boʻlingach 1 daqiqada (media.js dagi nudge shu vaqtda uygʻotadi)
-const NAG = 900; // afishasi yoʻqligi 15 daqiqadan keyin aytiladi
+const SETTLE = 60; // tasdiqlangan media 1 daqiqada chiqadi
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const conf = async () => (await getSetting('autopost')) || {};
 const patch = async (p) => setSetting('autopost', { ...(await conf()), ...p });
@@ -24,14 +24,15 @@ const nextIn = async (sec) => kv.set('ap:next', nowSec() + sec);
 const planNext = (c) => { const [a, b] = gapOf(c); return nextIn(rand(a * 60, b * 60)); };
 
 const FULL = "(t.multi = 0 OR EXISTS (SELECT 1 FROM episodes e WHERE e.title_id = t.id))";
-const READY = `t.posted_at IS NULL AND t.poster IS NOT NULL AND ${FULL}`;
-const OLD = `${READY} AND t.multi = 1 AND t.created_at < :since`;
+const READY = `t.pending = 0 AND t.posted_at IS NULL AND t.poster IS NOT NULL AND ${FULL}`;
+const OLD = `${READY} AND t.multi = 1 AND t.created_at < :since AND t.ok_at IS NULL`;
+const ANY = `${READY} AND (t.ok_at >= :since OR (t.multi = 1 AND t.created_at < :since))`;
 async function hidden() { // “tez orada” boʻlimlaridagilar chiqarilmaydi
   const soon = await soonSections();
   const l = Object.keys(TYPES).filter((k) => soon[k]).map((k) => `'${k}'`);
   return l.length ? `AND t.type NOT IN (${l.join(', ')})` : '';
 }
-const pickOld = async (since, not = 0) => (await db.get(`SELECT t.id FROM titles t WHERE ${OLD} AND t.id <> :x ${await hidden()} ORDER BY t.imdb IS NULL, random() LIMIT 1`, { ':since': since, ':x': not }))?.id;
+const pickOld = async (since, not = 0, where = OLD) => (await db.get(`SELECT t.id FROM titles t WHERE ${where} AND t.id <> :x ${await hidden()} ORDER BY t.imdb IS NULL, random() LIMIT 1`, { ':since': since, ':x': not }))?.id;
 
 // ---------- Watchdog: vaqti keldimi ----------
 export async function tickAutopost() {
@@ -46,10 +47,8 @@ export async function tickAutopost() {
     // Qismlari yuklanayotgan yoki biror admin tahrirlayotgan media kutadi, boshqalari kutmaydi
     const idle = "AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.updated_at > :now - CASE WHEN s.step IN ('add_ep', 'pick_season') THEN 1800 ELSE 600 END AND t.id = coalesce(json_extract(s.data, '$.titleId'), json_extract(s.data, '$.id')))";
     const hide = await hidden();
-    const bare = await db.get(`SELECT t.id, t.name FROM titles t WHERE t.posted_at IS NULL AND t.poster IS NULL AND ${FULL} AND t.created_at >= :since AND t.created_at < :t ${hide} ORDER BY t.id DESC LIMIT 1`, { ...p, ':t': now - NAG });
-    if (bare && await kv.add(`ap:bare:${bare.id}`, 1)) await send(OWNER_ID, `🖼 <b>${esc(bare.name)}</b> kanalga chiqmadi: afishasi yoʻq. Afisha qoʻysangiz, oʻzi chiqadi.`, { kb: [[{ t: '🖼 Afisha qoʻshish', d: `a:pst:${bare.id}` }]] });
     if ((await kv.get('ap:last') || 0) < now - 45) {
-      const t = await db.get(`SELECT t.id FROM titles t WHERE ${READY} AND t.created_at >= :since AND t.created_at < :t ${hide} ${idle} ORDER BY t.id LIMIT 1`, { ...p, ':now': now });
+      const t = await db.get(`SELECT t.id FROM titles t WHERE ${READY} AND t.ok_at >= :since AND t.ok_at < :t ${hide} ${idle} ORDER BY t.ok_at, t.id LIMIT 1`, { ...p, ':now': now });
       if (t) { await kv.set('ap:last', now); await tasks.enqueue('autopost', { id: t.id }); await tasks.enqueue('autopost', { tick: true }, { delay: 62 }); return; } // bir nechtasi kutayotgan boʻlsa, daqiqada bittadan
     }
   }
@@ -84,12 +83,39 @@ async function enrich(id) {
 }
 
 // Premium emoji botning kanaldagi postida koʻrinmaydi: Telegram buni faqat Fragment dan username olgan botga beradi
+// ---------- Yangi media: toʻldirish va tasdiqlash ----------
+export async function prepare(id, chat) {
+  if (!(await getTitle(id))?.pending) return;
+  await enrich(id);
+  await showManage(chat, id);
+}
+const FULLY = `t.pending = 1 AND t.poster IS NOT NULL AND coalesce(t.descr, '') <> '' AND ${FULL}`;
+async function plan() { // tasdiqlangach post bilan nima boʻlishi
+  const c = await conf();
+  if (!c.on || !(await getSetting('post'))) return 'Avtopost oʻchiq, kanalga post chiqmaydi.';
+  await tasks.enqueue('autopost', { tick: true }, { delay: SETTLE + 2 });
+  return Math.floor(((nowSec() + TZ_OFFSET_SEC) % 86400) / 3600) < FROM_HOUR ? 'Posti kanalga ertalab 08:00 dan keyin chiqadi.' : 'Posti 1 daqiqada kanalga chiqadi.';
+}
+export async function approve(chatId, id, msgId) {
+  const r = await db.run(`UPDATE titles AS t SET pending = 0, ok_at = :now WHERE t.id = :i AND ${FULLY}`, { ':now': nowSec(), ':i': id });
+  if (!r.rowsAffected) return null;
+  await cache.delete('names');
+  return showManage(chatId, id, msgId, `✅ <b>Tasdiqlandi va botga joylandi.</b> ${await plan()}\n\n`);
+}
+export async function approveAll(chatId, msgId) {
+  const r = await db.run(`UPDATE titles AS t SET pending = 0, ok_at = :now WHERE ${FULLY}`, { ':now': nowSec() });
+  if (!r.rowsAffected) return null;
+  await cache.delete('names');
+  await send(chatId, `✅ <b>${fmt(r.rowsAffected)} ta media tasdiqlandi va botga joylandi.</b> ${await plan()}${r.rowsAffected > 1 ? ' Postlar bittadan, taxminan bir daqiqa oraliq bilan chiqadi.' : ''}`);
+  return showPending(chatId, 1, msgId);
+}
+
 export async function runAutopost({ id, force = false, chat = OWNER_ID }) {
   const c = await conf();
   const ch = await getSetting('post');
   if (!ch || (!c.on && !force)) return;
-  const old = await db.get('SELECT posted_at, poster FROM titles WHERE id = :t', { ':t': id });
-  if (!old || (old.posted_at != null && !force) || !old.poster) return;
+  const old = await db.get('SELECT posted_at, poster, pending FROM titles WHERE id = :t', { ':t': id });
+  if (!old || old.pending || (old.posted_at != null && !force) || !old.poster) return;
   const t = await enrich(id);
   const text = await postText(t, ch, c);
   // Avval belgilanadi: takroriy vazifa ikkinchi marta chiqarmaydi
@@ -115,14 +141,14 @@ export async function showAutopost(chatId, msgId = null) {
   const c = await conf();
   const ch = await getSetting('post');
   const since = c.since || nowSec();
-  const wait = (await db.get(`SELECT count(*) AS n FROM titles t WHERE ${READY} AND (t.multi = 1 OR t.created_at >= :since) ${await hidden()}`, { ':since': since })).n;
+  const wait = (await db.get(`SELECT count(*) AS n FROM titles t WHERE ${READY} AND (t.multi = 1 OR t.ok_at >= :since) ${await hidden()}`, { ':since': since })).n;
   const done = (await db.get('SELECT count(*) AS n FROM titles WHERE posted_at > 0')).n;
-  const bare = await db.all(`SELECT t.name FROM titles t WHERE t.posted_at IS NULL AND t.poster IS NULL AND ${FULL} ORDER BY t.id LIMIT 5`);
+  const bare = await db.all(`SELECT t.name FROM titles t WHERE t.pending = 0 AND t.posted_at IS NULL AND t.poster IS NULL AND ${FULL} ORDER BY t.id LIMIT 5`);
   const next = await kv.get('ap:next') || 0;
   const im = await db.get('SELECT count(*) AS n, count(imdb) AS k FROM titles');
   const text = `📢 <b>Avtopost</b>\n\nHolati: ${c.on ? '🔔 yoqilgan' : '🔕 oʻchirilgan'}\nKanal: ${ch ? `<b>${esc(ch.title)}</b>` : 'belgilanmagan'}\n`
     + `Navbatda: <b>${fmt(wait)}</b> ta\nChiqqan: <b>${fmt(done)}</b> ta\nOraliq: tasodifiy, ${gapOf(c)[2]} (08:00–24:00)\n${c.on && wait ? `Keyingisi: taxminan ${fmtDate(Math.max(next, nowSec()))}\n` : ''}`
-    + `⭐ IMDb bahosi bor: <b>${fmt(im.k)}</b> / ${fmt(im.n)}${hasKey() ? ' (qolgani oʻzi toʻladi)' : ''}\n\nYangi serial yoki kino yuklansa, posti 1 daqiqada navbatsiz chiqadi.${bare.length ? `\n\n🖼 Afishasi yoʻq, chiqmaydi: ${esc(bare.map((r) => r.name).join(', '))}` : ''}`;
+    + `⭐ IMDb bahosi bor: <b>${fmt(im.k)}</b> / ${fmt(im.n)}${hasKey() ? ' (qolgani oʻzi toʻladi)' : ''}\n\nYangi serial yoki kino tavsifi yozilib <b>tasdiqlangach</b>, posti 1 daqiqada chiqadi.${bare.length ? `\n\n🖼 Afishasi yoʻq, chiqmaydi: ${esc(bare.map((r) => r.name).join(', '))}` : ''}`;
   const kb = [
     !ch ? [] : [c.on ? { t: '🔕 Oʻchirish', d: 'a:apt' } : { t: '🔔 Yoqish', d: 'a:apt', style: 'success' }],
     [{ t: `⏱ Oraliq: ${gapOf(c)[2]}`, d: 'a:apg' }],
@@ -168,7 +194,7 @@ export async function gotMain(chatId, userId, text) {
 // Namuna: aynan kanalga chiqadigan koʻrinishi
 export async function sample(chatId, not = 0) {
   const c = await conf(); const ch = await getSetting('post');
-  const id = await pickOld(c.since || nowSec(), not) || (not && await pickOld(c.since || nowSec()));
+  const id = await pickOld(c.since || nowSec(), not, ANY) || (not && await pickOld(c.since || nowSec(), 0, ANY));
   if (!ch || !id) return null;
   const t = await enrich(id);
   await sendPhoto(chatId, t.poster, await postText(t, ch, c), { kb: [[{ t: '⚡ Shuni hozir chiqarish', d: `a:apn:${id}` }], [{ t: '🎲 Boshqasi', d: `a:apv:${id}` }, { t: '📢 Avtopost', d: 'a:ap' }]] });
@@ -176,7 +202,7 @@ export async function sample(chatId, not = 0) {
 }
 export async function postNow(id, chat = OWNER_ID) {
   const c = await conf();
-  const one = id || await pickOld(c.since || nowSec());
+  const one = id || await pickOld(c.since || nowSec(), 0, ANY);
   if (!one || !(await getSetting('post'))) return null;
   if (!id) await planNext(c);
   await tasks.enqueue('autopost', { id: one, force: true, chat });

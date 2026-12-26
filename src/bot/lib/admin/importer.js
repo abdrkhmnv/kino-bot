@@ -374,8 +374,8 @@ async function saveOne(imp, row) {
   if (!t) {
     const first = await db.get('SELECT p.cap FROM import_eps e JOIN src_posts p ON p.chat_id = e.chat_id AND p.msg_id = e.msg_id WHERE e.import_id = :i AND e.pos = :p ORDER BY e.season, e.number LIMIT 1', key);
     const meta = parseMeta(first?.cap);
-    [t] = (await db.run(`INSERT INTO titles (type, multi, name, search, import_id, created_at, ${FIELDS.map((f) => f.col).join(', ')})
-      VALUES ('serial', 1, :n, :s, :i, :now, ${FIELDS.map((f) => `:${f.col}`).join(', ')}) RETURNING id`,
+    [t] = (await db.run(`INSERT INTO titles (type, multi, name, search, import_id, created_at, pending, ${FIELDS.map((f) => f.col).join(', ')})
+      VALUES ('serial', 1, :n, :s, :i, :now, 1, ${FIELDS.map((f) => `:${f.col}`).join(', ')}) RETURNING id`,
     { ':n': name, ':s': norm(name), ':i': imp.id, ':now': nowSec(), ...Object.fromEntries(FIELDS.map((f) => [`:${f.col}`, meta[f.col] ?? null])) })).rows;
   }
   await db.batch([
@@ -411,8 +411,8 @@ export async function runImport({ id, seq }) {
   if (!end) { await tasks.enqueue('importRun', { id, seq: seq + 1 }); return; }
   if (next === 'preview') { await sendReport(imp); return; }
   const c = await db.get('SELECT count(*) AS n, count(DISTINCT title_id) AS t FROM episodes WHERE import_id = :i', { ':i': id });
-  await send(imp.admin_id, `✅ <b>Saqlandi:</b> ${fmt(c.t)} ta serial, ${fmt(c.n)} ta qism.\n\nHammasi hozircha <b>Seriallar</b> boʻlimida. AI ularga tavsif yozib, animelarni ajratib berishi mumkin.\n\nKanaldagi asl postlarni oʻchirmang: ular zaxira nusxa vazifasini bajaradi.`,
-    { kb: [[{ t: '🤖 AI: tavsif va boʻlim', d: 'a:ai', style: 'success' }], [{ t: '🗂 Oʻzim ajrataman', d: 'a:bm' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], BACK] });
+  await send(imp.admin_id, `✅ <b>Saqlandi:</b> ${fmt(c.t)} ta serial, ${fmt(c.n)} ta qism.\n\nYangi seriallar tasdiqlanguncha foydalanuvchilarga koʻrinmaydi. Avval AI ularga tavsif yozib, animelarni ajratib bersin, keyin tasdiqlaysiz.\n\nKanaldagi asl postlarni oʻchirmang: ular zaxira nusxa vazifasini bajaradi.`,
+    { kb: [[{ t: '🤖 AI: tavsif va boʻlim', d: 'a:ai', style: 'success' }], [{ t: '⏳ Tasdiqlash roʻyxati', d: 'a:wt:1' }], [{ t: '🗂 Oʻzim ajrataman', d: 'a:bm' }], [{ t: '↩️ Shu yuklashni bekor qilish', d: `a:imu:${id}` }], BACK] });
 }
 
 export async function resumeImports() {

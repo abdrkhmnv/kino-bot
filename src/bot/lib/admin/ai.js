@@ -2,7 +2,7 @@ import { ai, db, tasks } from 'sdk';
 import { OWNER_ID, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, em, send } from '../tg.js';
-import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
+import { clearSession, getSetting, setSession, setSetting } from '../store.js';
 import { imdbId, lookup } from '../sources.js';
 import { resetAlt } from './altNames.js';
 import { BACK, CANCEL } from './panel.js';
@@ -181,7 +181,7 @@ export async function runAi({ chat, one = null }) {
     if (isQuota(e)) {
       await db.run('UPDATE ai_items SET tries = 0 WHERE title_id IN (SELECT value FROM json_each(:j))', { ':j': j });
       await setSetting('ai_pause', tomorrow());
-      if (one && !isOwner(chat)) { await send(chat, LIMIT); return; }
+      if (one) { await send(chat, LIMIT); return; }
       await send(chat, '⏳ AI’ning bugungi bepul limiti tugadi. Qolgan seriallar ertaga soat 05:10 dan keyin oʻzi davom etadi, hech narsa bosish shart emas.', { kb: [[{ t: '📋 Tayyorlarini koʻrish', d: 'a:ail:1' }]] });
       return;
     }
@@ -238,13 +238,13 @@ const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND
 
 export async function showItem(chatId, id, page = 0, msgId = null) {
   const r = await getItem(id);
-  const own = isOwner(chatId) || page > 0; // Boshqarishdan toʻldirilganda: faqat shu bitta media saqlanadi
+  const own = page > 0; // Boshqarishdan toʻldirilganda: faqat shu bitta media saqlanadi
   if (!r) return own ? showList(chatId, page, msgId) : showManage(chatId, id);
   const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${!own ? (r.descr || r.source ? 'Toʻgʻri boʻlsa, saqlang.' : 'Topilmadi. Nomini yili bilan yoki IMDb havolasini yuborib koʻring.') : r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
   const kb = [
     !own ? (r.descr || r.source ? [{ t: '✅ Saqlash', d: `a:aiv:${id}`, style: 'success' }] : []) : r.descr || r.kind ? [{ t: r.ok ? '⚠️ Saqlanmasin' : '✅ Toʻgʻri, saqlansin', d: `a:aio:${id}:${page}`, ...(r.ok ? {} : { style: 'success' }) }] : [],
     ...chunk(!r.multi ? [] : Object.entries(KINDS).map(([k, t]) => ({ t: r.kind === k ? `• ${t} •` : t, d: `a:aik:${id}:${k}:${page}` })), 2),
-    [{ t: '🔄 Asl nomi yoki IMDb havolasi', d: `a:ain:${id}` }], [{ t: '✏️ Tavsifni oʻzim yozaman', d: `a:aid:${id}` }],
+    [{ t: '🔄 Asl nomi yoki IMDb havolasi', d: `a:ain:${id}` }], [{ t: '✏️ Tavsifni oʻzim yozaman', d: `a:aid:${id}:${page}` }],
     [own ? { t: '⬅️ Roʻyxat', d: `a:ail:${page}` } : { t: '⬅️ Orqaga', d: `a:m:${id}` }],
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
@@ -339,10 +339,10 @@ export async function saveAi(chatId, msgId) {
 }
 
 // ---------- Tavsifni qoʻlda yozish (taklifda yoki Boshqarishda) ----------
-export async function askDescr(chatId, userId, id, from) {
+export async function askDescr(chatId, userId, id, from, page = 0) {
   const t = await db.get('SELECT name, descr FROM titles WHERE id = :t', { ':t': id });
   if (!t) return null;
-  await setSession(userId, 'descr', { id, from });
+  await setSession(userId, 'descr', { id, from, page });
   await send(chatId, `✏️ <b>${esc(t.name)}</b>\n\nTavsifni yozing (350 belgigacha).${t.descr ? ' Oʻchirish uchun <code>-</code> yuboring.' : ''}`, { kb: [CANCEL] });
   return true;
 }
@@ -351,7 +351,7 @@ export async function gotDescr(chatId, userId, data, text) {
   const d = text.trim() === '-' ? null : cut(text.trim(), 350);
   if (data.from === 'ai') {
     await db.run("UPDATE ai_items SET descr = :d, ok = :ok WHERE title_id = :t AND status = 'ready'", { ':d': d, ':ok': d ? 1 : 0, ':t': data.id });
-    return showItem(chatId, data.id);
+    return showItem(chatId, data.id, data.page || 0);
   }
   await db.run('UPDATE titles SET descr = :d WHERE id = :t', { ':d': d, ':t': data.id });
   return null;

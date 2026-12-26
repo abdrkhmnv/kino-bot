@@ -25,6 +25,10 @@ await say(OWNER, { video: { file_id: 'VID1' } });
 await say(OWNER, 'Tungi reys');
 await tap(OWNER, 'a:type:kino');
 check(calls().some((c) => /Saqlandi ✅[\s\S]*101/.test(c.p.text || '')), 'kino qoʻshildi, kod 101');
+// yangi media tasdiqlanguncha yashirin
+const confirm = async (id) => { await tap(OWNER, `a:dsc:${id}`); await say(OWNER, 'Sinov tavsifi'); await tap(OWNER, `a:pst:${id}`); await say(OWNER, { photo: [{ file_id: 'PST', width: 9, height: 16 }] }); await tap(OWNER, `a:okt:${id}`); };
+await tap(OWNER, 'a:okt:1'); check(!calls().some((c) => /Tasdiqlandi va botga/.test(c.p.text || '')), 'tavsifsiz tasdiqlanmaydi');
+await confirm(1); check(calls().some((c) => /Tasdiqlandi va botga joylandi/.test(c.p.text || '')), 'tavsif va afishadan keyin tasdiqlandi');
 
 await say(USER, '/start');
 check(/Tez orada ochilamiz/.test(calls().at(-1).p.text || ''), 'yangi bazada bot yopiq: foydalanuvchiga “tez orada”');
@@ -60,9 +64,10 @@ await tap(OWNER, 'a:rpf:u'); check(calls().some((c) => c.m === 'sendDocument' ||
 await say(OWNER, { video: { file_id: 'S1' } }); await say(OWNER, 'Eski mahalla'); await tap(OWNER, 'a:type:serial');
 for (const [m, f] of [[904, 'S4'], [902, 'S2'], [903, 'S3']]) await post({ message: { message_id: m, date: 0, chat: { id: OWNER, type: 'private' }, from: from(OWNER), video: { file_id: f } } });
 await tap(OWNER, 'a:epdone');
-await tap(USER, 't:2');
+await tap(USER, 't:2'); check(/topilmadi/.test(calls().filter((c) => c.p.chat_id === USER && c.p.text).at(-1).p.text), 'tasdiqlanmagan serial yashirin');
+await confirm(2); await tap(USER, 't:2');
 const card = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1);
-check(card.method === 'sendMessage' && /1-fasl/.test(card.p.reply_markup.inline_keyboard[0][0].text), 'serial: faqat karta, tagida fasllar');
+check(['sendMessage', 'sendPhoto'].includes(card.method) && /1-fasl/.test(card.p.reply_markup.inline_keyboard[0][0].text), 'serial: faqat karta, tagida fasllar');
 await tap(USER, card.p.reply_markup.inline_keyboard[0][0].callback_data);
 const eps = calls().filter((c) => c.method === 'sendVideo').at(-1).p.reply_markup.inline_keyboard[0];
 check(eps.map((b) => b.text).join(',') === '◆ 1,2,3,4', 'fasl: 1-qism va tagida qismlar');

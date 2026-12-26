@@ -1,6 +1,6 @@
 import { api, db, kv, tasks } from 'sdk';
 import { TYPES } from '../config.js';
-import { chunk, codeOf, cut, episodeNumber, esc, norm, nowSec } from '../util.js';
+import { chunk, codeOf, cut, episodeNumber, esc, fmt, norm, nowSec } from '../util.js';
 import { deepLink, edit, mediaOf, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { getTitle, soonSections } from '../catalog.js';
@@ -104,8 +104,8 @@ export async function gotType(chatId, userId, choice, data, msgId) {
   }
   const first = rows[0];
   const res = await db.run(
-    `INSERT INTO titles (type, multi, name, search, kind, file_id, cover, poster, created_at)
-     VALUES (:t, :m, :n, :s, :k, :f, :v, :p, :now) RETURNING id`,
+    `INSERT INTO titles (type, multi, name, search, kind, file_id, cover, poster, created_at, pending)
+     VALUES (:t, :m, :n, :s, :k, :f, :v, :p, :now, 1) RETURNING id`,
     { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind,
       ':f': multi ? null : first.file_id, ':v': multi ? null : first.cover,
       // Videoning muqovasi boʻlsa, u afisha ham boʻladi (keyin almashtirsa boʻladi)
@@ -120,10 +120,10 @@ export async function gotType(chatId, userId, choice, data, msgId) {
     return processInbox(chatId, userId, s, `Saqlandi ✅ <b>${esc(data.title)}</b>\n${soon}\n`);
   }
   await clearInbox(userId);
-  await nudge();
   const copy = await backup(chatId, first.msg_id, `#${codeOf(id)} ${data.title}`);
   if (copy) await db.run('UPDATE titles SET storage_msg_id = :c WHERE id = :id', { ':c': copy, ':id': id });
-  return showManage(chatId, id, msgId, `Saqlandi ✅${soon ? '' : ' Katalogda chiqdi.'}\n${soon}\n`);
+  await prepare(id, chatId);
+  return showManage(chatId, id, msgId, `Saqlandi ✅\n${soon}\n${FILLING}`);
 }
 
 // ---------- Qismlar ----------
@@ -266,38 +266,49 @@ export async function backupEpisodes({ chat, ids }) {
   if (ids.length > now.length) await tasks.enqueue('backupEpisodes', { chat, ids: ids.slice(now.length) }, { delay: 1 });
 }
 
-// Avtopost 1 daqiqadan keyin tekshiradi: oʻchiq boʻlsa yoki afishasi boʻlmasa hech narsa chiqmaydi
-const nudge = () => tasks.enqueue('autopost', { tick: true }, { delay: 62 });
+// Yangi media: tavsif va maʼlumotlari fonda toʻldiriladi, keyin tasdiqlash kartasi keladi
+const prepare = (id, chat) => tasks.enqueue('autopost', { prep: id, chat });
+const FILLING = '🤖 Tavsif va maʼlumotlari toʻldirilmoqda, yarim daqiqacha kuting. Tayyor boʻlgach karta qaytadan keladi.\n\n';
 
 export async function finishEpisodes(chatId, userId, s) {
   const n = await processInbox(chatId, userId, s);
   await clearSession(userId);
-  await nudge();
-  return showManage(chatId, s.titleId, null, n ? '' : 'Tayyor ✅\n\n');
+  const fresh = !!(await getTitle(s.titleId))?.pending;
+  if (fresh) await prepare(s.titleId, chatId);
+  return showManage(chatId, s.titleId, null, `${n ? '' : 'Tayyor ✅\n\n'}${fresh ? FILLING : ''}`);
 }
 
 // Tugatish bosilmay qolsa: 10 daqiqadan eski qutilar oʻzi joylanadi
 export async function flushStaleInboxes() {
   const rows = await db.all(`SELECT s.user_id, s.data FROM sessions s WHERE s.step = 'add_ep'
     AND EXISTS (SELECT 1 FROM inbox i WHERE i.admin_id = s.user_id AND i.created_at < :t) LIMIT 3`, { ':t': nowSec() - 600 });
-  for (const r of rows) await processInbox(r.user_id, r.user_id, JSON.parse(r.data), '⏱ Tugatish bosilmagani uchun oʻzim joyladim.\n');
+  for (const r of rows) {
+    const d = JSON.parse(r.data);
+    await processInbox(r.user_id, r.user_id, d, '⏱ Tugatish bosilmagani uchun oʻzim joyladim.\n');
+    if ((await getTitle(d.titleId))?.pending) await prepare(d.titleId, r.user_id);
+  }
 }
 
 // ---------- Boshqarish ----------
+// Tasdiqlash uchun yetishmayotgani: toʻliq boʻlmaguncha tugma chiqmaydi
+const lacks = (t, eps) => [...(t.multi && !eps ? ['qismlari'] : []), ...(t.descr ? [] : ['tavsifi']), ...(t.poster ? [] : ['afishasi'])];
 export async function showManage(chatId, id, msgId = null, prefix = '') {
   const t = await getTitle(id);
   if (!t) return send(chatId, 'Media topilmadi.');
   const n = t.multi ? (await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n : 0;
-  const text = `${prefix}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}${t.alt ? `\nBoshqa nomlari: ${esc(cut(altList(t.alt).join(', '), 300))}` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
+  const need = t.pending ? lacks(t, n) : [];
+  const wait = !t.pending ? '' : `⏳ <b>Tasdiqlanmagan:</b> foydalanuvchilarga koʻrinmaydi.\n${need.length ? `Yetishmayapti: <b>${need.join(', ')}</b>. Toʻldirsangiz, tasdiqlash tugmasi chiqadi.` : 'Tekshirib chiqing va tasdiqlang.'}\n\n`;
+  const text = `${prefix}${wait}${metaCard(t)}\n\nKod: <code>${codeOf(id)}</code> (faqat adminlarga koʻrinadi)\nBoʻlimi: ${TYPES[t.type].many}${t.multi ? `, ${n} qism` : ''}${t.alt ? `\nBoshqa nomlari: ${esc(cut(altList(t.alt).join(', '), 300))}` : ''}\nAfisha: ${t.poster ? 'bor ✅' : 'yoʻq'}\nKoʻrilgan: ${t.views}`;
   const view = {
     kb: [
+      t.pending && !need.length ? [{ t: '✅ Tasdiqlash va botga joylash', d: `a:okt:${id}`, style: 'success' }] : [],
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
       t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [],
       t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimini almashtirish', d: `a:mt:${id}` }],
       [{ t: '🤖 Asl nomi yoki IMDb boʻyicha toʻldirish', d: `a:ain:${id}` }],
-      [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
+      t.pending ? [] : [{ t: '📢 Kanalga post qilish', d: `a:post:${id}` }],
       [{ t: '👁 Koʻrish', d: `t:${id}:k` }, { t: '🗑 Oʻchirish', d: `a:del:${id}` }],
       BACK,
     ],
@@ -318,7 +329,6 @@ export async function setSection(id, type) {
 
 export async function setPoster(id, photo) {
   const r = await db.run('UPDATE titles SET poster = :p WHERE id = :id', { ':p': photo, ':id': id });
-  if (photo && r.rowsAffected) await nudge();
   return r.rowsAffected > 0;
 }
 
@@ -394,4 +404,19 @@ export async function publishPost(chatId, userId, data) {
   } catch (e) {
     return send(chatId, `Post chiqmadi: ${esc(e?.description || 'xato')}. Bot kanalda admin va post yozish huquqi borligini tekshiring.`, { kb: [BACK] });
   }
+}
+
+// ---------- Tasdiq kutayotganlar ----------
+export async function showPending(chatId, page = 1, msgId = null) {
+  const rows = await db.all('SELECT t.id, t.name, t.multi, t.descr, t.poster, (SELECT count(*) FROM episodes e WHERE e.title_id = t.id) AS eps FROM titles t WHERE t.pending = 1 ORDER BY t.id DESC');
+  const ready = rows.filter((r) => !lacks(r, r.eps).length).length;
+  const pages = Math.max(1, Math.ceil(rows.length / 10));
+  const p = Math.min(Math.max(1, page || 1), pages);
+  const text = `⏳ <b>Tasdiq kutmoqda: ${fmt(rows.length)} ta</b>\n\n${rows.length ? '✅ tayyor, ⚠️ hali toʻliq emas. Ustiga bosib oching.' : 'Hammasi tasdiqlangan.'}`;
+  const kb = [
+    ...rows.slice((p - 1) * 10, p * 10).map((r) => [{ t: `${lacks(r, r.eps).length ? '⚠️' : '✅'} ${cut(r.name, 45)}`, d: `a:m:${r.id}` }]),
+    pages > 1 ? [{ t: '⬅️', d: `a:wt:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:wt:${p < pages ? p + 1 : 1}` }] : [],
+    ready > 1 ? [{ t: `✅ Tayyorlarini tasdiqlash (${fmt(ready)})`, d: 'a:okall', style: 'success' }] : [], BACK,
+  ];
+  return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
