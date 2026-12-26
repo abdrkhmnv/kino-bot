@@ -1,7 +1,7 @@
 import { api, db } from 'sdk';
 import { TYPES } from './config.js';
 import { codeOf, esc } from './util.js';
-import { deepLink, em, remove } from './tg.js';
+import { deepLink, em, getMe, remove } from './tg.js';
 import { qualityOf } from './names.js';
 
 // Kanal posti: rasm, nomi, maʼlumotlar, yigʻiladigan tavsif, “Tomosha qilish” havolasi va kanal nomi
@@ -28,12 +28,12 @@ async function channelLink(ch, main) {
 
 // c: 'autopost' sozlamasi (lang, main)
 export async function postText(t, ch, c = null) {
-  const seasons = t.multi ? (await db.get('SELECT count(DISTINCT season) AS n FROM episodes WHERE title_id = :t', { ':t': t.id })).n : 0;
+  const seasons = t.multi ? (await db.get(`SELECT ${t.parts ? 'count(*)' : 'count(DISTINCT season)'} AS n FROM episodes WHERE title_id = :t`, { ':t': t.id })).n : 0;
   const rows = [
     ['IMDb', t.imdb && ten(t.imdb)],
     ['Janr', t.genre && t.genre.charAt(0).toUpperCase() + t.genre.slice(1)],
     ['Ovoz', t.lang || c?.lang],
-    ['Fasllar soni', seasons ? `${seasons} ta` : null],
+    [t.parts ? 'Qismlar soni' : 'Fasllar soni', seasons ? `${seasons} ta` : null],
     ['Sifat', t.quality || (t.multi ? await qualityFrom(t.id) : null)],
     ['Chiqarilgan yili', t.year],
   ].filter((r) => r?.[1]).map(([k, v]) => `<b>${k}:</b> ${esc(v)}`);
@@ -41,7 +41,7 @@ export async function postText(t, ch, c = null) {
     `${em(TYPES[t.type].slot)} <b>${esc(t.name)}</b>`,
     rows.join('\n'),
     t.descr ? `<blockquote expandable><b>Qisqacha tavsif:</b>\n${esc(t.descr)}</blockquote>` : '',
-    `${em('fasl')} <a href="${await deepLink(codeOf(t.id))}"><b>Tomosha qilish</b></a>`,
+    `${em('fasl')} <a href="${t.id ? await deepLink(codeOf(t.id)) : `https://t.me/${(await getMe()).username}`}"><b>Tomosha qilish</b></a>`,
     `${em('kanal')} ${await channelLink(ch, c?.main)} - <b>Asosiy kanalimiz</b>`,
   ].filter(Boolean).join('\n\n');
 }

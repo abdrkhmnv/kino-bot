@@ -12,7 +12,7 @@ import { backup, finishNew, ranges, startEpisodes } from './media.js';
 // where: { id: media, season: fasl (kinoda 0) }
 const paint = (chatId, msgId, text, kb) => (msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb }));
 const label = (q) => `${levelName(q)} (${LEVELS[q][1]}p)`;
-const head = (t, season) => `<b>${esc(t.name)}</b>${t.multi ? `, ${season}-fasl` : ''}`;
+const head = (t, season) => `<b>${esc(t.name)}</b>${t.multi && !t.parts ? `, ${season}-fasl` : ''}`;
 const ofSeason = 'title_id = :t AND season = :s';
 
 // ---------- 1: sifati qaysi ----------
@@ -68,14 +68,17 @@ export async function askMore(chatId, id, season = 0, msgId = null, prefix = '')
   if (!t) return null;
   const st = await state(t, season);
   const need = ORDER.filter((q) => st.have[q] < st.total);
+  const film = !t.multi || !!t.parts; // kinoning davomi boʻlishi mumkin
+  const next = t.multi ? ((await db.get('SELECT max(number) AS n FROM episodes WHERE title_id = :t', { ':t': id })).n || 0) + 1 : 2;
   const lines = ORDER.filter((q) => st.have[q]).map((q) => {
     const lack = t.multi && st.have[q] < st.total ? st.lack(q) : [];
     return `• <b>${label(q)}</b>${t.multi ? `: ${fmt(st.have[q])} ta qism${lack.length ? `, yoʻq: ${ranges(lack)}` : ''}` : ''}`;
   });
-  return paint(chatId, msgId, `${prefix}${head(t, season)}\n\nBor sifatlari:\n${lines.join('\n') || 'nomaʼlum'}\n\n${need.length ? '<b>Yana boshqa sifatdagisini yuklaysizmi?</b>' : 'Uchala sifati ham bor ✅'}`, [
+  return paint(chatId, msgId, `${prefix}${head(t, season)}\n\nBor sifatlari:\n${lines.join('\n') || 'nomaʼlum'}\n\n${need.length ? `<b>Yana boshqa sifatdagisini ${film ? 'yoki keyingi qismini ' : ''}yuklaysizmi?</b>` : `Uchala sifati ham bor ✅${film ? '\n\n<b>Keyingi qismi bormi?</b>' : ''}`}`, [
     ...need.map((q) => [{ t: `➕ Ha: ${label(q)}`, d: `a:qa:${id}:${season}:${q}` }]),
+    film ? [{ t: `➕ Ha: ${next}-qismini qoʻshish`, d: `a:pa:${id}` }] : [],
     ...chunk(st.extra.map((q) => ({ t: `🗑 ${levelName(q)}`, d: `a:qx:${id}:${season}:${q}` })), 3),
-    [{ t: need.length ? '✅ Yoʻq, tugatdim' : '✅ Tugatdim', d: `a:qdone:${id}`, style: 'success' }],
+    [{ t: need.length || film ? '✅ Yoʻq, tugatdim' : '✅ Tugatdim', d: `a:qdone:${id}`, style: 'success' }],
   ]);
 }
 

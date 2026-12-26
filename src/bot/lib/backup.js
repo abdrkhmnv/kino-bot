@@ -3,16 +3,17 @@ import { nowSec, fmtDate } from './util.js';
 import { getSetting } from './store.js';
 
 const TABLES = {
-  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'pending', 'ok_at', 'px', 'qauto'],
+  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'pending', 'ok_at', 'px', 'qauto', 'parts'],
   episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id', 'px'],
   extra_files: ['id', 'title_id', 'ep_id', 'q', 'px', 'kind', 'file_id', 'storage_msg_id', 'src_msg_id'],
+  ready: ['id', 'type', 'orig', 'okey', 'year', 'name', 'search', 'descr', 'genre', 'country', 'imdb', 'imdb_id', 'poster', 'st', 'title_id'],
   channels: ['chat_id', 'title', 'url', 'active', 'created_at', 'kind', 'req'],
   emojis: ['slot', 'custom_id'],
   settings: ['key', 'value'],
 };
 // Eski zaxirada yoʻq ustunlar
-const OLD_ROW = { 'episodes.src_msg_id': 0, 'channels.kind': 'channel', 'channels.req': 0, 'titles.alt_by': 0, 'titles.pending': 0, 'titles.qauto': 0 };
-const KEYS = { titles: 'id', episodes: 'id', extra_files: 'id', channels: 'chat_id', emojis: 'slot', settings: 'key' };
+const OLD_ROW = { 'episodes.src_msg_id': 0, 'channels.kind': 'channel', 'channels.req': 0, 'titles.alt_by': 0, 'titles.pending': 0, 'titles.qauto': 0, 'titles.parts': 0 };
+const KEYS = { titles: 'id', episodes: 'id', extra_files: 'id', ready: 'id', channels: 'chat_id', emojis: 'slot', settings: 'key' };
 
 // Faqat ASCII: baytga aylantirish uchun qoʻshimcha kodlovchi kerak emas
 const toBytes = (obj) => {

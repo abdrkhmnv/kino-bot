@@ -17,6 +17,7 @@ import { setAdminMenu } from '../lib/commands.js';
 import { saveReferral, showExtra } from '../lib/extra.js';
 import * as media from '../lib/admin/media.js';
 import * as ai from '../lib/admin/ai.js';
+import { gotReady } from '../lib/admin/ready.js';
 import * as quality from '../lib/admin/quality.js';
 import * as im from '../lib/admin/importer.js';
 import * as manage from '../lib/admin/manage.js';
@@ -63,6 +64,7 @@ async function adminStep(message, text, session) {
         await send(chatId, 'Faslni tugmadan tanlang yoki raqamini yozing. Masalan: <code>2</code>', { kb: [CANCEL] });
       }
       return true;
+    case 'rd': await gotReady(chatId, userId, message, text, data); return true;
     case 'ql': if (message.photo) break; await send(chatId, 'Sifatini yuqoridagi tugmalardan tanlang.'); return true;
     case 'qf': await quality.saveFile(chatId, userId, message, data); return true;
     case 'ai_name': await needText(() => ai.gotOriginal(chatId, userId, data.id, text)); return true;

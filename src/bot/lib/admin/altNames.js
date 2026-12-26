@@ -29,7 +29,7 @@ export function tidy(names, main, taken = new Set()) {
 export async function runAlt() {
   const now = nowSec();
   if ((await kv.get('alt:pause') || 0) > now) return;
-  const t = await db.get(`SELECT t.id, t.name, t.type, t.multi, t.year, a.original, a.source, a.kind, a.year AS y, a.ok, a.status AS st, a.sure
+  const t = await db.get(`SELECT t.id, t.name, t.type, t.multi * (1 - t.parts) AS multi, t.year, a.original, a.source, a.kind, a.year AS y, a.ok, a.status AS st, a.sure
     FROM titles t LEFT JOIN ai_items a ON a.title_id = t.id WHERE t.alt IS NULL ORDER BY t.id LIMIT 1`);
   if (!t) { await kv.delete('alt:live'); return; }
   await kv.set('alt:live', now + 600);

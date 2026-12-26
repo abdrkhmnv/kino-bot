@@ -19,14 +19,15 @@ const KINDS = { anime: '🌸 Anime', serial: '📺 Serial', mult: '🧸 Multfilm
 const COUNTRY = {
   'south korea': 'Janubiy Koreya', korea: 'Janubiy Koreya', japan: 'Yaponiya', china: 'Xitoy', taiwan: 'Tayvan', thailand: 'Tailand', turkey: 'Turkiya', 'türkiye': 'Turkiya',
   'united states': 'AQSH', usa: 'AQSH', us: 'AQSH', 'united kingdom': 'Buyuk Britaniya', uk: 'Buyuk Britaniya', russia: 'Rossiya', india: 'Hindiston', spain: 'Ispaniya',
+  'hong kong': 'Gonkong', 'new zealand': 'Yangi Zelandiya', ireland: 'Irlandiya', belgium: 'Belgiya', latvia: 'Latviya', norway: 'Norvegiya', finland: 'Finlandiya', denmark: 'Daniya', sweden: 'Shvetsiya', indonesia: 'Indoneziya', malaysia: 'Malayziya', netherlands: 'Niderlandiya', austria: 'Avstriya',
   france: 'Fransiya', germany: 'Germaniya', italy: 'Italiya', canada: 'Kanada', mexico: 'Meksika', brazil: 'Braziliya', australia: 'Avstraliya', uzbekistan: 'Oʻzbekiston', kazakhstan: 'Qozogʻiston', ukraine: 'Ukraina', poland: 'Polsha',
 };
 
 const GENRE = {
   Action: 'jangari', Adventure: 'sarguzasht', Comedy: 'komediya', Crime: 'kriminal', Drama: 'drama', Family: 'oilaviy', Fantasy: 'fantastika', History: 'tarixiy', Horror: 'qoʻrqinchli',
-  Medical: 'tibbiyot', Music: 'musiqiy', Mystery: 'detektiv', Romance: 'romantika', 'Science-Fiction': 'ilmiy fantastika', Sports: 'sport', Supernatural: 'gʻaroyib', Thriller: 'triller', War: 'urush', Western: 'vestern', Legal: 'huquqiy', Espionage: 'josuslik',
+  'Sci-Fi': 'ilmiy fantastika', Biography: 'biografik', Musical: 'musiqiy', Sport: 'sport', Medical: 'tibbiyot', Music: 'musiqiy', Mystery: 'detektiv', Romance: 'romantika', 'Science-Fiction': 'ilmiy fantastika', Sports: 'sport', Supernatural: 'gʻaroyib', Thriller: 'triller', War: 'urush', Western: 'vestern', Legal: 'huquqiy', Espionage: 'josuslik',
 };
-const countryUz = (c) => COUNTRY[String(c || '').toLowerCase().replace(/,.*$/, '').trim()] ?? null;
+export const countryUz = (c) => COUNTRY[String(c || '').toLowerCase().replace(/,.*$/, '').trim()] ?? null;
 
 const textOf = (r) => {
   const v = r?.response ?? r?.choices?.[0]?.message?.content ?? '';
@@ -93,7 +94,7 @@ export async function genresOf(t, original) {
 }
 // Bitta mediani tasdiqsiz toʻldirish (avtopost): faqat ishonchli topilgani va faqat boʻsh maydonlar. Qolgani AI boʻlimida tasdiq kutadi
 export async function autoDescribe(t) {
-  const one = () => db.get('SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.title_id = :t', { ':t': t.id });
+  const one = () => db.get('SELECT a.*, t.name, t.multi * (1 - t.parts) AS multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.title_id = :t', { ':t': t.id });
   await db.run('INSERT INTO ai_items (title_id, updated_at) VALUES (:t, :now) ON CONFLICT(title_id) DO NOTHING', { ':t': t.id, ':now': nowSec() });
   let a = await one();
   if (a.status === 'new') { await findBatch([{ title_id: t.id, name: t.name, cap: null }]); a = await one(); }
@@ -144,16 +145,17 @@ export function cleanDescr(s) {
 }
 
 const good = (s) => s.length >= 40 && !/[а-яё]{4}/i.test(s);
+export async function writeDescr({ film, name, original, text }) {
+  const user = `${film ? 'Kino' : 'Serial'}: ${name} (${original})\nManba:\n${cut(text, 2400)}`;
+  for (const model of [WRITER, SECOND]) { // birinchisi baʼzan boʻsh javob qaytaradi
+    const out = cleanDescr(await ask(model, WRITE, user, 4000));
+    if (good(out)) return out;
+  }
+  return null;
+}
 async function describe(item) {
   const src = await lookup({ original: item.original, year: item.year, kind: item.kind, film: !item.multi });
-  let descr = null;
-  if (src?.text) {
-    const user = `${item.multi ? 'Serial' : 'Kino'}: ${item.name} (${src.name})\nManba:\n${cut(src.text, 2400)}`;
-    for (const model of [WRITER, SECOND]) { // birinchisi baʼzan boʻsh javob qaytaradi
-      const out = cleanDescr(await ask(model, WRITE, user, 4000));
-      if (good(out)) { descr = out; break; }
-    }
-  }
+  const descr = src?.text ? await writeDescr({ film: !item.multi, name: item.name, original: src.name, text: src.text }) : null;
   const byId = !!imdbId(item.original);
   await db.run(`UPDATE ai_items SET status = 'ready', descr = :d, source = :u, ok = :ok, original = :o, year = coalesce(:y, year), country = coalesce(country, :c), genre = :g, kind = coalesce(kind, :k), updated_at = :now
     WHERE title_id = :t AND status = 'known'`, {
@@ -170,7 +172,7 @@ export async function runAi({ chat, one = null }) {
   await db.run("UPDATE ai_items SET status = 'ready', ok = 0 WHERE status IN ('new', 'known') AND tries >= 3");
   const fresh = await db.all(`SELECT a.title_id, t.name, (SELECT p.cap FROM episodes e JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id WHERE e.title_id = t.id LIMIT 1) AS cap
     FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'new' ORDER BY a.title_id LIMIT ${BATCH}`);
-  const next = fresh.length ? null : await db.get("SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
+  const next = fresh.length ? null : await db.get("SELECT a.*, t.name, t.multi * (1 - t.parts) AS multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
   const ids = fresh.length ? fresh.map((r) => r.title_id) : next ? [next.title_id] : [];
   if (!ids.length) { await (one ? showItem(chat, one) : showList(chat, 1)); return; }
   const j = JSON.stringify(ids);
@@ -234,7 +236,7 @@ export async function showList(chatId, page = 1, msgId = null) {
 }
 export const toggleMore = async () => setSetting('ai_more', (await getSetting('ai_more')) ? null : true);
 
-const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND a.title_id = :t`, { ':t': id });
+const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi * (1 - t.parts) AS multi ${READY} AND a.title_id = :t`, { ':t': id });
 
 export async function showItem(chatId, id, page = 0, msgId = null) {
   const r = await getItem(id);

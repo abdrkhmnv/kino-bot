@@ -106,7 +106,7 @@ export const api = new Proxy({}, {
     if (world.gone.has(p.chat_id)) throw new BotApiError(403, 'Forbidden: bot was blocked by the user');
     validate(method, p);
     const rich = /<tg-emoji/.test(p.text ?? p.caption ?? '') && (world.premium?.(p) ?? true); // premium emoji qabul qilindimi
-    const m = { message_id: ++mid, ...(p.video ? { video: { file_id: p.video, file_unique_id: `u-${p.video}`, ...(world.dims[p.video] || {}) } } : {}), ...(rich ? { caption_entities: [{ type: 'custom_emoji' }] } : {}) };
+    const m = { message_id: ++mid, ...(typeof p.photo === 'string' ? { photo: [{ file_id: `tg-${p.photo}` }] } : {}), ...(p.video ? { video: { file_id: p.video, file_unique_id: `u-${p.video}`, ...(world.dims[p.video] || {}) } } : {}), ...(rich ? { caption_entities: [{ type: 'custom_emoji' }] } : {}) };
     sent.set(`${p.chat_id}/${m.message_id}`, m);
     return m;
   },

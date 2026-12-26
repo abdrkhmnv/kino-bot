@@ -10,6 +10,7 @@ import { postText, toChannel } from '../post.js';
 import { FIELDS, metaCard, parseMeta } from '../meta.js';
 import { levelName, lv, pick, pxFor, writeQuality } from '../quality.js';
 import { addFilmFile, askLevel, askMore } from './quality.js';
+import { getReady, matchReady, offerReady, useReady } from './ready.js';
 import { BACK, CANCEL } from './panel.js';
 
 const TEXT_LIMIT = 120;
@@ -70,7 +71,7 @@ export async function gotMedia(chatId, userId, message, session) {
   { ':u': userId, ':d': JSON.stringify({ guess }), ':now': nowSec() });
   if (!won.rowsAffected) return null;
   return send(chatId, 'Video qabul qilindi. Bir nechta yuborsangiz, hammasi saqlanadi.\n\nNomini yozing.', {
-    kb: [...(guess ? [[{ t: `Shu nom: ${cut(guess, 35)}`, d: 'a:guess' }]] : []), [{ t: '📺 Mavjud serialga qoʻshish', d: 'a:toser' }], CANCEL],
+    kb: [...(guess ? [[{ t: `Shu nom: ${cut(guess, 35)}`, d: 'a:guess' }]] : []), [{ t: '📺 Mavjud mediaga qoʻshish', d: 'a:toser' }], CANCEL],
   });
 }
 
@@ -78,10 +79,11 @@ export async function gotMedia(chatId, userId, message, session) {
 const CHOICES = {
   kino: ['kino', 0, 'Kino'], mult: ['mult', 0, 'Multfilm'], anime: ['anime', 0, 'Anime film'],
   serial: ['serial', 1, 'Serial'], animes: ['anime', 1, 'Qismli anime'], multi: ['mult', 1, 'Qismli multfilm'],
+  kinos: ['kino', 1, 'Qismli kino', 1], mults: ['mult', 1, 'Multfilm qismlari', 1], // 1: fasllarsiz, faqat qismlar
 };
 const typeKb = (many) => {
   const b = (k) => ({ s: CHOICES[k][0], t: CHOICES[k][2], d: `a:type:${k}` });
-  return [...(many ? [] : [[b('kino'), b('mult'), b('anime')]]), [b('serial')], [b('animes'), b('multi')], CANCEL];
+  return [...(many ? [] : [[b('kino'), b('mult'), b('anime')]]), [b('serial'), ...(many ? [b('kinos')] : [])], [b('animes'), b('multi')], CANCEL];
 };
 
 // Bir vaqtda kelgan 2-3 ta video har xil sifatda boʻlsa, ular bitta kinoniki boʻlishi mumkin
@@ -92,15 +94,27 @@ export async function gotName(chatId, userId, name, data) {
   const clean = cut(name.replace(/\s+/g, ' ').trim(), TEXT_LIMIT);
   if (!norm(clean)) return send(chatId, 'Nomda kamida bitta harf yoki raqam boʻlsin.', { kb: [CANCEL] });
   await setSession(userId, 'add_type', { ...data, title: clean });
+  const cards = await matchReady(clean);
+  if (cards.length) return offerReady(chatId, cards);
+  return askType(chatId, userId, clean);
+}
+export async function askType(chatId, userId, clean) {
   const rows = await inboxRows(userId);
   const n = rows.length;
   const same = sameFilm(rows);
   return send(chatId, `<b>${esc(clean)}</b>\n${n > 1 ? `${n} ta video${same ? `, har xil sifatda: ${byLevel(rows)}. Bitta kinoniki boʻlsa, <b>Kino</b> ni tanlang` : ''}. ` : ''}Turi qaysi?`, { kb: typeKb(n > 1 && !same) });
 }
 
-export async function gotType(chatId, userId, choice, data, msgId) {
+// Tayyor posti bor media: turi soʻralmaydi, hamma maʼlumoti kartadan olinadi
+export async function gotReadyCard(chatId, userId, id, data, msgId) {
+  const card = await getReady(id);
+  if (!card || card.title_id) return null;
+  const rows = await inboxRows(userId);
+  return gotType(chatId, userId, `${card.type}${rows.length > 1 && !sameFilm(rows) ? 's' : ''}`, { ...data, title: card.name }, msgId, card);
+}
+export async function gotType(chatId, userId, choice, data, msgId, card = null) {
   if (!Object.hasOwn(CHOICES, choice)) return null;
-  const [type, multi] = CHOICES[choice];
+  const [type, multi, , parts = 0] = CHOICES[choice];
   // Ikki marta bosilsa, ikkinchi nusxa yaratilmasin: sessiyani olgan soʻrov davom etadi
   const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'add_type'", { ':u': userId });
   if (!own.rowsAffected) return null;
@@ -113,14 +127,15 @@ export async function gotType(chatId, userId, choice, data, msgId) {
   }
   const first = same ? pick(rows.map((x) => ({ ...x, q: lv(x.px) })), 2) : rows[0];
   const res = await db.run(
-    `INSERT INTO titles (type, multi, name, search, kind, file_id, cover, poster, px, created_at, pending)
-     VALUES (:t, :m, :n, :s, :k, :f, :v, :p, :px, :now, 1) RETURNING id`,
-    { ':t': type, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind,
+    `INSERT INTO titles (type, multi, name, search, kind, file_id, cover, poster, px, parts, created_at, pending)
+     VALUES (:t, :m, :n, :s, :k, :f, :v, :p, :px, :parts, :now, 1) RETURNING id`,
+    { ':t': type, ':parts': parts, ':m': multi ? 1 : 0, ':n': data.title, ':s': norm(data.title), ':k': multi ? null : first.kind,
       ':f': multi ? null : first.file_id, ':v': multi ? null : first.cover,
       // Videoning muqovasi boʻlsa, u afisha ham boʻladi (keyin almashtirsa boʻladi)
       ':p': rows.find((r) => r.cover)?.cover || null, ':px': multi ? null : first.px, ':now': nowSec() });
   const { id } = res.rows[0];
   await applyMeta(id, parseMeta(first.cap));
+  if (card) await useReady(card, id);
   await logAdmin(userId, 'Media qoʻshdi', `${data.title} (${TYPES[type].one})`);
 
   if (multi) {
@@ -146,12 +161,12 @@ export async function askSeries(chatId, userId, data, msgId) {
     await setSession(userId, 'add_name', data);
     return send(chatId, 'Hali serial yoʻq. Nomini yozing, keyin turini “Serial” deb tanlang.', { kb: [CANCEL] });
   }
-  return edit(chatId, msgId, 'Qaysi serial? Tanlang yoki nomini yozib qidiring.', { kb: [...rows.map((r) => [{ t: cut(r.name, 50), d: `a:ser:${r.id}` }]), CANCEL] });
+  return edit(chatId, msgId, 'Qaysi serial yoki kino? Tanlang yoki nomini yozib qidiring.', { kb: [...rows.map((r) => [{ t: cut(r.name, 50), d: `a:ser:${r.id}` }]), CANCEL] });
 }
 
 export async function filterSeries(chatId, text) {
-  const rows = await findTitles(text, { multiOnly: true, limit: 8 });
-  return send(chatId, rows.length ? 'Tanlang:' : 'Bunday serial topilmadi, boshqacha yozib koʻring.', { kb: [...rows.map((r) => [{ t: cut(r.name, 50), d: `a:ser:${r.id}` }]), CANCEL] });
+  const rows = await findTitles(text, { limit: 8 });
+  return send(chatId, rows.length ? 'Tanlang:' : 'Bunday media topilmadi, boshqacha yozib koʻring.', { kb: [...rows.map((r) => [{ t: cut(r.name, 50), d: `a:ser:${r.id}` }]), CANCEL] });
 }
 
 const seasonRows = (titleId) => db.all('SELECT season, count(*) AS n FROM episodes WHERE title_id = :t GROUP BY season ORDER BY season', { ':t': titleId });
@@ -167,6 +182,7 @@ async function settle(chatId, userId, session) {
 export async function askSeason(chatId, userId, titleId, session) {
   const t = await getTitle(titleId);
   if (!t) return null;
+  if (!t.multi || t.parts) return (await pickSeason(chatId, userId, titleId, 1, session)) && t; // kinoda fasl boʻlmaydi
   await settle(chatId, userId, session);
   await setSession(userId, 'pick_season', { titleId });
   const rows = await seasonRows(titleId);
@@ -193,7 +209,7 @@ export async function addSeason(chatId, userId, titleId, session) {
   return pickSeason(chatId, userId, titleId, nextSeason(await seasonRows(titleId)), { step: 'pick_season' });
 }
 
-const epKb = (s) => (s.q ? [[{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]] : [
+const epKb = (s) => (s.q || s.part ? [[{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]] : [
   [{ t: `▶️ ${s.season + 1}-faslga oʻtish`, d: `a:season:${s.season + 1}` }, { t: '🗂 Boshqa fasl', d: `a:ser:${s.titleId}` }],
   [{ t: '✅ Tugatish', d: 'a:epdone', style: 'success' }]]);
 
@@ -201,10 +217,14 @@ const epKb = (s) => (s.q ? [[{ t: '✅ Tugatish', d: 'a:epdone', style: 'success
 export async function startEpisodes(chatId, userId, titleId, season, announce = true, q = 0) {
   const t = await getTitle(titleId);
   if (!t) return null;
-  const data = { titleId, season, name: t.name, ...(q ? { q } : {}) };
+  const part = !t.multi || !!t.parts;
+  const data = { titleId, season, name: t.name, ...(q ? { q } : {}), ...(part ? { part } : {}) };
   await setSession(userId, 'add_ep', data);
-  if (announce) {
-    await send(chatId, `<b>${esc(t.name)}</b>, ${season}-fasl${q ? `, <b>${levelName(q)}</b> sifat` : ''}\n\n${q ? 'Shu sifatdagi q' : 'Q'}ismlarni yuboring, hammasini birdaniga tashlasangiz ham boʻladi. Yuborib boʻlgach <b>Tugatish</b> ni bosing.\n\nRaqamlar yuborilgan tartibda qoʻyiladi. Izohida yoki fayl nomida “5-qism” yoki “S01E05” boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(data) });
+  if (announce && part && !q) {
+    const n = t.multi ? ((await db.get('SELECT max(number) AS n FROM episodes WHERE title_id = :t', { ':t': titleId })).n || 0) + 1 : 2;
+    await send(chatId, `<b>${esc(t.name)}</b>\n\n<b>${n}-qism</b> videosini yuboring. Yana qismlari boʻlsa, tartibi bilan hammasini tashlang. Yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(data) });
+  } else if (announce) {
+    await send(chatId, `<b>${esc(t.name)}</b>${part ? '' : `, ${season}-fasl`}${q ? `, <b>${levelName(q)}</b> sifat` : ''}\n\n${q ? 'Shu sifatdagi q' : 'Q'}ismlarni yuboring, hammasini birdaniga tashlasangiz ham boʻladi. Yuborib boʻlgach <b>Tugatish</b> ni bosing.\n\nRaqamlar yuborilgan tartibda qoʻyiladi. Izohida yoki fayl nomida “5-qism” yoki “S01E05” boʻlsa, raqami oʻshandan olinadi.`, { kb: epKb(data) });
   }
   return data;
 }
@@ -225,6 +245,13 @@ export function ranges(nums) {
   return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
 }
 
+// Bitta videoli kinoga davomi qoʻshilsa: oʻzi 1-qism boʻladi, afishasi va maʼlumotlari umumiy qoladi
+export const toParts = (id) => db.batch([
+  ['INSERT INTO episodes (title_id, season, number, kind, file_id, cover, storage_msg_id, src_msg_id, px, auto) SELECT id, 1, 1, kind, file_id, cover, storage_msg_id, 0, px, 0 FROM titles WHERE id = :t AND multi = 0', { ':t': id }],
+  ['UPDATE extra_files SET ep_id = (SELECT id FROM episodes WHERE title_id = :t AND season = 1 AND number = 1) WHERE title_id = :t AND ep_id = 0', { ':t': id }],
+  ['UPDATE titles SET multi = 1, parts = 1, kind = NULL, file_id = NULL, cover = NULL, storage_msg_id = NULL, px = NULL WHERE id = :t AND multi = 0', { ':t': id }],
+]);
+
 // Qutidagi videolarni serialga qoʻshadi: hammasi bitta soʻrovda.
 export async function processInbox(chatId, userId, s, prefix = '') {
   const rows = await inboxRows(userId);
@@ -233,6 +260,11 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     if (prefix) await send(chatId, `${prefix}Qismlarni yuboring. Yuborib boʻlgach <b>Tugatish</b> ni bosing.`, { kb: epKb(s) });
     return 0;
   }
+  const owner = await getTitle(s.titleId);
+  if (!owner) { await clearInbox(userId); return 0; }
+  if (!owner.multi) await toParts(owner.id);
+  const label = s.part ? '' : `${s.season}-fasl`;
+  const what = [label, s.q ? `${levelName(s.q)} sifat` : ''].filter(Boolean).join(', ');
   const args = { ':t': s.titleId, ':s': s.season };
   const eps = await db.all(`SELECT number, px, (SELECT group_concat(q) FROM extra_files x WHERE x.title_id = :t AND x.ep_id = episodes.id) AS more
     FROM episodes WHERE title_id = :t AND season = :s ORDER BY number`, args);
@@ -271,7 +303,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
   // Tugatishda sifati shu qismlar uchun soʻraladi
   s.nums = [...new Set([...(s.nums || []), ...mains.map((p) => p.n)])];
   await db.run("UPDATE sessions SET data = json_set(data, '$.nums', json(:n)) WHERE user_id = :u AND step = 'add_ep' AND json_extract(data, '$.titleId') = :t AND json_extract(data, '$.season') = :s", { ...args, ':n': JSON.stringify(s.nums), ':u': userId });
-  await logAdmin(userId, 'Qism yukladi', `${(await getTitle(s.titleId))?.name}: ${s.season}-fasl${s.q ? `, ${levelName(s.q)} sifat` : ''}, ${rows.length} ta qism (${ranges(new Set(plan.map((p) => p.n)))})`);
+  await logAdmin(userId, 'Qism yukladi', `${owner.name}: ${what ? `${what}, ` : ''}${rows.length} ta qism (${ranges(new Set(plan.map((p) => p.n)))})`);
   // Zaxira kanalga nusxa fon vazifasida, 10 tadan
   if (await storageId()) {
     const ids = (await db.all('SELECT id FROM episodes WHERE title_id = :t AND season = :s AND storage_msg_id IS NULL AND src_chat_id IS NULL ORDER BY number', args)).map((r) => r.id);
@@ -279,7 +311,7 @@ export async function processInbox(chatId, userId, s, prefix = '') {
     const more = extras.length ? (await db.all('SELECT x.id FROM extra_files x JOIN episodes e ON e.id = x.ep_id WHERE x.title_id = :t AND e.season = :s AND x.storage_msg_id IS NULL ORDER BY e.number', args)).map((r) => r.id) : [];
     if (more.length) await tasks.enqueue('backupEpisodes', { chat: chatId, ids: more, extra: true });
   }
-  await send(chatId, `${prefix}✅ ${s.season}-fasl${s.q ? `, ${levelName(s.q)} sifat` : ''}: ${rows.length} ta qism saqlandi (${ranges(new Set(plan.map((p) => p.n)))}).${!s.q && extras.length ? `\n🎞 Shulardan ${extras.length} tasi bor qismlarning boshqa sifati boʻlib qoʻshildi.` : ''}\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s) });
+  await send(chatId, `${prefix}✅ ${what ? `${what}: ` : ''}${rows.length} ta qism saqlandi (${ranges(new Set(plan.map((p) => p.n)))}).${!s.q && extras.length ? `\n🎞 Shulardan ${extras.length} tasi bor qismlarning boshqa sifati boʻlib qoʻshildi.` : ''}\n\nYana yuborsangiz, davomiga qoʻshiladi.`, { kb: epKb(s) });
   return rows.length;
 }
 
@@ -289,12 +321,12 @@ export async function backupEpisodes({ chat, ids, extra = false }) {
   const now = ids.slice(0, 10);
   for (const id of now) {
     const ep = await db.get(extra
-      ? 'SELECT x.id, x.title_id, x.src_msg_id, x.q, e.season, e.number, t.name FROM extra_files x JOIN episodes e ON e.id = x.ep_id JOIN titles t ON t.id = x.title_id WHERE x.id = :id AND x.storage_msg_id IS NULL'
-      : 'SELECT e.*, t.name FROM episodes e JOIN titles t ON t.id = e.title_id WHERE e.id = :id AND e.storage_msg_id IS NULL', { ':id': id });
+      ? 'SELECT x.id, x.title_id, x.src_msg_id, x.q, e.season, e.number, t.name, t.parts FROM extra_files x JOIN episodes e ON e.id = x.ep_id JOIN titles t ON t.id = x.title_id WHERE x.id = :id AND x.storage_msg_id IS NULL'
+      : 'SELECT e.*, t.name, t.parts FROM episodes e JOIN titles t ON t.id = e.title_id WHERE e.id = :id AND e.storage_msg_id IS NULL', { ':id': id });
     if (!ep) continue;
     let copy = 0; // 0 = nusxa olinmadi, qayta urinilmaydi
     try {
-      copy = (await api.copyMessage({ chat_id: to, from_chat_id: chat, message_id: ep.src_msg_id, caption: `#${codeOf(ep.title_id)} ${ep.name}, ${ep.season}-fasl ${ep.number}-qism${extra ? `, ${levelName(ep.q)}` : ''}` })).message_id;
+      copy = (await api.copyMessage({ chat_id: to, from_chat_id: chat, message_id: ep.src_msg_id, caption: `#${codeOf(ep.title_id)} ${ep.name}, ${ep.parts ? '' : `${ep.season}-fasl `}${ep.number}-qism${extra ? `, ${levelName(ep.q)}` : ''}` })).message_id;
     } catch (e) {
       console.warn('backupEpisodes', id, e?.description || e);
     }
@@ -349,7 +381,7 @@ export async function showManage(chatId, id, msgId = null, prefix = '') {
     kb: [
       t.pending && !need.length ? [{ t: '✅ Tasdiqlash va botga joylash', d: `a:okt:${id}`, style: 'success' }] : [],
       [{ t: '✏️ Nomi', d: `a:name:${id}` }, { t: '📝 Maʼlumotlar', d: `a:meta:${id}` }, { t: '📖 Tavsif', d: `a:dsc:${id}` }],
-      t.multi ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [],
+      t.multi && !t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Fasl qoʻshish', d: `a:sadd:${id}` }] : [{ t: `➕ ${t.multi ? 'Qism' : 'Davomini (2-qism)'} qoʻshish`, d: `a:pa:${id}` }],
       t.multi ? [{ t: '➖ Qismni oʻchirish', d: `a:epdel:${id}` }] : [],
       [{ t: t.poster ? '🖼 Afishani almashtirish' : '🖼 Afisha qoʻshish', d: `a:pst:${id}` }, ...(t.poster ? [{ t: '🗑 Afishani olib tashlash', d: `a:psx:${id}` }] : [])],
       t.multi && !n ? [] : [{ t: '🎞 Sifat qoʻshish', d: `a:qm:${id}` }],
@@ -396,6 +428,7 @@ async function applyMeta(id, meta) {
 }
 export const setMeta = (id, text) => applyMeta(id, parseMeta(text));
 export async function deleteTitle(id) {
+  await db.run('UPDATE ready SET title_id = NULL WHERE title_id = :id', { ':id': id }); // tayyor posti yana kutadi
   await db.batch([['episodes', 'title_id'], ['extra_files', 'title_id'], ['favorites', 'title_id'], ['views', 'title_id'], ['titles', 'id']]
     .map(([tbl, col]) => [`DELETE FROM ${tbl} WHERE ${col} = :id`, { ':id': id }]));
 }
@@ -406,7 +439,7 @@ export async function deleteEpisode(titleId, text) {
   const [season, number] = n.length === 2 ? n : [1, n[0]];
   const r = await db.run('DELETE FROM episodes WHERE title_id = :t AND season = :s AND number = :n', { ':t': titleId, ':s': season, ':n': number });
   if (r.rowsAffected) await db.run('DELETE FROM extra_files WHERE title_id = :t AND ep_id > 0 AND ep_id NOT IN (SELECT id FROM episodes WHERE title_id = :t)', { ':t': titleId });
-  return r.rowsAffected ? `${season}-fasl, ${number}-qism oʻchirildi ✅` : null;
+  return r.rowsAffected ? `${(await getTitle(titleId))?.parts ? '' : `${season}-fasl, `}${number}-qism oʻchirildi ✅` : null;
 }
 
 // ---------- Kanalga post ----------

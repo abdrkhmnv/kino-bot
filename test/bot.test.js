@@ -60,7 +60,7 @@ async function addFilm(name, type = 'kino', file = `f-${name}`) {
 // Media qoʻshilishi bilan tasdiqlangan hisoblanadi, tasdiqlashning oʻzi alohida testlarda (needOk) tekshiriladi
 const AUTO_OK = 'CREATE TRIGGER auto_ok AFTER INSERT ON titles WHEN NEW.pending = 1 BEGIN UPDATE titles SET pending = 0, ok_at = NEW.created_at WHERE id = NEW.id; END';
 const needOk = () => db.run('DROP TRIGGER auto_ok');
-beforeEach(async () => { await reset(); await db.run(AUTO_OK); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; askQ = false; });
+beforeEach(async () => { await reset(); await db.run(AUTO_OK); await db.run('DELETE FROM ready'); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')"); errors.length = 0; askQ = false; });
 // Avtopost: egasining chatida tayyorlanib uzatiladi (premium emoji saqlanadi), kanalga nusxa yoki toʻgʻridan-toʻgʻri post ketmaydi
 const channelPosts = (ch = -500) => {
   assert.equal(of('sendPhoto').filter((p) => p.chat_id === ch).length + of('copyMessage').filter((p) => p.chat_id === ch).length, 0);
@@ -1063,7 +1063,7 @@ test('qidiruv: asl nom, xato imlo, AI taxmini, boshqa nomlarni toʻldirish', asy
   assert.equal((await db.get('SELECT alt_by FROM titles WHERE id = 2')).alt_by, 1);
   await tap(USER, 'a:alt:2'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   // Serial tanlashda ham ishlaydi
-  await say(OWNER, video('Z1')); await tap(OWNER, btn('Mavjud serialga')); await say(OWNER, 'skuid game'); btn('Kalmar oʻyini');
+  await say(OWNER, video('Z1')); await tap(OWNER, btn('Mavjud mediaga')); await say(OWNER, 'skuid game'); btn('Kalmar oʻyini');
   clean();
 });
 
@@ -1264,13 +1264,13 @@ test('sifat: kino uch xil sifatda, foydalanuvchi almashtiradi, bitta sifatda tug
   await say(OWNER, v('K720', 1280, 536)); await say(OWNER, 'Pingvin'); await tap(OWNER, 'a:type:kino');
   assert.match(texts(), /Sifati qaysi\?[\s\S]*720p, shuning uchun <b>Standart/); assert.deepEqual(buttons().map((b) => b.text), ['Yuqori (1080p)', '◆ Standart (720p)', 'Past (480p)']);
   await say(OWNER, 'nimadir'); assert.match(texts(), /tugmalardan tanlang/);
-  await tap(OWNER, 'a:ql:2'); assert.match(texts(), /Standart \(720p\)<\/b>\n\n<b>Yana boshqa sifatdagisini yuklaysizmi/); assert.ok(!buttons().some((b) => /Ha: Standart/.test(b.text))); btn('Yoʻq, tugatdim');
+  await tap(OWNER, 'a:ql:2'); assert.match(texts(), /Standart \(720p\)<\/b>\n\n<b>Yana boshqa sifatdagisini yoki keyingi qismini yuklaysizmi/); assert.ok(!buttons().some((b) => /Ha: Standart/.test(b.text))); btn('Yoʻq, tugatdim');
   await tap(OWNER, 'a:ql:2'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/);
   await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].video, 'K720'); assert.ok(!buttons().some((b) => /^qs:/.test(b.callback_data)), 'bitta sifat: tugma yoʻq');
   await tap(OWNER, 'a:qa:1:0:3'); assert.match(texts(), /Yuqori \(1080p\)<\/b> sifatdagi videoni yuboring/); await say(OWNER, 'matn'); assert.match(texts(), /videoni yuboring/); await say(OWNER, v('K1080', 1920, 800));
   assert.match(texts(), /Saqlandi ✅[\s\S]*Yuqori \(1080p\)[\s\S]*Standart/); assert.equal((await db.get('SELECT count(*) AS n FROM titles')).n, 1);
   await tap(OWNER, btn('Ha: Past')); await say(OWNER, v('KBAD', 1920, 1080)); assert.match(texts(), /⚠️ Bu videoning oʻlchami 1080p, lekin <b>Past/); assert.match(texts(), /Uchala sifati ham bor/); await tap(OWNER, btn('🗑 Past')); assert.match(texts(), /olib tashlandi/);
-  await tap(OWNER, btn('Ha: Past')); await say(OWNER, v('K480', 854, 480)); await tap(OWNER, btn('Tugatdim')); assert.match(texts(), /Sifati:<\/b> 1080p, 720p, 480p/);
+  await tap(OWNER, btn('Ha: Past')); await say(OWNER, v('K480', 854, 480)); await tap(OWNER, btn('tugatdim')); assert.match(texts(), /Sifati:<\/b> 1080p, 720p, 480p/);
   // Foydalanuvchi: avval Standart, almashtirsa shu xabarning oʻzida; tanlovi eslab qolinadi
   await tap(USER, 't:1'); assert.equal(of('sendVideo')[0].video, 'K720'); assert.deepEqual(of('sendVideo')[0].reply_markup.inline_keyboard[0].map((b) => b.text), ['Yuqori', '◆ Standart', 'Past']);
   await tap(USER, 'qs:t:1:1'); const m = of('editMessageMedia')[0]; assert.equal(m.media.media, 'K480'); assert.equal(m.media.type, 'video'); assert.match(m.media.caption, /Pingvin/); assert.deepEqual(m.reply_markup.inline_keyboard[0].map((b) => b.text), ['Yuqori', 'Standart', '◆ Past']); assert.equal(of('sendVideo').length, 0);
@@ -1309,5 +1309,48 @@ test('sifat: serial qismlari, yetishmagani, eski media, zaxira', async () => {
   // Zaxira va tiklash
   await setSetting('storage', { id: -7, title: 'Z' }); await tap(OWNER, 'a:bkp'); const bytes = of('sendDocument')[0].document.bytes; await db.run('DELETE FROM extra_files'); world.files.set('BK', bytes); await tap(OWNER, 'a:rst'); await say(OWNER, { document: { file_id: 'BK', file_name: 'a.json' } }); assert.equal((await db.get('SELECT count(*) AS n FROM extra_files')).n, 3);
   await tap(OWNER, 'a:epdel:1'); await say(OWNER, '1-fasl 1-qism'); assert.equal((await db.get('SELECT count(*) AS n FROM extra_files')).n, 2);
+  clean();
+});
+
+test('tayyor postlar: fonda toʻladi, yuklashda taklif qilinadi, tasdiqdan keyin kanalga chiqadi', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 7, 0, 0) }); const later = (sec) => t.mock.timers.setTime(Date.now() + sec * 1000);
+  await reset(); const all = await db.all('SELECT type, descr, search, okey FROM ready'); assert.equal(all.length, 175); assert.equal(all.filter((x) => x.type === 'mult').length, 75); assert.ok(all.every((x) => x.search && x.okey && (x.descr || '').length <= 350));
+  await db.run("DELETE FROM ready WHERE okey NOT IN ('dune part two', 'the odyssey', 'moana', 'moana 2', 'nobody')"); await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')");
+  world.secrets = { OMDB_KEY: 'k' }; const film = (Title, Year, Genre, x = {}) => ({ Response: 'True', Title, Year: String(Year), Genre, Country: 'United States', imdbRating: '8.4', imdbID: `tt00${Year}00`, Poster: `https://m.media-amazon.com/images/M/${Title.length}._V1_SX300.jpg`, Plot: 'A long plot about the story.', ...x });
+  const omdb = { 'dune: part two|2024': film('Dune: Part Two', 2024, 'Action, Adventure, Sci-Fi'), 'the odyssey|2026': film('The Odyssey', 2026, 'Action'), 'moana|2026': film('Moana', 2026, 'Adventure'), 'moana 2|2024': film('Moana 2', 2024, 'Animation'), 'nobody|2025': film('Nobody', 2025, 'Action') };
+  world.http = (url) => { if (!/omdbapi/.test(url)) return { ok: true, status: 200, json: async () => ({}) }; const q = new URL(url).searchParams; const hit = q.get('i') ? Object.values(omdb).find((x) => x.imdbID === q.get('i')) : omdb[`${(q.get('t') || '').toLowerCase()}|${q.get('y')}`]; return { ok: true, status: 200, json: async () => hit || { Response: 'False' } }; };
+  world.ai = () => ({ choices: [{ message: { content: 'Urushdan qaytayotgan shoh uyiga yetib olish uchun dengizda uzoq va xavfli yoʻl bosadi.' } }] });
+  const fill = async () => { for (let i = 0; i < 40; i++) { const l = queue.splice(0).filter((j) => j.name === 'autopost'); if (!l.length) { await watchdog(); if (!queue.some((j) => j.input.ready)) break; continue; } for (const j of l) await postTask(j.input); later(3); } };
+  await say(OWNER, '/start'); await fill(); for (let i = 0; i < 3; i++) { later(400); await kv.delete('ready:alive'); await fill(); } errors.length = 0; // topilmaganiga uch marta uriniladi
+  const row = async (k) => db.get('SELECT * FROM ready WHERE okey = :k', { ':k': k });
+  const dune = await row('dune part two'); assert.deepEqual([dune.st, dune.genre, dune.country, dune.imdb], [2, 'jangari, sarguzasht, ilmiy fantastika', 'AQSH', '8.4']); assert.match(dune.poster, /^tg-https.*_V1_SX1000\.jpg$/); assert.match(dune.descr, /Pol Atreydes/, 'yozilgan tavsif almashtirilmaydi');
+  assert.match((await row('the odyssey')).descr, /Urushdan qaytayotgan/); const nob = await row('nobody'); assert.deepEqual([nob.st, nob.poster], [2, null], 'multfilm oʻrniga jonli film olinmaydi');
+  // Boʻlim
+  await say(OWNER, '/admin'); await tap(OWNER, btn('Tayyor postlar')); assert.match(texts(), /post tayyor, video kutilmoqda: <b>3<\/b>/); await tap(OWNER, btn('Multfilmlar (2)')); assert.match(texts(), /afishasi yoki tavsifi yoʻq: <b>1/); await tap(OWNER, btn('Hech kim')); btn('Yetishmaydi: afisha'); btn('Qayta qidirish');
+  await tap(OWNER, btn('Afisha')); await say(OWNER, { photo: [{ file_id: 'QOL' }] }); assert.equal(of('sendPhoto')[0].photo, 'QOL'); await tap(OWNER, `a:rde:${nob.id}:name`); await say(OWNER, 'Hech kimman'); assert.match(texts(), /<b>Hech kimman<\/b>[\s\S]*IMDb|<b>Hech kimman/);
+  // Yuklash: oʻzbekcha nomi bilan ham, asl nomi bilan ham topiladi
+  await setSetting('post', { id: -500, title: 'CineGo' }); await setSetting('autopost', { on: true, since: Math.floor(Date.now() / 1000) - 5 }); await kv.set('ap:next', 9e9); queue.length = 0; askQ = true;
+  await say(OWNER, { video: { file_id: 'V', width: 1920, height: 800, cover: [{ file_id: 'KADR' }] }, caption: 'Sifati: 4K' }); await say(OWNER, 'dyuna ikkinchi qism'); const offer = of('sendPhoto')[0]; assert.equal(offer.photo, dune.poster); assert.match(offer.caption, /Tayyor posti bor[\s\S]*Dune: Part Two, 2024/);
+  await tap(OWNER, btn('Ha, shu')); assert.match(texts(), /Sifati qaysi/); await tap(OWNER, 'a:ql:3'); await tap(OWNER, btn('tugatdim')); const x = await db.get('SELECT * FROM titles'); assert.deepEqual([x.name, x.type, x.multi, x.year, x.imdb, x.quality, x.poster, x.pending], ['Dyuna: Ikkinchi qism', 'kino', 0, '2024', '8.4', '4K', dune.poster, 1]);
+  calls.length = 0; for (const j of queue.splice(0).filter((y) => y.input.prep)) await postTask(j.input); assert.equal(of('sendPhoto')[0].photo, dune.poster, 'post koʻrinishi'); await tap(OWNER, btn('Tasdiqlash va botga')); later(62); calls.length = 0; for (const j of queue.splice(0)) if (j.name === 'autopost') await postTask(j.input); for (const j of queue.splice(0)) if (j.input.id) await postTask(j.input); assert.equal(channelPosts().length, 1); assert.match(channelPosts()[0].caption, /Dyuna: Ikkinchi qism[\s\S]*8\.4\/10[\s\S]*Pol Atreydes/);
+  await tap(OWNER, `a:rdy:${dune.id}`); assert.ok(of('answerCallbackQuery')[0].text); await say(OWNER, { video: { file_id: 'V2', width: 1920, height: 800 } }); await say(OWNER, 'Dune: Part Two'); assert.match(texts(), /Turi qaysi/, 'ishlatilgan post qayta taklif qilinmaydi');
+  await tap(OWNER, 'a:cancel'); await say(OWNER, { video: { file_id: 'V3', width: 1920, height: 800 } }); await say(OWNER, 'Moana'); assert.match(texts(), /Moana \(film\)|Qaysi biri/); await tap(OWNER, btn('boshqa media')); assert.match(texts(), /<b>Moana<\/b>\nTuri qaysi/); await tap(OWNER, 'a:cancel');
+  await tap(OWNER, 'a:delok:1'); assert.equal((await row('dune part two')).title_id, null, 'oʻchirilsa, posti yana kutadi');
+  await tap(USER, `a:rdc:${dune.id}`); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  world.secrets = null; assert.deepEqual(errors, []);
+});
+
+test('qismli kino: ikkinchi qism soʻraladi, faslsiz koʻrinadi, sifatlari alohida', async () => {
+  askQ = true; const v = (id, w, cap) => ({ video: { file_id: id, width: w, height: Math.round(w / 2.4) }, caption: cap }); await say(USER, '/start');
+  await say(OWNER, v('P1', 1280)); await say(OWNER, 'Pingvinlar'); await tap(OWNER, 'a:type:kino'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, btn('Ha: Yuqori')); await say(OWNER, v('P1HD', 1920)); assert.match(texts(), /keyingi qismini yuklaysizmi/);
+  await tap(OWNER, btn('2-qismini qoʻshish')); assert.match(texts(), /<b>2-qism<\/b> videosini yuboring/); assert.equal((await db.get('SELECT multi FROM titles')).multi, 0, 'video kelmaguncha oʻzgarmaydi');
+  await say(OWNER, v('P2', 1280)); await tap(OWNER, 'a:epdone'); assert.doesNotMatch(texts(), /fasl/); assert.match(texts(), /Sifati qaysi/); await tap(OWNER, 'a:ql:2'); assert.match(texts(), /Yuqori \(1080p\)<\/b>: 1 ta qism, yoʻq: 2[\s\S]*Standart \(720p\)<\/b>: 2 ta qism/); btn('3-qismini qoʻshish'); await tap(OWNER, btn('tugatdim'));
+  assert.deepEqual({ ...(await db.get('SELECT multi, parts, file_id, type FROM titles')) }, { multi: 1, parts: 1, file_id: null, type: 'kino' }); assert.deepEqual((await db.all('SELECT season, number, file_id FROM episodes ORDER BY number')).map((e) => `${e.season}${e.number}${e.file_id}`), ['11P1', '12P2']);
+  await tap(USER, 't:1'); assert.doesNotMatch(texts(), /fasl/); assert.match(texts(), /2 qism/); await tap(USER, btn('1-qism')); assert.equal(of('sendVideo')[0].video, 'P1'); assert.match(of('sendVideo')[0].caption, /🎞 1-qism/); assert.ok(!buttons().some((b) => /Fasllar/.test(b.text))); btn('Yuqori'); await tap(USER, 'e:2'); assert.equal(of('sendVideo')[0].video, 'P2');
+  await say(USER, 'Kinolar'); assert.match(texts(), /Pingvinlar/); await tap(OWNER, 'a:m:1'); assert.ok(!buttons().some((b) => /Fasl qoʻshish/.test(b.text))); await tap(OWNER, btn('Qism qoʻshish')); assert.match(texts(), /3-qism/); await tap(OWNER, 'a:epdone');
+  await tap(OWNER, 'a:epdel:1'); assert.match(texts(), /2-qism/); await say(OWNER, '2-qism'); assert.match(texts(), /^2-qism oʻchirildi/);
+  // Bir nechta qism birdaniga va mavjud kinoga davomini qoʻshish
+  await say(OWNER, v('Q1', 1280)); await say(OWNER, v('Q2', 1280)); await say(OWNER, 'Uch oʻq'); await tap(OWNER, btn('Qismli kino')); await tap(OWNER, 'a:epdone'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, btn('tugatdim')); assert.deepEqual({ ...(await db.get('SELECT parts, type FROM titles WHERE id = 2')) }, { parts: 1, type: 'kino' });
+  await say(OWNER, v('R1', 1280)); await say(OWNER, 'Yolgʻiz'); await tap(OWNER, 'a:type:kino'); await tap(OWNER, 'a:ql:2'); await tap(OWNER, btn('tugatdim')); await say(OWNER, v('R2', 1280)); await tap(OWNER, btn('Mavjud mediaga')); await say(OWNER, 'Yolgʻiz'); await tap(OWNER, btn('Yolgʻiz')); await tap(OWNER, 'a:epdone'); assert.equal((await db.get('SELECT count(*) AS n FROM episodes WHERE title_id = 3')).n, 2);
   clean();
 });

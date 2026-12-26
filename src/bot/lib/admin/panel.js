@@ -19,7 +19,7 @@ export async function showPanel(chatId, userId, msgId = null) {
     [{ t: '📣 Broadcast', d: 'a:bc' }, { t: '🔗 Majburiy obuna', d: 'a:ch' }],
     [{ t: '✨ Emojilar', d: 'a:em' }, { t: '🙋 Soʻrovlar', d: 'a:rq' }],
     [{ t: '📥 Kanaldan yuklash', d: 'a:im' }, { t: '🤖 AI yordamchi', d: 'a:ai' }],
-    [{ t: '📢 Avtopost', d: 'a:ap' }],
+    [{ t: '📢 Avtopost', d: 'a:ap' }, { t: '🗃 Tayyor postlar', d: 'a:rd:kino:1' }],
     [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }, { t: '🎨 CineGo toʻplami', d: 'a:br' }],
     [{ t: '👥 Adminlar', d: 'a:ad' }, { t: '⚙️ Sozlamalar', d: 'a:set' }],
     [closed ? { t: '🔓 Botni ochish', d: 'a:open', style: 'success' } : { t: '🔒 Botni yopish', d: 'a:lock' }],

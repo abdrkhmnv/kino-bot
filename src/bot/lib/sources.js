@@ -113,3 +113,28 @@ export async function imdbRating(q, key) {
 }
 // Janr va yil (faqat seriallar)
 export const showInfo = (q) => tvmaze({ ...q, imdb: imdbId(q.original) });
+
+// OMDb dan film: afisha, baho, janr, davlat, qisqa syujet. Nomi va yili (±1) mos kelmasa, olinmaydi.
+// animation: true multfilm, false jonli film, null farqi yoʻq
+export async function omdbFind({ id = null, original = '', year = null, film = true, animation = null }, key) {
+  const ask = async (p) => { const r = await get(`https://www.omdbapi.com/?${new URLSearchParams({ apikey: key, plot: 'full', ...p })}`); return r?.Response === 'True' ? r : null; };
+  const type = film ? 'movie' : 'series';
+  const near = (y) => !year || Math.abs((Number(String(y).slice(0, 4)) || 0) - year) <= 1;
+  const fit = (r) => r && near(r.Year) && (norm(r.Title) === norm(original) || (same(r.Title, original) && same(original, r.Title)))
+    && (animation === null || (animation ? /Animation|Family/.test(r.Genre || '') : !/Animation/.test(r.Genre || '')));
+  let r = null;
+  if (id || imdbId(original)) r = await ask({ i: id || imdbId(original) });
+  else {
+    for (const y of year ? [year, year - 1, year + 1] : [null]) { const x = await ask({ t: original, type, ...(y ? { y: String(y) } : {}) }); if (fit(x)) { r = x; break; } }
+    if (!r) {
+      const list = (await ask({ s: original, type, ...(year ? { y: String(year) } : {}) }))?.Search || [];
+      for (const c of list.filter((x) => norm(x.Title) === norm(original) && near(x.Year)).slice(0, 3)) { const x = await ask({ i: c.imdbID }); if (fit(x)) { r = x; break; } }
+    }
+  }
+  if (!r) return null;
+  const val = (v) => (v && v !== 'N/A' ? v : null);
+  return {
+    id: r.imdbID, poster: /^https:/.test(r.Poster || '') ? r.Poster : null, rating: /^\d+(\.\d+)?$/.test(r.imdbRating || '') ? r.imdbRating : null,
+    genres: (val(r.Genre) || '').split(', ').filter(Boolean), country: (val(r.Country) || '').split(', ')[0] || null, plot: val(r.Plot),
+  };
+}

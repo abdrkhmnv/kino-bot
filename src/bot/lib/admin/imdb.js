@@ -12,7 +12,7 @@ const NAMED = "original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80
 
 export async function fillOne(id) {
   if (!hasKey() || !(await kv.add(`imdb:try:${id}`, nowSec(), { ttl: 7 * 86400 }))) return;
-  const t = await db.get(`SELECT t.multi, t.year, t.imdb, t.type, a.original, a.year AS y, a.source FROM titles t JOIN ai_items a ON a.title_id = t.id AND ${NAMED.replace(/(original|status|ok|sure)(?= )/g, 'a.$1')} WHERE t.id = :t`, { ':t': id });
+  const t = await db.get(`SELECT t.multi * (1 - t.parts) AS multi, t.year, t.imdb, t.type, a.original, a.year AS y, a.source FROM titles t JOIN ai_items a ON a.title_id = t.id AND ${NAMED.replace(/(original|status|ok|sure)(?= )/g, 'a.$1')} WHERE t.id = :t`, { ':t': id });
   if (!t || t.imdb) return;
   try {
     const r = await imdbRating({ original: t.original, year: t.y || Number(t.year) || null, film: !t.multi, kind: t.type, source: t.source }, secret('OMDB_KEY'));

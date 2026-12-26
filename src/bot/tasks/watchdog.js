@@ -4,6 +4,7 @@ import { resumeBrand } from '../lib/admin/brand.js';
 import { resumeAi } from '../lib/admin/ai.js';
 import { fillImdb } from '../lib/admin/imdb.js';
 import { tickAutopost } from '../lib/admin/autopost.js';
+import { resumeReady } from '../lib/admin/ready.js';
 import { resumeAlt } from '../lib/admin/altNames.js';
 import { resumeImports } from '../lib/admin/importer.js';
 import { flushStaleInboxes } from '../lib/admin/media.js';
@@ -18,4 +19,5 @@ export default async function () {
   await resumeAlt();
   await fillImdb();
   await tickAutopost();
+  await resumeReady();
 }

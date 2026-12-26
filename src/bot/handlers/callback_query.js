@@ -19,6 +19,7 @@ import { askAlt } from '../lib/admin/altNames.js';
 import { BACK, CANCEL, closeRequest, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
+import * as ready from '../lib/admin/ready.js';
 import * as quality from '../lib/admin/quality.js';
 import * as brand from '../lib/admin/brand.js';
 import * as ai from '../lib/admin/ai.js';
@@ -60,6 +61,13 @@ async function adminAction(q, args, answer) {
     case 'guess': { const d = need('add_name'); return d ? media.gotName(chatId, userId, d.guess, d) : answer(OLD, true); }
     case 'toser': { const d = need('add_name'); return d ? media.askSeries(chatId, userId, d, msgId) : answer(OLD, true); }
     case 'type': { const d = need('add_type'); return d ? media.gotType(chatId, userId, a, d, msgId) : answer(OLD, true); }
+    case 'pa': return (await media.askSeason(chatId, userId, id, s)) || answer('Media topilmadi.', true);
+    case 'rdy': { const d = need('add_type'); return d ? (await media.gotReadyCard(chatId, userId, id, d, msgId)) || answer('Bu post allaqachon ishlatilgan.', true) : answer(OLD, true); }
+    case 'rdno': { const d = need('add_type'); return d ? media.askType(chatId, userId, d.title) : answer(OLD, true); }
+    case 'rd': await clearSession(userId); return ready.showReady(chatId, a, Number(args[2]) || 1, q.message.photo ? null : msgId);
+    case 'rdc': return (await ready.showReadyCard(chatId, id)) || answer('Topilmadi.', true);
+    case 'rde': return (await ready.askReady(chatId, userId, id, args[2])) || answer('Topilmadi.', true);
+    case 'rdr': return answer(await ready.retryReady(id) ? 'Qayta qidirilyapti, bir daqiqadan keyin koʻring.' : 'Hozir ham qidirilyapti.', true);
     case 'ser': return (await media.askSeason(chatId, userId, id, s)) || answer('Serial topilmadi.', true);
     case 'se': return (await media.pickSeason(chatId, userId, id, Number(args[2]), s)) || answer('Serial topilmadi.', true);
     case 'sadd': return (await media.addSeason(chatId, userId, id, s)) || answer('Serial topilmadi.', true);
@@ -78,7 +86,7 @@ async function adminAction(q, args, answer) {
       await setSession(userId, 'meta', { id });
       return send(chatId, `📝 <b>${esc(t.name)}</b>: maʼlumotlar\n\nQuyidagi andozani bosib nusxalang, toʻldiring va yuboring. Keraksiz qatorni oʻchirib tashlang, maydonni tozalash uchun <code>-</code> yozing.\n\n<pre>${esc(metaTemplate(t))}</pre>`, { kb: [CANCEL] });
     }
-    case 'epdel': await setSession(userId, 'epdel', { id }); return send(chatId, 'Qaysi qism oʻchirilsin? Masalan: <code>1-fasl 5-qism</code>', { kb: [CANCEL] });
+    case 'epdel': await setSession(userId, 'epdel', { id }); return send(chatId, `Qaysi qism oʻchirilsin? Masalan: <code>${(await getTitle(id))?.parts ? '2-qism' : '1-fasl 5-qism'}</code>`, { kb: [CANCEL] });
     case 'del': {
       const t = await getTitle(id);
       if (!t) return answer('Allaqachon oʻchirilgan.', true);

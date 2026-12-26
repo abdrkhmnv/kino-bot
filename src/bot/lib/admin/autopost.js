@@ -10,6 +10,7 @@ import { autoDescribe, genresOf, genreUz } from './ai.js';
 import { fillOne, hasKey } from './imdb.js';
 import { BACK, CANCEL } from './panel.js';
 import { showManage, showPending } from './media.js';
+import { autoPoster, finishReady } from './ready.js';
 
 // Avtopost: botdagi serial va animelar kanalga tasodifiy oraliqda, yangi qoʻshilganlari esa yuklab boʻlingach chiqadi.
 // Sozlama 'autopost': { on, gap, since, lang, main }. since: shundan keyin qoʻshilganlar “yangi” hisoblanadi.
@@ -68,7 +69,7 @@ async function enrich(id) {
   const a = await db.get("SELECT original, year FROM ai_items WHERE title_id = :t AND original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80)", { ':t': id });
   t = await getTitle(id);
   if (!t.imdb) await quiet('imdb', () => fillOne(id));
-  if (t.multi && a && (!t.genre || !t.year)) {
+  if (t.multi && !t.parts && a && (!t.genre || !t.year)) {
     await quiet('janr', async () => {
       const i = await showInfo({ original: a.original, year: a.year });
       if (i) await db.run('UPDATE titles SET genre = coalesce(genre, :g), year = coalesce(year, :y) WHERE id = :t', { ':g': genreUz(i.genres) || null, ':y': i.year ? String(i.year) : null, ':t': id });
@@ -85,7 +86,12 @@ async function enrich(id) {
 // ---------- Yangi media: toʻldirish va tasdiqlash ----------
 export async function prepare(id, chat) {
   if (!(await getTitle(id))?.pending) return;
-  await enrich(id);
+  await finishReady(id);
+  let t = await enrich(id);
+  if (!t.poster) { try { await autoPoster(t); } catch (e) { console.error('afisha', String(e?.message || e)); } t = await getTitle(id); }
+  // Tasdiqlashdan oldin: kanalga aynan shunday chiqadi
+  const ch = await getSetting('post');
+  if (chat && t.poster && t.descr && ch) await sendPhoto(chat, t.poster, await postText(t, ch, await conf()), { extra: { disable_notification: true } });
   if (chat) await showManage(chat, id);
 }
 const FULLY = `t.pending = 1 AND t.poster IS NOT NULL AND coalesce(t.descr, '') <> '' AND ${FULL}`;
