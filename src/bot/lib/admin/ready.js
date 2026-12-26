@@ -5,7 +5,7 @@ import { edit, em, remove, send, sendPhoto } from '../tg.js';
 import { clearSession, getSetting, setSession, storageId } from '../store.js';
 import { postText } from '../post.js';
 import { fuzzy } from '../search.js';
-import { lookup, omdbFind } from '../sources.js';
+import { findImdb, lookup, omdbFind } from '../sources.js';
 import { countryUz, genreUz, isQuota, tomorrow, writeDescr } from './ai.js';
 import { BACK, CANCEL } from './panel.js';
 
@@ -31,8 +31,8 @@ export async function autoPoster(t) {
   const key = secret('OMDB_KEY');
   if (t.poster || !key || !(await kv.add(`poster:try:${t.id}`, 1, { ttl: 86400 }))) return;
   const a = await db.get("SELECT original, year FROM ai_items WHERE title_id = :t AND original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80)", { ':t': t.id });
-  const r = a && await omdbFind({ original: a.original, year: a.year || Number(t.year) || null, film: !t.multi || !!t.parts, animation: null }, key);
-  const file = r?.poster && await photoId(r.poster);
+  const r = a && await findImdb({ original: a.original, year: a.year || Number(t.year) || null, film: !t.multi || !!t.parts }, key);
+  const file = /^https:/.test(r?.Poster || '') && await photoId(r.Poster);
   if (file) await db.run('UPDATE titles SET poster = :p WHERE id = :i AND poster IS NULL', { ':p': file, ':i': t.id });
 }
 
@@ -48,7 +48,7 @@ async function step(r) {
     return;
   }
   const film = { year: r.year, film: true, kind: null };
-  const src = (r.imdb_id && await lookup({ ...film, original: r.imdb_id })) || await lookup({ ...film, original: r.orig });
+  const src = (r.imdb_id && await lookup({ ...film, original: r.imdb_id }, secret('OMDB_KEY'))) || await lookup({ ...film, original: r.orig }, secret('OMDB_KEY'));
   const plot = r.imdb_id && secret('OMDB_KEY') ? (await omdbFind({ id: r.imdb_id }, secret('OMDB_KEY')))?.plot : null;
   const text = [plot, src?.text].filter(Boolean).join('\n\n');
   const d = text ? await writeDescr({ film: true, name: r.name, original: r.orig, text }) : null;

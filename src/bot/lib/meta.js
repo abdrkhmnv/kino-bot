@@ -28,6 +28,7 @@ export function parseMeta(text) {
       value = value.replace(/\s*[|/,]\s*(\d{3,4}p|4k|hd|full\s*hd).*$/i, '').trim();
     }
     if (col === 'imdb') value = value.replace(/\s*\/\s*10\b.*$/, '').replace(',', '.');
+    if (!value) continue; // andozada toʻldirilmay qolgan maydonga tegilmaydi
     out[col] = value === '-' ? null : cut(value, col === 'genre' ? 120 : 60);
   }
   return out;
