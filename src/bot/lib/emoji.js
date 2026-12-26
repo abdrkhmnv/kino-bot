@@ -6,12 +6,14 @@ import { EMOJI_SLOTS } from './config.js';
 let slots = {};
 let chars = {};
 let rx = null;
+let longest = []; // uzun belgilar oldin: bitta emoji boshqasining boshi boʻlishi mumkin
 
 export const bare = (c) => String(c).replace(/\uFE0F/g, '');
 export function setEmojis(rows) {
   slots = {}; chars = {};
   for (const r of rows) if (r.slot.startsWith('c:')) chars[bare(r.slot.slice(2))] = r.custom_id; else if (EMOJI_SLOTS[r.slot]) slots[r.slot] = r.custom_id;
   const keys = Object.keys(chars).sort((a, b) => b.length - a.length);
+  longest = keys;
   // \uE000 - joy boʻyicha qoʻyilgan emoji belgisi: u ikkinchi marta almashtirilmaydi
   rx = keys.length ? new RegExp(`\\uE000?(?<!\\u200D)(?:${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\uFE0F?(?!\\u200D)( ?)`, 'gu') : null;
 }
@@ -64,14 +66,14 @@ export function mapButton(b, plain = false) {
   const lead = !b.s ? '' : v && !isPremium(v) ? (v.length > 1 ? `\uE000${v.slice(1)} ` : '') : `${EMOJI_SLOTS[b.s][0]} `;
   const full = lead + b.t;
   if (!rx) return { text: full.replace(/\uE000/g, ''), icon: null };
-  const first = !plain && Object.keys(chars).sort((x, y) => y.length - x.length).find((k) => isPremium(chars[k]) && full.startsWith(k));
+  const first = !plain && longest.find((k) => isPremium(chars[k]) && full.startsWith(k));
   if (first) {
     const rest = full.slice(first.length).replace(/^\uFE0F?\s*/, '');
     const text = rest ? mapPlain(rest) : ALONE[first];
     if (text && !rest.startsWith('\u200D')) return { text, icon: chars[first] };
   }
   // Oxirida turgan emoji ("Keyingi ▶️") premium boʻlsa, belgi boshiga oʻtadi
-  const last = !plain && Object.keys(chars).find((k) => isPremium(chars[k]) && bare(full).endsWith(` ${k}`));
+  const last = !plain && longest.find((k) => isPremium(chars[k]) && bare(full).endsWith(` ${k}`));
   if (last && !/^\p{Extended_Pictographic}/u.test(full)) return { text: mapPlain(full.replace(/\s+\S+$/u, '')), icon: chars[last] };
   const text = mapPlain(full).trim();
   return { text: text || ALONE[bare(full.trim())] || full, icon: null };

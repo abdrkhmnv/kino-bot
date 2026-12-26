@@ -76,6 +76,7 @@ const special = {
   deleteMessages: () => true,
   uploadStickerFile: () => ({ file_id: `up${++mid}` }),
   createNewStickerSet: ({ name }) => { (world.sets ??= new Set()).add(name); return true; },
+  addStickerToSet: ({ sticker }) => { (world.stickers ??= []).push({ custom_emoji_id: `${2000 + world.stickers.length}`, emoji: sticker.emoji_list[0] }); return true; },
   deleteStickerSet: ({ name }) => world.sets.delete(name),
   getStickerSet: ({ name }) => { if (!world.sets?.has(name)) throw new BotApiError(400, 'Bad Request: STICKERSET_INVALID'); return { name, stickers: world.stickers || [] }; }, answerCallbackQuery: () => true, deleteMessage: () => true, setMyCommands: () => true,
 };

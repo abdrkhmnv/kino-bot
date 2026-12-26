@@ -3,8 +3,9 @@ import { EMOJI_SLOTS, OWNER_ID } from '../config.js';
 import { bare } from '../emoji.js';
 import { edit, em, getMe, loadEmojis, remove, send } from '../tg.js';
 import { esc, nowSec } from '../util.js';
+import { getSetting, setSetting } from '../store.js';
 import { HUB } from './panel.js';
-import { EMOJI, STICKERS } from './brandAssets.js';
+import { EMOJI, EMOJI2, STICKERS } from './brandAssets.js';
 
 // Vaqtinchalik boʻlim: CineGo emoji va stiker toʻplamlarini Telegramda yaratadi. Bot tugmalariga tegmaydi.
 const SETS = {
@@ -89,13 +90,15 @@ async function applyBrand(chat) {
     map.set(key, id);
     if (EMOJI_SLOTS[key]) for (const c of [EMOJI_SLOTS[key][0], ...(ALIKE[key] || '')]) map.set(`c:${bare(c)}`, id);
   });
+  extraIds(stickers).forEach((id, i) => { if (id) map.set(`c:${bare(EMOJI2[i][0])}`, id); });
   await db.batch([...map].map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO UPDATE SET custom_id = :i', { ':s': s, ':i': i }]));
   await loadEmojis(true);
   await send(chat, `${em('ok')} CineGo emojilari botga qoʻyildi. Koʻrish uchun /start bosing.\n\nAsliga qaytarish: /admin → Sozlamalar → Koʻrinish → <b>Emojilar</b>, “Hammasini asliga qaytarish”.`, { kb: [HUB.look] });
 }
 
 // Fon vazifasi: rasmlar 5 tadan yuklanadi, oxirida toʻplam bir marta yaratiladi
-export async function runBrand({ k }) {
+export async function runBrand({ k, extra }) {
+  if (extra) { await runExtra(); return; }
   const s = SETS[k];
   const st = s && await kv.get(stateKey(k));
   if (!st) return;
@@ -133,8 +136,54 @@ export async function runBrand({ k }) {
   }
 }
 
+// ---------- Ikkinchi toʻlqin: mavjud toʻplam oxiriga qoʻshiladi va oddiy emojilar oʻrniga oʻzi qoʻyiladi ----------
+// Admin oʻzi tanlagan emojilarga tegilmaydi (ON CONFLICT DO NOTHING). Bir marta bajariladi: `emoji2` = { n, done }.
+const extraIds = (stickers) => EMOJI2.map(([c], i) => { const x = stickers[EMOJI.length + i]; return x?.custom_emoji_id && (!x.emoji || bare(x.emoji) === bare(c)) ? x.custom_emoji_id : null; });
+async function runExtra() {
+  if (!(await kv.add('emoji2:lock', 1, { ttl: 100 }))) return;
+  const st = (await getSetting('emoji2')) || { n: 0 };
+  let wait = 0;
+  try {
+    if (st.done) return;
+    const name = await setName('e');
+    let { stickers = [] } = await api.getStickerSet({ name });
+    if (stickers.length < EMOJI.length) return; // asosiy toʻplam hali toʻliq emas
+    // Telegram roʻyxatni kechroq yangilashi mumkin: oʻzimiz sanagan son ham hisobga olinadi
+    st.n = Math.max(st.n, stickers.length - EMOJI.length);
+    for (const [c, data] of EMOJI2.slice(st.n, st.n + PART)) {
+      const bytes = Uint8Array.from(atob(data), (x) => x.charCodeAt(0));
+      const f = await api.uploadStickerFile({ user_id: OWNER_ID, sticker_format: 'animated', sticker: new InputFile(bytes, 's.tgs', { type: SETS.e.mime }) });
+      await api.addStickerToSet({ user_id: OWNER_ID, name, sticker: { sticker: f.file_id, format: 'animated', emoji_list: [c] } });
+      st.n++; st.err = 0;
+      await setSetting('emoji2', st);
+      wait = 5;
+    }
+    if (st.n < EMOJI2.length) return;
+    ({ stickers = [] } = await api.getStickerSet({ name }));
+    const ids = extraIds(stickers);
+    if (ids.some((x) => !x)) { st.miss = (st.miss || 0) + 1; await setSetting('emoji2', st); if (st.miss < 5) { wait = 30; return; } }
+    const rows = ids.map((id, i) => [`c:${bare(EMOJI2[i][0])}`, id]).filter((x) => x[1]);
+    if (rows.length) await db.batch(rows.map(([s, i]) => ['INSERT INTO emojis (slot, custom_id) VALUES (:s, :i) ON CONFLICT(slot) DO NOTHING', { ':s': s, ':i': i }]));
+    await setSetting('emoji2', { ...st, done: true });
+    wait = 0;
+    await loadEmojis(true);
+    await send(OWNER_ID, `✅ Toʻplamga <b>${rows.length}</b> ta yangi harakatli emoji qoʻshildi va tugmalarga qoʻyildi:\n\n${rows.map(([s]) => s.slice(2)).join(' ')}`, { kb: [[{ t: '📥 Toʻplamni ochish', url: `https://t.me/addemoji/${name}` }], [{ t: '🛠 Admin panel', d: 'a:home' }]] });
+  } catch (e) {
+    wait = e?.code === 429 ? (Number(e.parameters?.retry_after) || 60) + 10 : 0; // boshqa xatoda watchdog qayta boshlaydi
+    if (!wait) {
+      st.err = (st.err || 0) + 1; await setSetting('emoji2', { ...st, done: st.err >= 6 });
+      if (st.err === 6) await send(OWNER_ID, `❌ Yangi emojilarni toʻplamga qoʻshib boʻlmadi: ${esc(e?.description || e?.message || String(e))}`, { kb: [HUB.look] });
+    }
+    if (!wait) console.error('emoji2', st.n, `${e?.method || ''} ${e?.description || e?.message || e}`);
+  } finally {
+    if (wait > 90) await kv.set('emoji2:lock', 1, { ttl: wait - 5 }); else await kv.delete('emoji2:lock');
+    if (wait) await tasks.enqueue('brand', { extra: true }, { delay: wait });
+  }
+}
+
 // Watchdog: uzilib qolgan yuklash davom etadi
 export async function resumeBrand() {
+  if (!(await getSetting('emoji2'))?.done && await kv.add('emoji2:tick', 1, { ttl: 280 }) && !(await kv.get('emoji2:lock')) && await exists(await setName('e'))) await tasks.enqueue('brand', { extra: true });
   for (const k of Object.keys(SETS)) {
     const st = await kv.get(stateKey(k));
     if (st && st.live && st.live < nowSec()) { st.live = nowSec() + 120; await kv.set(stateKey(k), st); await tasks.enqueue('brand', { k }); }

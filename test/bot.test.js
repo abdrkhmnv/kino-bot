@@ -1593,3 +1593,22 @@ test('asl qismlar soni: yetishmagan qism va fasllar aniq koʻrinadi, raqamlashi 
   await tap(OWNER, btn('Pingvin')); assert.match(texts(), /⚠️ 2-fasl: <b>4–8/); await tap(USER, 'a:gp'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
   clean();
 });
+
+test('yangi emojilar: toʻplamga oʻzi qoʻshiladi, 429 dan keyin takrorlanmaydi, admin tanlagani qoladi, tugmada oddiy emoji qolmaydi', async () => {
+  world.sets = new Set(['cinego_jonli_by_kinotest_bot']); world.stickers = Array.from({ length: 40 }, (_, i) => ({ custom_emoji_id: String(1000 + i), emoji: 'x' }));
+  await tap(OWNER, 'a:bra'); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('c:🔔', '777'), ('c:🤖', '=')");
+  let up = 0; world.fail = (m) => (m === 'addStickerToSet' && ++up === 8 ? new BotApiError(429, 'Too Many Requests: retry after 200', { retry_after: 200 }) : null);
+  queue.length = 0; await watchdog(); await watchdog(); assert.equal(queue.filter((j) => j.name === 'brand').length, 1);
+  const delays = []; calls.length = 0; while (queue.length) { const j = queue.shift(); if (j.name !== 'brand') continue; delays.push(j.options.delay); await kv.delete('emoji2:lock'); await brandTask(j.input); }
+  world.fail = null; assert.ok(delays.includes(210)); assert.equal(world.stickers.length, 72, 'takrorlanmagan'); assert.equal(of('addStickerToSet')[0].sticker.format, 'animated');
+  assert.equal(of('sendMessage').length, 1); assert.equal(of('sendMessage')[0].chat_id, OWNER);
+  const val = async (c) => (await db.get('SELECT custom_id AS v FROM emojis WHERE slot = :s', { ':s': `c:${c}` }))?.v; assert.equal(await val('🔔'), '777'); assert.equal(await val('🤖'), '='); assert.equal(await val('⚙'), '2062'); assert.equal(await val('🗑'), '2041');
+  await kv.delete('emoji2:tick'); await watchdog(); assert.ok(!queue.some((j) => j.name === 'brand'), 'bir marta bajariladi');
+  // Asosiy oynalar tugmalarida oddiy emoji qolmagan
+  await db.run("DELETE FROM emojis WHERE slot = 'c:🤖'"); await db.run("INSERT INTO emojis (slot, custom_id) VALUES ('c:🤖', '5')"); await addFilm('Tungi reys'); await addFilm('Pingvin', 'serial', 'E1'); await tap(OWNER, 'a:epdone'); await setSetting('storage', { id: -9, title: 'Z' });
+  const left = new Set(); const scan = (d) => { for (const b of buttons()) if (/\p{Extended_Pictographic}/u.test(b.text)) left.add(`${d}: ${b.text}`); };
+  for (const d of ['home', 'hub:y', 'hub:k', 'set', 'sk', 'sz', 'ad', 'im', 'ai', 'rd:kino:1', 'bm', 'ap', 'bc', 'ch', 'bn', 'sn', 'br', 'rq', 'stat', 'rp', 'md:all:1', 'md:kam:1', 'gp', 'm:1', 'm:2', 'mi:1', 'mv:1', 'mv:2', 'mp:1', 'fe:1:country', 'epdel:2', 'sdl:2', 'qm:1', 'del:1', 'lock', 'setc:storage', 'post:1', 'add']) { await tap(OWNER, `a:${d}`); scan(d); }
+  for (const d of ['t:1', 't:2', 'so:2:1', 'q:menu', 'q:cab', 'q:ref', 'q:help', 'm:kino', 'fav:1', 'e:1']) { await tap(USER, d); scan(d); }
+  assert.deepEqual([...left], []);
+  clean();
+});

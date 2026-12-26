@@ -32,7 +32,7 @@ export async function showList(chatId, userId, type = 'all', page = 1, msgId = n
   const rows = type === 'kam' ? bad : type === 'all' ? list : list.filter((r) => r.type === type);
   const pages = Math.max(1, Math.ceil(rows.length / SIZE));
   const p = Math.min(Math.max(1, page || 1), pages);
-  const tab = (k, t, s) => ({ ...(s ? { s } : {}), t: `${k === type ? '• ' : ''}${t}`, d: `a:md:${k}:1` });
+  const tab = (k, t, s) => ({ ...(s ? { s } : {}), t: k !== type ? t : t.startsWith('⚠️ ') ? t.replace('⚠️ ', '⚠️ • ') : `• ${t}`, d: `a:md:${k}:1` });
   const text = `🎬 <b>Medialar</b>: ${type === 'kam' ? 'toʻliq emas' : type === 'all' ? 'hammasi' : TYPES[type].many}, ${fmt(rows.length)} ta\n\n${rows.length ? 'Tahrirlash uchun ustiga bosing yoki <b>nomini yozing</b>.' : 'Bu yerda hech narsa yoʻq.'}${type === 'kam' && rows.length ? '\nQavs ichida nima yetishmasligi yozilgan.' : ''}`;
   return paint(chatId, msgId, text, [
     [tab('all', 'Hammasi'), ...(bad.length || type === 'kam' ? [tab('kam', `⚠️ Toʻliq emas (${fmt(bad.length)})`)] : [])],
