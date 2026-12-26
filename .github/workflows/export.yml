@@ -22,7 +22,7 @@ jobs:
       - run: |
           id=$(npx wrangler d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log(l.find(x=>x.name==="kino-bot").uuid)})')
           sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
-          npx wrangler d1 execute kino-bot --remote --json --command "SELECT id, type, orig, year, name, descr, genre, country, imdb, imdb_id, poster IS NOT NULL AS poster, st, title_id FROM ready ORDER BY type, year DESC, id" > /tmp/r.json 2>/dev/null
+          npx wrangler d1 execute kino-bot --remote --json --command "SELECT t.id, t.type, t.multi, t.parts, t.pending, t.name, t.year, t.imdb, t.alt, a.original, a.year AS ay, a.source, a.status, a.sure, a.ok, a.kind, (SELECT (k.expires_at - unixepoch()) / 3600 FROM kv k WHERE k.key = 'k:imdb:try:' || t.id) AS tryleft FROM titles t LEFT JOIN ai_items a ON a.title_id = t.id ORDER BY t.imdb IS NOT NULL, t.id" > /tmp/r.json 2>/dev/null
           node -e '
             const c=require("crypto"),fs=require("fs"),z=require("zlib");
             const key=c.randomBytes(32),iv=c.randomBytes(12),a=c.createCipheriv("aes-256-gcm",key,iv);
