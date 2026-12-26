@@ -16,7 +16,7 @@ for (const c of rows) {
     const chat = await tg('getChat', { chat_id: c.chat_id });
     const mine = await tg('getChatMember', { chat_id: c.chat_id, user_id: me.id });
     const own = await tg('getChatMember', { chat_id: c.chat_id, user_id: OWNER });
-    Object.assign(out, { type: chat.type, error: chat.error, public: !!chat.username, urlOk: chat.username ? c.url === `https://t.me/${chat.username}` : undefined, byReq: chat.join_by_request, bot: mine.status || mine.error, invite_right: mine.can_invite_users, owner: own.status || own.error });
+    Object.assign(out, { type: chat.type, error: chat.error, public: !!chat.username, urlOk: chat.username ? c.url === `https://t.me/${chat.username}` : undefined, byReq: chat.join_by_request, bot: mine.status || mine.error, can_post: mine.can_post_messages, brandName: /cine\s*go/i.test(chat.title || '') || /cine_?go/i.test(chat.username || ''), invite_right: mine.can_invite_users, owner: own.status || own.error });
   } else if (c.kind !== '-') {
     const m = /^https:\/\/t\.me\/([A-Za-z]\w{3,31})/.exec(c.url);
     if (m) { const chat = await tg('getChat', { chat_id: `@${m[1]}` }); out.really = chat.type || chat.error; }
