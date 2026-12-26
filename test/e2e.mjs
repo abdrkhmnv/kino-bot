@@ -33,7 +33,7 @@ await confirm(1); check(calls().some((c) => /Tasdiqlandi va botga joylandi/.test
 await say(USER, '/start');
 check(/Tez orada ochilamiz/.test(calls().at(-1).p.text || ''), 'yangi bazada bot yopiq: foydalanuvchiga “tez orada”');
 await tap(OWNER, 'a:open');
-await say(USER, 'Kinolar'); check(/Tez orada qoʻshiladi/.test(calls().at(-1).p.text || ''), 'Kinolar boʻlimi: tez orada');
+await tap(OWNER, 'a:snt:kino'); await say(USER, 'Kinolar'); check(/Tez orada qoʻshiladi/.test(calls().at(-1).p.text || ''), 'Kinolar boʻlimi: tez orada');
 await tap(OWNER, 'a:snt:kino');
 await say(USER, '/start');
 const menu = calls().filter((c) => c.method === 'sendMessage' && c.p.chat_id === USER).at(-1);
