@@ -1205,3 +1205,26 @@ test('himoya: tez yuklash va tarqatish haqida ogohlantirish, cheklash, eʼtibors
   for (const n of [25, 40, 'oʻchiq', 10]) { await tap(OWNER, 'a:rpg'); btn(n === 'oʻchiq' ? 'Sezgirlik: oʻchiq' : `${n} ta video`); }
   clean();
 });
+
+test('asl nomi boʻyicha toʻldirish boshqa adminlarda ham ishlaydi, faqat shu media saqlanadi', async () => {
+  await addFilm('Kalmar oʻyini', 'serial', 'K1'); await tap(OWNER, 'a:epdone'); await addFilm('Begona', 'serial', 'B1'); await tap(OWNER, 'a:epdone');
+  await db.run("INSERT INTO ai_items (title_id, status, original, ok, descr, updated_at) VALUES (2, 'ready', 'Other', 1, 'Begona tavsif', 1)");
+  await say(888, '/start'); await tap(OWNER, 'a:ada'); await say(OWNER, '888');
+  world.ai = () => ({ choices: [{ message: { content: 'Qarzga botgan odamlar katta pul uchun sirli oʻyinda qatnashadi va hayotini tikadi.' } }] });
+  world.http = (url) => (/tvmaze/.test(url) ? { ok: true, json: async () => [] } : { ok: true, json: async () => ({ query: { pages: { 1: { index: 1, title: 'Squid Game', extract: 'Squid Game is a television series.', fullurl: 'https://en.wikipedia.org/wiki/Squid_Game' } } } }) });
+  await tap(888, 'a:m:1'); await tap(888, btn('Asl nomi yoki IMDb')); assert.match(texts(), /Asl \(inglizcha\) nomini yozing/);
+  await say(888, 'Squid Game 2021'); await runQueue();
+  const card = of('sendMessage').at(-1); assert.equal(card.chat_id, 888); assert.match(card.text, /Asl nomi: <b>Squid Game<\/b> \(2021\)[\s\S]*Qarzga botgan/); assert.ok(!buttons().some((b) => /Roʻyxat|saqlansin/.test(b.text)));
+  assert.equal((await db.get('SELECT descr FROM titles WHERE id = 1')).descr, null);
+  await tap(888, btn('Saqlash')); assert.match(texts(), /Saqlandi ✅[\s\S]*Kalmar/);
+  const [a, b] = await db.all('SELECT descr, year FROM titles ORDER BY id'); assert.match(a.descr, /Qarzga/); assert.equal(a.year, '2021'); assert.equal(b.descr, null, 'boshqasining taklifi tegilmaydi');
+  await tap(888, 'a:aiv:1'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/);
+  // AI boʻlimining oʻzi egasida qoladi
+  for (const d of ['ai', 'aig', 'ail:1', 'ais', 'aio:2:1', 'aiw']) { await tap(888, `a:${d}`); assert.match(of('answerCallbackQuery')[0].text, /faqat asosiy adminda/, d); }
+  await tap(USER, 'a:ain:1'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0);
+  // Limit tugagan boʻlsa, javobsiz qolmaydi
+  world.ai = () => { throw new Error('4006: daily free allocation'); }; await tap(888, 'a:ain:1'); await say(888, 'Squid Game'); await runQueue(); assert.match(texts(), /limiti tugadi/); assert.ok(!buttons().some((x) => /Tayyorlarini/.test(x.text)));
+  await tap(888, 'a:ain:1'); await say(888, 'Squid Game'); assert.match(texts(), /limiti tugadi. Ertaga/);
+  await tap(OWNER, 'a:rpl:1:0'); assert.match(texts(), /U888 @user888<\/b>\nAsl nomi boʻyicha toʻldirdi: <i>Kalmar/);
+  clean();
+});

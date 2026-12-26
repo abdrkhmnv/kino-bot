@@ -26,7 +26,7 @@ import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadc
 import { makeBackup } from '../lib/backup.js';
 import { metaTemplate } from '../lib/meta.js';
 
-const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aik', 'aim', 'ain', 'aid', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr', 'rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
+const OWNER_ONLY = new Set(['lock', 'open', 'ad', 'ada', 'add_x', 'set', 'setc', 'bkp', 'rst', 'sp', 'spx', 'st', 'stx', 'sv', 'bn', 'bns', 'bnx', 'sn', 'snt', 'prot', 'pg', 'br', 'brg', 'bra', 'bro', 'im', 'imc', 'imstop', 'ima', 'imn', 'imd', 'imt', 'ims', 'imq', 'imu', 'imuk', 'iml', 'imo', 'imp', 'imk', 'img', 'ai', 'aig', 'ail', 'aii', 'aio', 'aim', 'ais', 'aiw', 'ap', 'apt', 'apg', 'apl', 'apv', 'apn', 'apw', 'apd', 'apx', 'apm', 'apr', 'rp', 'rpm', 'rpl', 'rps', 'rpu', 'rpn', 'rpq', 'rpc', 'rpb', 'rpi', 'rpa', 'rpg', 'rpf']);
 const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 
 async function adminAction(q, args, answer) {
@@ -104,6 +104,7 @@ async function adminAction(q, args, answer) {
     case 'ain': return (await ai.askOriginal(chatId, userId, id)) || answer('Bu taklif eskirgan.', true);
     case 'aiw': return (await ai.askOriginals(chatId, userId)) || answer('Tekshirilmagani qolmagan.', true);
     case 'aid': return (await ai.askDescr(chatId, userId, id, 'ai')) || answer('Bu taklif eskirgan.', true);
+    case 'aiv': return (await ai.saveOne(chatId, id, msgId)) || answer('Bu taklif eskirgan.', true);
     case 'ais': return (await ai.saveAi(chatId, msgId)) || answer('Saqlanadigan taklif yoʻq.', true);
     case 'alt': return (await askAlt(chatId, userId, id)) || answer('Media topilmadi.', true);
     case 'dsc': return (await ai.askDescr(chatId, userId, id, 'manage')) || answer('Media topilmadi.', true);

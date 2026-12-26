@@ -1,11 +1,12 @@
 import { ai, db, tasks } from 'sdk';
-import { TYPES } from '../config.js';
+import { OWNER_ID, TYPES } from '../config.js';
 import { chunk, cut, esc, fmt, norm, nowSec } from '../util.js';
 import { edit, em, send } from '../tg.js';
-import { clearSession, getSetting, setSession, setSetting } from '../store.js';
+import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
 import { imdbId, lookup } from '../sources.js';
 import { resetAlt } from './altNames.js';
 import { BACK, CANCEL } from './panel.js';
+import { showManage } from './media.js';
 
 // AI yordamchi: serialning asl nomini aniqlaydi, Vikipediya matniga tayanib oʻzbekcha tavsif yozadi,
 // boʻlimini taklif qiladi. Hammasi ai_items da turadi, admin tasdiqlagach titles ga oʻtadi.
@@ -160,6 +161,7 @@ async function describe(item) {
     ':c': countryUz(src?.country), ':g': (src?.genres || []).map((g) => GENRE[g]).filter(Boolean).slice(0, 3).join(', ') || null, ':k': item.multi ? src?.kind || 'serial' : null, ':now': nowSec() });
 }
 
+const LIMIT = '⏳ AI’ning bugungi bepul limiti tugadi. Ertaga soat 05:10 dan keyin shu tugmani qaytadan bosing.';
 // Fon vazifasi: bir chaqiruvda 10 ta nom yoki bitta tavsif. one: qayta yozilayotgan bitta serial
 export async function runAi({ chat, one = null }) {
   const now = nowSec();
@@ -179,6 +181,7 @@ export async function runAi({ chat, one = null }) {
     if (isQuota(e)) {
       await db.run('UPDATE ai_items SET tries = 0 WHERE title_id IN (SELECT value FROM json_each(:j))', { ':j': j });
       await setSetting('ai_pause', tomorrow());
+      if (!isOwner(chat)) { await send(chat, LIMIT); return; }
       await send(chat, '⏳ AI’ning bugungi bepul limiti tugadi. Qolgan seriallar ertaga soat 05:10 dan keyin oʻzi davom etadi, hech narsa bosish shart emas.', { kb: [[{ t: '📋 Tayyorlarini koʻrish', d: 'a:ail:1' }]] });
       return;
     }
@@ -187,7 +190,7 @@ export async function runAi({ chat, one = null }) {
     return;
   }
   // Bitta serial qayta yozilganda boshqalarini kutmaydi
-  if (one && next?.title_id === one && (await db.get('SELECT status FROM ai_items WHERE title_id = :t', { ':t': one }))?.status === 'ready') { await showItem(chat, one); if (!(await waiting())) return; await tasks.enqueue('aiRun', { chat }); return; }
+  if (one && next?.title_id === one && (await db.get('SELECT status FROM ai_items WHERE title_id = :t', { ':t': one }))?.status === 'ready') { await showItem(chat, one); if (!(await waiting())) return; await tasks.enqueue('aiRun', { chat: OWNER_ID }); return; }
   await tasks.enqueue('aiRun', { chat, one });
 }
 const waiting = async () => (await db.get("SELECT count(*) AS n FROM ai_items WHERE status IN ('new', 'known')")).n;
@@ -235,13 +238,14 @@ const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND
 
 export async function showItem(chatId, id, page = 1, msgId = null) {
   const r = await getItem(id);
-  if (!r) return showList(chatId, page, msgId);
-  const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
+  const own = isOwner(chatId); // boshqa adminlarda roʻyxat yoʻq: faqat shu bitta media saqlanadi
+  if (!r) return own ? showList(chatId, page, msgId) : showManage(chatId, id);
+  const text = `<b>${esc(r.name)}</b>\n${r.multi ? '' : 'Kino\n'}Asl nomi: ${r.original ? `<b>${esc(r.original)}</b>${r.year ? ` (${r.year})` : ''}` : 'topilmadi'}${r.country || r.genre ? `\n${esc([r.country, r.genre].filter(Boolean).join(' | '))}` : ''}${r.source ? `\nManba: <a href="${esc(r.source)}">ochish</a>` : ''}\n\n${r.descr ? esc(r.descr) : 'Tavsif yoʻq.'}\n\n${!own ? (r.descr || r.source ? 'Toʻgʻri boʻlsa, saqlang.' : 'Topilmadi. Nomini yili bilan yoki IMDb havolasini yuborib koʻring.') : r.ok ? '✅ Saqlanadi' : '⚠️ Saqlanmaydi'}`;
   const kb = [
-    r.descr || r.kind ? [{ t: r.ok ? '⚠️ Saqlanmasin' : '✅ Toʻgʻri, saqlansin', d: `a:aio:${id}:${page}`, ...(r.ok ? {} : { style: 'success' }) }] : [],
+    !own ? (r.descr || r.source ? [{ t: '✅ Saqlash', d: `a:aiv:${id}`, style: 'success' }] : []) : r.descr || r.kind ? [{ t: r.ok ? '⚠️ Saqlanmasin' : '✅ Toʻgʻri, saqlansin', d: `a:aio:${id}:${page}`, ...(r.ok ? {} : { style: 'success' }) }] : [],
     ...chunk(!r.multi ? [] : Object.entries(KINDS).map(([k, t]) => ({ t: r.kind === k ? `• ${t} •` : t, d: `a:aik:${id}:${k}:${page}` })), 2),
     [{ t: '🔄 Asl nomi yoki IMDb havolasi', d: `a:ain:${id}` }], [{ t: '✏️ Tavsifni oʻzim yozaman', d: `a:aid:${id}` }],
-    [{ t: '⬅️ Roʻyxat', d: `a:ail:${page}` }],
+    [own ? { t: '⬅️ Roʻyxat', d: `a:ail:${page}` } : { t: '⬅️ Orqaga', d: `a:m:${id}` }],
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }
@@ -274,6 +278,7 @@ const restart = (id, o) => [`INSERT INTO ai_items (title_id, status, original, y
 
 export async function gotOriginal(chatId, userId, id, text) {
   await clearSession(userId);
+  if (((await getSetting('ai_pause')) || 0) > nowSec()) return send(chatId, LIMIT); // aks holda javobsiz qolardi
   await db.batch([restart(id, parseOriginal(text))]);
   await resetAlt([id]);
   await tasks.enqueue('aiRun', { chat: chatId, one: id });
@@ -303,10 +308,7 @@ export async function gotOriginals(chatId, userId, text) {
   return send(chatId, `${jobs.length ? `🤖 ${jobs.length} tasi toʻldirilmoqda (taxminan ${Math.ceil(jobs.length / 2)} daqiqa). Tugagach roʻyxat keladi.` : 'Hech biri topilmadi.'}${miss.length ? `\n\n❌ Roʻyxatda yoʻq: ${esc(cut(miss.join(', '), 500))}` : ''}`);
 }
 
-export async function saveAi(chatId, msgId) {
-  const more = !!(await getSetting('ai_more'));
-  const rows = await db.all(`SELECT a.*, t.type ${READY} AND a.ok = 1`);
-  if (!rows.length) return null;
+async function saveRows(rows, more) {
   const j = JSON.stringify(rows.map((r) => [r.title_id, r.descr, r.type === 'serial' ? target(r.kind, more) : r.type, r.country, r.year ? String(r.year) : null, r.genre]));
   // Admin oʻzi yozgan maʼlumotlar ustidan yozilmaydi
   await db.batch([
@@ -317,6 +319,19 @@ export async function saveAi(chatId, msgId) {
   ]);
   // Oldin asl nomi topilmagani uchun boshqa nomlari boʻsh qolganlari qayta toʻldiriladi
   await db.run("UPDATE titles SET alt = NULL WHERE alt = '' AND alt_by = 0 AND id IN (SELECT json_extract(value, '$[0]') FROM json_each(:j))", { ':j': j });
+}
+// Bitta mediani uning oʻz kartasidan saqlash (hamma adminlar uchun)
+export async function saveOne(chatId, id, msgId) {
+  const r = await getItem(id);
+  if (!r) return null;
+  await saveRows([r], !!(await getSetting('ai_more')));
+  return showManage(chatId, id, msgId, 'Saqlandi ✅\n\n');
+}
+export async function saveAi(chatId, msgId) {
+  const more = !!(await getSetting('ai_more'));
+  const rows = await db.all(`SELECT a.*, t.type ${READY} AND a.ok = 1`);
+  if (!rows.length) return null;
+  await saveRows(rows, more);
   const moved = rows.filter((r) => r.type === 'serial' && target(r.kind, more) !== 'serial').length;
   const { n } = await db.get(`SELECT count(*) AS n ${READY}`);
   return edit(chatId, msgId, `✅ <b>Saqlandi:</b> ${fmt(rows.filter((r) => r.descr).length)} ta tavsif, ${fmt(moved)} ta serial oʻz boʻlimiga oʻtdi.${n ? `\n\n⚠️ Tekshirilmagan ${fmt(n)} tasi qoldi.` : ''}`,
