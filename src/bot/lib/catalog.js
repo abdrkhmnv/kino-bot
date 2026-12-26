@@ -161,14 +161,15 @@ export async function showFavorites(chatId, userId, page = 1, msg = null) {
     [...numbers(rows, from), pager('fav', p, pages), [MENU_BTN]], photo);
 }
 
-// Hafta topi butun haftalik koʻrishlarni sanaydi, shuning uchun 3 soatda bir marta hisoblanadi
+// Hafta topi butun haftalik koʻrishlarni sanaydi: koʻrish kam boʻlsa 5 daqiqada, koʻpaygan sari kamroq (3 soatgacha) yangilanadi,
+// shunda kuniga 500 000 qatordan ortiq oʻqilmaydi
 export async function weekTop(limit) {
-  let rows = await cache.get('top');
+  let rows = await cache.get('top2');
   if (!rows) {
     rows = await db.all(
-      `SELECT t.id, t.name, t.info, t.year, v.n FROM (SELECT title_id, count(*) AS n FROM views WHERE created_at >= :w GROUP BY title_id) v
+      `SELECT t.id, t.name, t.info, t.year, v.n, sum(v.n) OVER () AS total FROM (SELECT title_id, count(*) AS n FROM views WHERE created_at >= :w GROUP BY title_id) v
        JOIN titles t ON t.id = v.title_id AND t.pending = 0 ORDER BY v.n DESC, t.id DESC LIMIT 10`, { ':w': nowSec() - 7 * 86400 });
-    if (rows.length) await cache.set('top', rows, { ttl: 10800 });
+    if (rows.length) await cache.set('top2', rows, { ttl: Math.min(10800, Math.max(300, Math.ceil(rows[0].total * 0.17))) });
   }
   return rows.slice(0, limit);
 }
