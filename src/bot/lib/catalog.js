@@ -46,8 +46,7 @@ export const soonSections = async () => (await getSetting('soon')) || {};
 
 export async function menuKeyboard(userId, c = null) {
   const n = c || await counts(userId);
-  const admin = await isAdmin(userId); // Hafta topi faqat adminlarda koʻrinadi
-  return MENU_ROWS.map((row) => row.filter((s) => admin || s !== 'top').map((s) => ({ s, t: n[s] ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
+  return MENU_ROWS.map((row) => row.map((s) => ({ s, t: n[s] ? `${MENU_TEXT[s]} (${fmt(n[s])})` : MENU_TEXT[s], d: `m:${s}` })));
 }
 // Oxirgi ochgan qismi: start ekranida bitta tugma bilan davom ettiradi
 async function lastWatched(userId) {
@@ -218,11 +217,13 @@ export async function weekTop(limit) {
   return rows.slice(0, limit);
 }
 
-export async function showTop(chatId) {
+// Necha marta koʻrilgani faqat adminlarga yoziladi
+export async function showTop(chatId, userId) {
+  const admin = await isAdmin(userId);
   const rows = await weekTop(10);
   const photo = await banner('top');
   if (!rows.length) return show(chatId, null, `${em('top')} <b>Top</b>\n\nBu hafta hali hech narsa koʻrilmadi.`, [[MENU_BTN]], photo);
-  return show(chatId, null, `<blockquote>${em('royxat')} ${em('top')} <b>Hafta topi</b></blockquote>\n\n${rows.map((r, i) => `<b>${i + 1}.</b> ${label(r)}: ${fmt(r.n)} marta koʻrildi`).join('\n')}`, [...numbers(rows), [MENU_BTN]], photo);
+  return show(chatId, null, `<blockquote>${em('royxat')} ${em('top')} <b>Hafta topi</b></blockquote>\n\n${rows.map((r, i) => `<b>${i + 1}.</b> ${label(r)}${admin ? `: ${fmt(r.n)} marta koʻrildi` : ''}`).join('\n')}`, [...numbers(rows), [MENU_BTN]], photo);
 }
 
 // ---------- Media ----------
@@ -288,7 +289,7 @@ async function logView(userId, titleId) {
 // Bosh menyudagi boʻlim: yangi xabar boʻlib ochiladi
 export async function openSection(chatId, userId, key) {
   if (key === 'qidiruv') return showSearchPrompt(chatId);
-  if (key === 'top') return (await isAdmin(userId)) ? showTop(chatId) : home(chatId, { id: userId }); // eski xabarlardagi tugma
+  if (key === 'top') return showTop(chatId, userId);
   if (key === 'saqla') return showFavorites(chatId, userId);
   return showCatalog(chatId, key);
 }

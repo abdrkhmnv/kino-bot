@@ -278,7 +278,7 @@ test('saqlanganlar, top, statistika va sahifalash', async () => {
   await tap(USER, 'f:5', { reply_markup: kb });
   assert.ok(of('editMessageReplyMarkup')[0].reply_markup.inline_keyboard.flat().some((b) => b.text === '✅ Saqlangan'));
   await say(USER, 'Saqlanganlar'); assert.match(texts(), /<b>1\.<\/b> film 5/);
-  await say(OWNER, 'Top'); assert.match(texts(), /<b>1\.<\/b> film 5/); await tap(OWNER, 'm:top'); assert.match(texts(), /film 5: 1 marta/); await tap(USER, 'm:top'); assert.doesNotMatch(texts(), /Hafta topi/); await say(USER, 'Top'); assert.doesNotMatch(texts(), /Hafta topi/); await say(USER, '/start'); assert.ok(!buttons().some((b) => /Top/.test(b.text))); await say(OWNER, '/start'); btn('Top');
+  await say(OWNER, 'Top'); assert.match(texts(), /<b>1\.<\/b> film 5/); await tap(OWNER, 'm:top'); assert.match(texts(), /film 5: 1 marta/); for (const go of [() => tap(USER, 'm:top'), () => say(USER, 'Top')]) { await go(); assert.match(texts(), /Hafta topi[\s\S]*<b>1\.<\/b> film 5(\n|$)/); assert.doesNotMatch(texts(), /marta/, 'soni faqat adminlarga'); } await say(USER, '/start'); btn('Top');
   await onChatMember({ chat: { id: USER, type: 'private' }, new_chat_member: { status: 'kicked' } });
   await tap(OWNER, 'a:stat');
   assert.match(texts(), /Jami odam +2\n/); assert.match(texts(), /Botni bloklagan +1</); assert.match(texts(), /Kinolar +23\n/);
@@ -407,7 +407,7 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
   assert.match(m.text, /Kinolar: <b>1<\/b> ta\n📺 Seriallar: <b>1<\/b> ta\n🧸 Multfilmlar: <i>tez orada<\/i>\n🌸 Animelar: <i>tez orada<\/i>\n🎞 Jami qismlar: <b>1<\/b> ta/);
   assert.match(m.text, /• <code>Eski mahalla<\/code>\n• <code>Tungi reys<\/code>/);
   const kb = m.reply_markup.inline_keyboard.map((r) => r.map((b) => b.text));
-  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🌸 Animelar', '🧸 Multfilmlar'], ['❤️ Saqlanganlar'], ['🧩 Qoʻshimcha']]);
+  assert.deepEqual(kb, [['🔍 Qidiruv'], ['🎬 Kinolar (1)', '📺 Seriallar (1)'], ['🌸 Animelar', '🧸 Multfilmlar'], ['🔥 Top', '❤️ Saqlanganlar'], ['🧩 Qoʻshimcha']]);
   await say(USER, '🎬 Kinolar (1)'); assert.match(texts(), /Jami: 1 ta/);
   await say(USER, 'Saqlanganlar (12)'); assert.match(texts(), /Saqlanganlar/);
 
