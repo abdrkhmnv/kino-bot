@@ -31,7 +31,7 @@ export async function autoPoster(t) {
   const key = secret('OMDB_KEY');
   if (t.poster || !key || !(await kv.add(`poster:try:${t.id}`, 1, { ttl: 86400 }))) return;
   const a = await db.get("SELECT original, year FROM ai_items WHERE title_id = :t AND original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80)", { ':t': t.id });
-  const r = a && await findImdb({ original: a.original, year: a.year || Number(t.year) || null, film: !t.multi || !!t.parts }, key);
+  const r = a && await findImdb({ original: a.original, year: a.year || Number(t.year) || null, film: !t.multi }, key);
   const file = /^https:/.test(r?.Poster || '') && await photoId(r.Poster);
   if (file) await db.run('UPDATE titles SET poster = :p WHERE id = :i AND poster IS NULL', { ':p': file, ':i': t.id });
 }

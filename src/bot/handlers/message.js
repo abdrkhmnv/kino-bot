@@ -82,7 +82,6 @@ async function adminStep(message, text, session) {
       await ai.gotDescr(chatId, userId, data, text);
       if (data.from !== 'ai') await ((await getTitle(data.id))?.pending ? media.showManage : editor.showInfo)(chatId, data.id, null, 'Saqlandi ✅\n\n');
     }); return true;
-    case 'epdescr': await needText(async () => (await editor.savePartDescr(chatId, userId, data.ep, text)) || send(chatId, 'Bu qism oʻchirilgan.', { kb: [CANCEL] })); return true;
     case 'im_ch': await im.gotSource(chatId, userId, message); return true;
     case 'im_names': await needText(() => im.gotNames(chatId, userId, text)); return true;
     case 'mv_names': await needText(() => im.moveByNames(chatId, userId, text, data.type)); return true;

@@ -50,8 +50,8 @@ export async function menuKeyboard(userId, c = null) {
 }
 // Oxirgi ochgan qismi: start ekranida bitta tugma bilan davom ettiradi
 async function lastWatched(userId) {
-  const e = await db.get(`SELECT e.id, e.season, e.number, t.name, t.parts FROM users u JOIN episodes e ON e.id = u.last_ep JOIN titles t ON t.id = e.title_id AND t.pending = 0 WHERE u.tg_id = :u`, { ':u': userId });
-  return e ? [{ s: 'qism', t: `Davom: ${cut(e.name, 20)}, ${e.parts ? '' : `${e.season}-fasl `}${e.number}-qism`, d: `e:${e.id}` }] : [];
+  const e = await db.get(`SELECT e.id, e.season, e.number, t.name FROM users u JOIN episodes e ON e.id = u.last_ep JOIN titles t ON t.id = e.title_id AND t.pending = 0 WHERE u.tg_id = :u`, { ':u': userId });
+  return e ? [{ s: 'qism', t: `Davom: ${cut(e.name, 20)}, ${e.season}-fasl ${e.number}-qism`, d: `e:${e.id}` }] : [];
 }
 
 export const DEFAULT_START = 'Bu bot orqali kino, serial, anime va multfilmlarni bepul koʻrishingiz mumkin. Nomini yozing yoki boʻlimni tanlang.';
@@ -250,9 +250,8 @@ async function rateButton(titleId) {
 
 // Karta tugmalari: fasllar (serialda), ulashish, koʻrmoqchiman, baholash, asosiy menyu
 async function cardKb(userId, t, list = [], now = null) {
-  const seasons = t.multi && !t.parts ? await seasonsOf(t.id) : [];
-  const parts = t.parts ? await db.all('SELECT id, number FROM episodes WHERE title_id = :t ORDER BY season, number', { ':t': t.id }) : [];
-  const rows = [levelRow(list, now, `t:${t.id}`), ...seasonRows(t.id, seasons), ...chunk(parts.map((p) => ({ s: 'fasl', t: `${p.number}-qism`, d: `e:${p.id}` })), 2), [await shareButton(t, userId), ...(t.genre ? [{ s: 'janr', t: 'Oʻxshashlari', d: `sm:${t.id}` }] : [])], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
+  const seasons = t.multi ? await seasonsOf(t.id) : [];
+  const rows = [levelRow(list, now, `t:${t.id}`), ...seasonRows(t.id, seasons), [await shareButton(t, userId), ...(t.genre ? [{ s: 'janr', t: 'Oʻxshashlari', d: `sm:${t.id}` }] : [])], [await favButton(userId, t.id), await rateButton(t.id)], [MENU_BTN]];
   if (await isAdmin(userId)) rows.push([{ t: '⚙️ Boshqarish', d: `a:m:${t.id}` }]);
   return rows;
 }
@@ -327,7 +326,7 @@ const seasonRows = (titleId, seasons, current = null) => chunk(seasons.map((s) =
 async function openSeries(chatId, userId, t) {
   const seasons = await seasonsOf(t.id);
   const total = seasons.reduce((a, s) => a + s.n, 0);
-  const info = seasons.length ? `\n${em('qism')} ${t.parts ? '' : `${seasons.length} fasl, `}${fmt(total)} qism` : '\n\nQismlari hali yuklanmagan.';
+  const info = seasons.length ? `\n${em('qism')} ${seasons.length} fasl, ${fmt(total)} qism` : '\n\nQismlari hali yuklanmagan.';
   return show(chatId, null, metaCard(t) + info, await cardKb(userId, t), t.poster);
 }
 
@@ -354,7 +353,7 @@ async function episodeKb(ep, t, userId, start = null, own = null) {
   return [
     after ? [{ s: 'keyin', t: after.season ? `${after.season}-faslga oʻtish` : 'Keyingi qism', d: `e:${after.id}` }] : [],
     ...chunk(list.slice(from, from + size).map((e) => ({ t: e.id === ep.id ? `◆ ${e.number}` : String(e.number), d: e.id === ep.id ? 'noop' : `e:${e.id}` })), 5),
-    pages, levelRow(vs, now, `e:${ep.id}`), [...(t.parts ? [] : [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }]), { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t, userId)],
+    pages, levelRow(vs, now, `e:${ep.id}`), [{ s: 'fasllar', t: 'Fasllar', d: `ef:${ep.id}` }, { s: 'yopish', t: 'Yopish', d: 'x' }], [await shareButton(t, userId)],
   ];
 }
 async function episode(epId) {
@@ -374,7 +373,7 @@ export async function showSeasons(chatId, msgId, epId) {
   return editKb(chatId, msgId, { kb: [...seasonRows(x.t.id, await seasonsOf(x.t.id), x.ep.season), [{ s: 'oldin', t: 'Qismlar', d: `eg:${epId}` }, { s: 'yopish', t: 'Yopish', d: 'x' }]] });
 }
 
-const epCaption = (t, ep, v) => `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${t.parts ? '' : `${ep.season}-fasl, `}${ep.number}-qism${v.px ? `\nSifat: <b>${v.px}p</b>` : ''}</blockquote>${t.parts && ep.descr ? `\n<i>${esc(ep.descr)}</i>` : ''}`;
+const epCaption = (t, ep, v) => `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${ep.season}-fasl, ${ep.number}-qism${v.px ? `\nSifat: <b>${v.px}p</b>` : ''}</blockquote>`;
 
 // Sifat tugmasi: shu xabardagi video almashadi, tanlov keyingi medialar uchun eslab qolinadi
 export async function switchQuality(chatId, msgId, userId, kind, id, q) {

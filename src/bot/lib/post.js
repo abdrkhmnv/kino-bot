@@ -28,12 +28,12 @@ async function channelLink(ch, main) {
 
 // c: 'autopost' sozlamasi (lang, main)
 export async function postText(t, ch, c = null) {
-  const seasons = t.multi ? (await db.get(`SELECT ${t.parts ? 'count(*)' : 'count(DISTINCT season)'} AS n FROM episodes WHERE title_id = :t`, { ':t': t.id })).n : 0;
+  const seasons = t.multi ? (await db.get('SELECT count(DISTINCT season) AS n FROM episodes WHERE title_id = :t', { ':t': t.id })).n : 0;
   const rows = [
     ['IMDb', t.imdb && ten(t.imdb)],
     ['Janr', t.genre && t.genre.charAt(0).toUpperCase() + t.genre.slice(1)],
     ['Ovoz', t.lang || c?.lang],
-    [t.parts ? 'Qismlar soni' : 'Fasllar soni', seasons ? `${seasons} ta` : null],
+    ['Fasllar soni', seasons ? `${seasons} ta` : null],
     ['Sifat', t.quality || (t.multi ? await qualityFrom(t.id) : null)],
     ['Chiqarilgan yili', t.year],
   ].filter((r) => r?.[1]).map(([k, v]) => `<b>${k}:</b> ${esc(v)}`);

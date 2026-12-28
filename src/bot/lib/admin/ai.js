@@ -94,7 +94,7 @@ export async function genresOf(t, original) {
 }
 // Bitta mediani tasdiqsiz toʻldirish (avtopost): faqat ishonchli topilgani va faqat boʻsh maydonlar. Qolgani AI boʻlimida tasdiq kutadi
 export async function autoDescribe(t) {
-  const one = () => db.get('SELECT a.*, t.name, t.multi * (1 - t.parts) AS multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.title_id = :t', { ':t': t.id });
+  const one = () => db.get('SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.title_id = :t', { ':t': t.id });
   await db.run('INSERT INTO ai_items (title_id, updated_at) VALUES (:t, :now) ON CONFLICT(title_id) DO NOTHING', { ':t': t.id, ':now': nowSec() });
   let a = await one();
   if (a.status === 'new') { await findBatch([{ title_id: t.id, name: t.name, cap: null }]); a = await one(); }
@@ -177,7 +177,7 @@ export async function runAi({ chat, one = null }) {
   await db.run("UPDATE ai_items SET status = 'ready', ok = 0 WHERE status IN ('new', 'known') AND tries >= 3");
   const fresh = await db.all(`SELECT a.title_id, t.name, (SELECT p.cap FROM episodes e JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id WHERE e.title_id = t.id LIMIT 1) AS cap
     FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'new' ORDER BY a.title_id LIMIT ${BATCH}`);
-  const next = fresh.length ? null : await db.get("SELECT a.*, t.name, t.multi * (1 - t.parts) AS multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
+  const next = fresh.length ? null : await db.get("SELECT a.*, t.name, t.multi FROM ai_items a JOIN titles t ON t.id = a.title_id WHERE a.status = 'known' ORDER BY a.title_id = :o DESC, a.title_id LIMIT 1", { ':o': one ?? 0 });
   const ids = fresh.length ? fresh.map((r) => r.title_id) : next ? [next.title_id] : [];
   if (!ids.length) { await (one ? showItem(chat, one) : showList(chat, 1)); return; }
   const j = JSON.stringify(ids);
@@ -241,7 +241,7 @@ export async function showList(chatId, page = 1, msgId = null) {
 }
 export const toggleMore = async () => setSetting('ai_more', (await getSetting('ai_more')) ? null : true);
 
-const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi * (1 - t.parts) AS multi ${READY} AND a.title_id = :t`, { ':t': id });
+const getItem = (id) => db.get(`SELECT a.*, t.name, t.type, t.multi ${READY} AND a.title_id = :t`, { ':t': id });
 
 export async function showItem(chatId, id, page = 0, msgId = null) {
   const r = await getItem(id);

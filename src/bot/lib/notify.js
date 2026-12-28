@@ -33,7 +33,7 @@ export async function runNews({ news, after = 0, text = null, ep = null }) {
   if (!text) {
     const got = await kv.get(`epnews:${news}`);
     await kv.delete(`epnews:${news}`);
-    const t = await db.get('SELECT name, parts FROM titles WHERE id = :i AND pending = 0', { ':i': news });
+    const t = await db.get('SELECT name FROM titles WHERE id = :i AND pending = 0', { ':i': news });
     if (!got || !t || await isClosed()) return;
     // Notoʻgʻri yuklanib, oʻchirib tashlangan boʻlishi mumkin
     const rows = (await db.all('SELECT id, season, number FROM episodes WHERE title_id = :t ORDER BY season, number', { ':t': news })).filter((e) => got[e.season]?.includes(e.number));
@@ -41,7 +41,7 @@ export async function runNews({ news, after = 0, text = null, ep = null }) {
     const by = new Map();
     for (const r of rows) by.set(r.season, [...(by.get(r.season) || []), r.number]);
     ep = rows[0].id;
-    text = `${em('yangi')} <b>${esc(t.name)}</b>\n\n${[...by].slice(0, 10).map(([s, n]) => `${t.parts ? '' : `${s}-fasl: `}${ranges(n)}-qism${n.length > 1 ? 'lar' : ''} qoʻshildi.`).join('\n')}`;
+    text = `${em('yangi')} <b>${esc(t.name)}</b>\n\n${[...by].slice(0, 10).map(([s, n]) => `${s}-fasl: ${ranges(n)}-qism${n.length > 1 ? 'lar' : ''} qoʻshildi.`).join('\n')}`;
   }
   const users = await db.all(`SELECT f.user_id AS id FROM favorites f JOIN users u ON u.tg_id = f.user_id WHERE f.title_id = :t AND f.user_id > :a AND u.mute = 0 AND u.bot_blocked = 0
     AND (u.ban_until IS NULL OR u.ban_until BETWEEN 0 AND :now) ORDER BY f.user_id LIMIT ${BATCH}`, { ':t': news, ':a': after, ':now': nowSec() });

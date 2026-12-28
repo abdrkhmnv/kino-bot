@@ -16,11 +16,11 @@ const state = () => getSetting('copy');
 
 async function next() {
   const out = await db.all(`SELECT 'titles' AS tbl, t.id, t.id AS tid, t.kind, t.file_id, t.name ${FILM} ORDER BY t.id LIMIT ${SIZE}`);
-  if (out.length < SIZE) out.push(...await db.all(`SELECT 'episodes' AS tbl, e.id, t.id AS tid, e.kind, e.file_id, t.name, t.parts, e.season, e.number ${EPS} ORDER BY t.id, e.season, e.number LIMIT ${SIZE - out.length}`));
-  if (out.length < SIZE) out.push(...await db.all(`SELECT 'extra_files' AS tbl, x.id, t.id AS tid, x.kind, x.file_id, t.name, t.parts, x.q, e.season, e.number ${EXTRA} ORDER BY x.id LIMIT ${SIZE - out.length}`));
+  if (out.length < SIZE) out.push(...await db.all(`SELECT 'episodes' AS tbl, e.id, t.id AS tid, e.kind, e.file_id, t.name, e.season, e.number ${EPS} ORDER BY t.id, e.season, e.number LIMIT ${SIZE - out.length}`));
+  if (out.length < SIZE) out.push(...await db.all(`SELECT 'extra_files' AS tbl, x.id, t.id AS tid, x.kind, x.file_id, t.name, x.q, e.season, e.number ${EXTRA} ORDER BY x.id LIMIT ${SIZE - out.length}`));
   return out;
 }
-const label = (r) => `#${codeOf(r.tid)} ${r.name}${r.number ? `, ${r.parts ? '' : `${r.season}-fasl `}${r.number}-qism` : ''}${r.q ? `, ${levelName(r.q)}` : ''}`;
+const label = (r) => `#${codeOf(r.tid)} ${r.name}${r.number ? `, ${r.season}-fasl ${r.number}-qism` : ''}${r.q ? `, ${levelName(r.q)}` : ''}`;
 
 export async function startCopy(chatId, msgId) {
   if (!(await getSetting('storage')) || (await state())?.on) return null;

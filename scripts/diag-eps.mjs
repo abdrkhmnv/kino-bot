@@ -14,7 +14,7 @@ for (const [k, l] of same) if (l.length > 1) console.log('SIZE', k.split(':')[0]
 // TVmaze dagi haqiqiy qismlar soni bilan solishtirish
 const get = async (u) => { for (let a = 0; a < 4; a++) { const r = await fetch(u).catch(() => ({ status: 429 })); if (r.status === 429) { await new Promise((ok) => { setTimeout(ok, 5000); }); continue; } return r.ok ? r.json() : null; } return null; };
 for (const [t, l] of seasons) {
-  const it = items.get(t); if (!it?.original || it.parts) { console.log('REAL', t, 'asl nomi yoʻq'); continue; }
+  const it = items.get(t); if (!it?.original) { console.log('REAL', t, 'asl nomi yoʻq'); continue; }
   const list = (await get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(it.original)}`) || []).map((x) => x.show);
   const show = list.sort((a, b) => Math.abs((parseInt(a.premiered, 10) || 0) - (it.year || 0)) - Math.abs((parseInt(b.premiered, 10) || 0) - (it.year || 0)))[0];
   if (!show) { console.log('REAL', t, 'topilmadi'); continue; }

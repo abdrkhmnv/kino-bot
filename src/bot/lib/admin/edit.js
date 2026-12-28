@@ -64,7 +64,6 @@ export async function showInfo(chatId, id, msgId = null, prefix = '') {
   return paint(chatId, msgId, text, [
     [b('Nomi', `a:name:${id}`, false, 'nomi'), b('Tavsif', `a:dsc:${id}`, !t.descr, 'royxat')],
     ...chunk(FIELDS.map((f) => b(f.label, `a:fe:${id}:${f.col}`, !t[f.col], f.slot)), 2),
-    t.parts ? [{ t: '📖 Har bir qism tavsifi', d: `a:pd:${id}` }] : [],
     [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimi', d: `a:mt:${id}` }],
     [{ t: '🤖 Oʻzi topib toʻldirsin', d: `a:ain:${id}` }],
     [{ t: '📝 Hammasini bitta xabarda yozish', d: `a:meta:${id}` }],
@@ -118,18 +117,17 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
   if (!t) return send(chatId, 'Media topilmadi.');
   const back = [{ t: '⬅️ Orqaga', d: `a:m:${id}` }];
   if (!t.multi) {
-    return paint(chatId, msgId, `${prefix}🎞 <b>${esc(t.name)}</b>\n\nBitta video${t.px ? `, ${t.px}p` : ''}.\n\nDavomi boʻlsa, 2-qism qilib qoʻshasiz: afishasi va maʼlumotlari umumiy qoladi.`, [
-      [{ t: '➕ Davomini (2-qism) qoʻshish', d: `a:pa:${id}` }], [{ t: '🎞 Sifatlari', d: `a:qm:${id}` }], back]);
+    return paint(chatId, msgId, `${prefix}🎞 <b>${esc(t.name)}</b>\n\nBitta video${t.px ? `, ${t.px}p` : ''}.`, [
+      [{ t: '🎞 Sifatlari', d: `a:qm:${id}` }], back]);
   }
   const rows = await seasonsOf(id);
   const n = rows.reduce((a, r) => a + r.n, 0);
   const twin = (await epProblems(id))[0]?.list.filter((l) => /bitta video|yuklanmagan/.test(l)) || [];
-  const lines = rows.slice(0, 40).map((r) => { const no = lost(r); return `• ${t.parts ? 'Qismlari' : `${r.season}-fasl`}: ${r.n} qism (${ranges(r.nums.split(',').map(Number))})${no.length ? `\n   ⚠️ yoʻq: ${no.length > 30 ? `${no.length} ta` : ranges(no)}` : ''}`; });
+  const lines = rows.slice(0, 40).map((r) => { const no = lost(r); return `• ${r.season}-fasl: ${r.n} qism (${ranges(r.nums.split(',').map(Number))})${no.length ? `\n   ⚠️ yoʻq: ${no.length > 30 ? `${no.length} ta` : ranges(no)}` : ''}`; });
   return paint(chatId, msgId, cut(`${prefix}🎞 <b>${esc(t.name)}</b>: ${fmt(n)} qism\n\n${lines.join('\n') || 'Qismlari hali yuklanmagan.'}${twin.map((l) => `\n⚠️ ${l}`).join('')}`, 3900), [
-    t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:pa:${id}` }] : [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Yangi fasl', d: `a:sadd:${id}` }],
-    n && t.parts ? [{ t: '📖 Har bir qism tavsifi', d: `a:pd:${id}` }] : [],
+    [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Yangi fasl', d: `a:sadd:${id}` }],
     n ? [{ t: '🎞 Sifatlari', d: `a:qm:${id}` }] : [],
-    n ? [{ t: '➖ Qism oʻchirish', d: `a:epdel:${id}` }, ...(t.parts ? [] : [{ t: '🗑 Fasl oʻchirish', d: `a:sdl:${id}` }])] : [],
+    n ? [{ t: '➖ Qism oʻchirish', d: `a:epdel:${id}` }, { t: '🗑 Fasl oʻchirish', d: `a:sdl:${id}` }] : [],
     back,
   ]);
 }
@@ -139,7 +137,7 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
 export async function fillReal() {
   const now = nowSec();
   const rows = await db.all(`SELECT t.id, a.original, coalesce(a.year, CAST(t.year AS INTEGER)) AS year FROM titles t JOIN ai_items a ON a.title_id = t.id AND a.original IS NOT NULL
-    WHERE t.multi = 1 AND t.parts = 0 AND coalesce(t.real_at, 0) < :t ORDER BY coalesce(t.real_at, 0), t.id LIMIT 4`, { ':t': now - 604800 });
+    WHERE t.multi = 1 AND coalesce(t.real_at, 0) < :t ORDER BY coalesce(t.real_at, 0), t.id LIMIT 4`, { ':t': now - 604800 });
   for (const r of rows) {
     await db.run('UPDATE titles SET real_at = :n WHERE id = :i', { ':n': now - 518400, ':i': r.id }); // xato boʻlsa, ertaga qayta
     try {
@@ -150,7 +148,7 @@ export async function fillReal() {
 }
 export async function epProblems(only = 0) {
   const w = only ? 'AND e.title_id = :t' : ''; const a = only ? { ':t': only } : {};
-  const rows = await db.all(`SELECT e.title_id AS id, t.name, t.parts, t.real_eps, e.season, max(e.number) AS top, count(*) AS n, group_concat(e.number) AS nums FROM episodes e JOIN titles t ON t.id = e.title_id WHERE 1 = 1 ${w} GROUP BY e.title_id, e.season ORDER BY t.name COLLATE NOCASE, e.season`, a);
+  const rows = await db.all(`SELECT e.title_id AS id, t.name, t.real_eps, e.season, max(e.number) AS top, count(*) AS n, group_concat(e.number) AS nums FROM episodes e JOIN titles t ON t.id = e.title_id WHERE 1 = 1 ${w} GROUP BY e.title_id, e.season ORDER BY t.name COLLATE NOCASE, e.season`, a);
   const out = new Map();
   const add = (r, text) => { const x = out.get(r.id) || { id: r.id, name: r.name, list: [] }; x.list.push(text); out.set(r.id, x); };
   const last = new Map();
@@ -158,17 +156,17 @@ export async function epProblems(only = 0) {
     const prev = last.get(r.id) || 0;
     if (r.season > prev + 1) add(r, `${ranges(Array.from({ length: r.season - prev - 1 }, (_, i) => prev + 1 + i))}-fasl yoʻq`);
     last.set(r.id, r.season);
-    if (r.top > r.n) { const no = lost(r); add(r, `${r.parts ? '' : `${r.season}-fasl: `}<b>${ranges(no)}-qism${no.length > 1 ? 'lar' : ''}</b> yoʻq`); }
+    if (r.top > r.n) { const no = lost(r); add(r, `${r.season}-fasl: <b>${ranges(no)}-qism${no.length > 1 ? 'lar' : ''}</b> yoʻq`); }
   }
   // Bitta video ikki qismga tushib qolgan: fayli yoki kanal postidagi hajmi baytigacha bir xil
-  const twins = await db.all(`SELECT e.title_id AS id, t.name, t.parts, json_group_array(json_array(e.season, e.number)) AS eps FROM episodes e JOIN titles t ON t.id = e.title_id LEFT JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id
+  const twins = await db.all(`SELECT e.title_id AS id, t.name, json_group_array(json_array(e.season, e.number)) AS eps FROM episodes e JOIN titles t ON t.id = e.title_id LEFT JOIN src_posts p ON p.chat_id = e.src_chat_id AND p.msg_id = e.src_msg_id
     WHERE 1 = 1 ${w} GROUP BY e.title_id, CASE WHEN p.size > 0 THEN 's' || p.size ELSE e.file_id END HAVING count(*) > 1 ORDER BY t.name COLLATE NOCASE`, a);
-  for (const r of twins) add(r, `<b>${JSON.parse(r.eps).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(([s, n]) => `${r.parts ? '' : `${s}-fasl `}${n}-qism`).join(' va ')}</b>: bitta video, biri notoʻgʻri`);
+  for (const r of twins) add(r, `<b>${JSON.parse(r.eps).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(([s, n]) => `${s}-fasl ${n}-qism`).join(' va ')}</b>: bitta video, biri notoʻgʻri`);
   // Asl soniga yetmagani. Biror fasli aslidan koʻp boʻlsa, raqamlash boshqacha: solishtirilmaydi
   const own = new Map(); for (const r of rows) own.set(r.id, [...(own.get(r.id) || []), r]);
   for (const list of own.values()) {
     const real = JSON.parse(list[0].real_eps || 'null');
-    if (!real || list[0].parts || list.some((r) => r.top > (real[r.season] || 0) + 1)) continue;
+    if (!real || list.some((r) => r.top > (real[r.season] || 0) + 1)) continue;
     for (const r of list) if (r.top < real[r.season]) add(r, `${r.season}-fasl: <b>${ranges(Array.from({ length: real[r.season] - r.top }, (_, i) => r.top + 1 + i))}-qism${real[r.season] - r.top > 1 ? 'lar' : ''}</b> hali yuklanmagan`);
     const later = Object.keys(real).map(Number).filter((s) => s > last.get(list[0].id));
     if (later.length) add(list[0], `${ranges(later)}-fasl hali yuklanmagan`);
@@ -204,14 +202,14 @@ export async function askEpDel(chatId, userId, id, season = 0, page = 1, msgId =
   const eps = await db.all('SELECT id, number FROM episodes WHERE title_id = :t AND season = :s ORDER BY number', { ':t': id, ':s': r.season });
   const pages = Math.ceil(eps.length / GRID);
   const p = Math.min(Math.max(1, page || 1), pages);
-  return paint(chatId, msgId, `${prefix}➖ <b>${esc(t.name)}</b>${t.parts ? '' : `, ${r.season}-fasl`}\n\nQaysi qism oʻchirilsin? Raqamini bosing.`, [
+  return paint(chatId, msgId, `${prefix}➖ <b>${esc(t.name)}</b>, ${r.season}-fasl\n\nQaysi qism oʻchirilsin? Raqamini bosing.`, [
     ...chunk(eps.slice((p - 1) * GRID, p * GRID).map((e) => ({ t: String(e.number), d: `a:edq:${e.id}` })), 5),
     pages > 1 ? [{ t: '⬅️', d: `a:epdel:${id}:${r.season}:${p > 1 ? p - 1 : pages}` }, { t: `${p} / ${pages}`, d: 'noop' }, { t: '➡️', d: `a:epdel:${id}:${r.season}:${p < pages ? p + 1 : 1}` }] : [],
     rows.length > 1 ? [{ t: '⬅️ Boshqa fasl', d: `a:epdel:${id}` }] : back,
   ]);
 }
-const epOf = (epId) => db.get('SELECT e.id, e.title_id, e.season, e.number, t.name, t.parts FROM episodes e JOIN titles t ON t.id = e.title_id WHERE e.id = :i', { ':i': epId });
-const epName = (e) => `${e.parts ? '' : `${e.season}-fasl `}${e.number}-qism`;
+const epOf = (epId) => db.get('SELECT e.id, e.title_id, e.season, e.number, t.name FROM episodes e JOIN titles t ON t.id = e.title_id WHERE e.id = :i', { ':i': epId });
+const epName = (e) => `${e.season}-fasl ${e.number}-qism`;
 export async function confirmEpDel(chatId, epId, msgId) {
   const e = await epOf(epId);
   if (!e) return null;
@@ -224,35 +222,4 @@ export async function dropEpisode(chatId, userId, epId, msgId) {
   await db.batch([['DELETE FROM episodes WHERE id = :i', { ':i': epId }], ['DELETE FROM extra_files WHERE ep_id = :i', { ':i': epId }]]);
   await writeQuality(e.title_id);
   return askEpDel(chatId, userId, e.title_id, e.season, 1, msgId, `${epName(e)} oʻchirildi ✅\n\n`).then((r) => r || showVideos(chatId, e.title_id, msgId, `${epName(e)} oʻchirildi ✅\n\n`));
-}
-
-// ---------- Qismli kino: har bir qismning oʻz tavsifi (shu qism videosi tagida chiqadi) ----------
-const DESCR_MAX = 600;
-export async function showPartDescr(chatId, id, msgId = null, prefix = '') {
-  const t = await getTitle(id);
-  if (!t?.parts) return null;
-  const eps = await db.all('SELECT id, number, descr FROM episodes WHERE title_id = :t ORDER BY season, number', { ':t': id });
-  if (!eps.length) return null;
-  const lines = eps.slice(0, 30).map((e) => `${e.descr ? '✅' : '⚠️'} <b>${e.number}-qism:</b> ${e.descr ? esc(cut(e.descr, 80)) : 'yozilmagan'}`);
-  return paint(chatId, msgId, `${prefix}📖 <b>${esc(t.name)}</b>: qismlar tavsifi\n\n${lines.join('\n')}\n\nQaysi qismnikini yozamiz? Tavsif shu qism videosi tagida chiqadi.`, [
-    ...chunk(eps.slice(0, 90).map((e) => ({ t: `${e.descr ? '✅' : '⚠️'} ${e.number}-qism`, d: `a:pde:${e.id}` })), 2),
-    [{ t: '⬅️ Orqaga', d: `a:mv:${id}` }],
-  ]);
-}
-export async function askPartDescr(chatId, userId, epId, msgId) {
-  const e = await db.get('SELECT e.id, e.title_id, e.number, e.descr, t.name FROM episodes e JOIN titles t ON t.id = e.title_id AND t.parts = 1 WHERE e.id = :i', { ':i': epId });
-  if (!e) return null;
-  await setSession(userId, 'epdescr', { id: e.title_id, ep: epId });
-  return paint(chatId, msgId, `📖 <b>${esc(e.name)}</b>, <b>${e.number}-qism</b>\n\nShu qismning tavsifini yozib yuboring (${DESCR_MAX} belgigacha).${e.descr ? `\n\nHozirgisi (nusxalab tahrirlang):\n<pre>${esc(e.descr)}</pre>` : ''}`, [
-    e.descr ? [{ t: '🗑 Oʻchirish', d: `a:pdx:${epId}` }] : [], CANCEL,
-  ]);
-}
-// text null boʻlsa, tavsif olib tashlanadi
-export async function savePartDescr(chatId, userId, epId, text, msgId = null) {
-  const raw = text?.trim() === '-' ? '' : (text || '').trim();
-  const e = await db.get('UPDATE episodes SET descr = :d WHERE id = :i RETURNING title_id, number', { ':d': raw ? cut(raw, DESCR_MAX) : null, ':i': epId });
-  await clearSession(userId);
-  if (!e) return null;
-  const done = !raw ? 'tavsifi olib tashlandi ✅' : `tavsifi saqlandi ✅${[...raw].length > DESCR_MAX ? `\n⚠️ Uzun ekan, ${DESCR_MAX} belgigacha qisqartirildi.` : ''}`;
-  return showPartDescr(chatId, e.title_id, msgId, `${e.number}-qism ${done}\n\n`);
 }

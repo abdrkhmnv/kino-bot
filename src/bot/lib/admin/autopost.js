@@ -69,7 +69,7 @@ async function enrich(id) {
   const a = await db.get("SELECT original, year FROM ai_items WHERE title_id = :t AND original IS NOT NULL AND (status = 'done' OR ok = 1 OR sure >= 80)", { ':t': id });
   t = await getTitle(id);
   if (!t.imdb) await quiet('imdb', () => fillOne(id));
-  if (t.multi && !t.parts && a && (!t.genre || !t.year)) {
+  if (t.multi && a && (!t.genre || !t.year)) {
     await quiet('janr', async () => {
       const i = await showInfo({ original: a.original, year: a.year });
       if (i) await db.run('UPDATE titles SET genre = coalesce(genre, :g), year = coalesce(year, :y) WHERE id = :t', { ':g': genreUz(i.genres) || null, ':y': i.year ? String(i.year) : null, ':t': id });

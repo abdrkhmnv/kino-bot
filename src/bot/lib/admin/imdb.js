@@ -12,7 +12,7 @@ const MINE = "a.original IS NOT NULL AND (a.status = 'done' OR a.ok = 1 OR a.sur
 
 export async function fillOne(id) {
   if (!hasKey()) return;
-  const t = await db.get(`SELECT t.multi * (1 - t.parts) AS multi, t.year, t.imdb, t.type, a.original, a.year AS y, a.source FROM titles t JOIN ai_items a ON a.title_id = t.id AND ${MINE} WHERE t.id = :t`, { ':t': id });
+  const t = await db.get(`SELECT t.multi, t.year, t.imdb, t.type, a.original, a.year AS y, a.source FROM titles t JOIN ai_items a ON a.title_id = t.id AND ${MINE} WHERE t.id = :t`, { ':t': id });
   if (!t || t.imdb) return;
   // Asl nomi yoki yili oʻzgarsa, kalit ham oʻzgaradi va darhol qayta qidiriladi
   const tried = `imdb:try:${id}:${t.original}:${t.y ?? ''}`;

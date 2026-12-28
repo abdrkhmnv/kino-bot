@@ -3,8 +3,8 @@ import { nowSec, fmtDate } from './util.js';
 import { getSetting } from './store.js';
 
 const TABLES = {
-  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'pending', 'ok_at', 'px', 'qauto', 'parts'],
-  episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id', 'px', 'descr'],
+  titles: ['id', 'type', 'multi', 'name', 'search', 'info', 'kind', 'file_id', 'storage_msg_id', 'views', 'created_at', 'poster', 'country', 'lang', 'year', 'quality', 'genre', 'cover', 'descr', 'alt', 'alt_by', 'posted_at', 'post_msg', 'imdb', 'pending', 'ok_at', 'px', 'qauto'],
+  episodes: ['id', 'title_id', 'season', 'number', 'kind', 'file_id', 'storage_msg_id', 'cover', 'src_chat_id', 'src_msg_id', 'px'],
   extra_files: ['id', 'title_id', 'ep_id', 'q', 'px', 'kind', 'file_id', 'storage_msg_id', 'src_msg_id'],
   ready: ['id', 'type', 'orig', 'okey', 'year', 'name', 'search', 'descr', 'genre', 'country', 'imdb', 'imdb_id', 'poster', 'st', 'title_id'],
   channels: ['chat_id', 'title', 'url', 'active', 'created_at', 'kind', 'req'],
@@ -26,7 +26,7 @@ const NAMES = { titles: 'Media', episodes: 'qismlar', users: 'foydalanuvchilar' 
 const USERS_MAX = 3000; // bitta fayldagi foydalanuvchilar
 const PEOPLE = new Set(PARTS.odamlar); // tiklashda bor yozuvlar ustidan yozilmaydi
 // Eski zaxirada yoʻq ustunlar
-const OLD_ROW = { 'episodes.src_msg_id': 0, 'channels.kind': 'channel', 'channels.req': 0, 'titles.alt_by': 0, 'titles.pending': 0, 'titles.qauto': 0, 'titles.parts': 0 };
+const OLD_ROW = { 'episodes.src_msg_id': 0, 'channels.kind': 'channel', 'channels.req': 0, 'titles.alt_by': 0, 'titles.pending': 0, 'titles.qauto': 0 };
 const KEYS = { titles: 'id', episodes: 'id', extra_files: 'id', ready: 'id', channels: 'chat_id', emojis: 'slot', settings: 'key', users: 'tg_id', favorites: 'user_id, title_id', ratings: 'title_id, user_id', requests: 'user_id, norm', admins: 'tg_id' };
 
 // Faqat ASCII: baytga aylantirish uchun qoʻshimcha kodlovchi kerak emas
