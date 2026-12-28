@@ -38,12 +38,13 @@ const OLD = 'Bu tugma eskirgan. /admin dan qayta boshlang.';
 const INFO = new Set(['name', 'field', 'meta', 'info', 'alt']);
 const CARD = new Set(['descr', 'poster', 'post_photo', 'post_ready', 'ai_name']);
 const LOOK = new Set(['start_photo', 'start_text', 'page_text']);
-const EDIT_STEPS = new Set([...INFO, ...CARD, ...LOOK, 'epdel', 'find', 'banner', 'emoji', 'emoji_bulk', 'admin_add', 'set_channel', 'restore', 'ch_add', 'ch_name', 'ch_kind']);
+const EDIT_STEPS = new Set([...INFO, ...CARD, ...LOOK, 'epdel', 'epdescr', 'find', 'banner', 'emoji', 'emoji_bulk', 'admin_add', 'set_channel', 'restore', 'ch_add', 'ch_name', 'ch_kind']);
 async function goBack(chatId, userId, s, msgId) {
   const { step, data } = s || {};
   if (INFO.has(step)) return editor.showInfo(chatId, data.id, msgId);
   if (CARD.has(step) && data.from !== 'ai') return media.showManage(chatId, data.id, msgId);
   if (step === 'epdel') return editor.showVideos(chatId, data.id, msgId);
+  if (step === 'epdescr') return editor.showPartDescr(chatId, data.id, msgId);
   if (LOOK.has(step)) return manage.showLook(chatId, msgId);
   if (step === 'banner') return manage.showBanners(chatId, msgId);
   if (step === 'emoji' || step === 'emoji_bulk') return manage.showEmojis(chatId, msgId);
@@ -68,7 +69,7 @@ async function adminAction(q, args, answer) {
   const need = (...steps) => (s && steps.includes(s.step) ? s.data : null);
 
   // Tahrirlash savoli ochiq turib boshqa oynaga oʻtilsa, savol yopiladi
-  if (['m', 'mi', 'mv', 'hub', 'set', 'sk', 'sz', 'ad', 'ch', 'em'].includes(act) && EDIT_STEPS.has(s?.step)) await clearSession(userId);
+  if (['m', 'mi', 'mv', 'pd', 'hub', 'set', 'sk', 'sz', 'ad', 'ch', 'em'].includes(act) && EDIT_STEPS.has(s?.step)) await clearSession(userId);
   const card = q.message.photo || q.message.video || q.message.document ? null : msgId; // rasmli xabarni matnga aylantirib boʻlmaydi
   switch (act) {
     case 'home':
@@ -139,6 +140,9 @@ async function adminAction(q, args, answer) {
     case 'epdel': return (await editor.askEpDel(chatId, userId, id, Number(args[2]) || 0, Number(args[3]) || 1, msgId)) || answer('Oʻchiriladigan qism yoʻq.', true);
     case 'edq': return (await editor.confirmEpDel(chatId, id, msgId)) || answer('Bu qism allaqachon oʻchirilgan.', true);
     case 'edx': return (await editor.dropEpisode(chatId, userId, id, msgId)) || answer('Bu qism allaqachon oʻchirilgan.', true);
+    case 'pd': return (await editor.showPartDescr(chatId, id, card)) || answer('Qismlari topilmadi.', true);
+    case 'pde': return (await editor.askPartDescr(chatId, userId, id, card)) || answer('Bu qism oʻchirilgan.', true);
+    case 'pdx': return (await editor.savePartDescr(chatId, userId, id, null, card)) || answer('Bu qism oʻchirilgan.', true);
     case 'del': {
       const t = await getTitle(id);
       if (!t) return answer('Allaqachon oʻchirilgan.', true);

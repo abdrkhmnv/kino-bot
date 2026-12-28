@@ -374,7 +374,7 @@ export async function showSeasons(chatId, msgId, epId) {
   return editKb(chatId, msgId, { kb: [...seasonRows(x.t.id, await seasonsOf(x.t.id), x.ep.season), [{ s: 'oldin', t: 'Qismlar', d: `eg:${epId}` }, { s: 'yopish', t: 'Yopish', d: 'x' }]] });
 }
 
-const epCaption = (t, ep, v) => `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${t.parts ? '' : `${ep.season}-fasl, `}${ep.number}-qism${v.px ? `\nSifat: <b>${v.px}p</b>` : ''}</blockquote>`;
+const epCaption = (t, ep, v) => `<blockquote>${em('nomi')} <b>${esc(t.name)}</b>\n${em('qism')} ${t.parts ? '' : `${ep.season}-fasl, `}${ep.number}-qism${v.px ? `\nSifat: <b>${v.px}p</b>` : ''}</blockquote>${t.parts && ep.descr ? `\n<i>${esc(ep.descr)}</i>` : ''}`;
 
 // Sifat tugmasi: shu xabardagi video almashadi, tanlov keyingi medialar uchun eslab qolinadi
 export async function switchQuality(chatId, msgId, userId, kind, id, q) {

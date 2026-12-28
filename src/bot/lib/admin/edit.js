@@ -64,6 +64,7 @@ export async function showInfo(chatId, id, msgId = null, prefix = '') {
   return paint(chatId, msgId, text, [
     [b('Nomi', `a:name:${id}`, false, 'nomi'), b('Tavsif', `a:dsc:${id}`, !t.descr, 'royxat')],
     ...chunk(FIELDS.map((f) => b(f.label, `a:fe:${id}:${f.col}`, !t[f.col], f.slot)), 2),
+    t.parts ? [{ t: '📖 Har bir qism tavsifi', d: `a:pd:${id}` }] : [],
     [{ t: '🔎 Boshqa nomlari', d: `a:alt:${id}` }, { t: '🗂 Boʻlimi', d: `a:mt:${id}` }],
     [{ t: '🤖 Oʻzi topib toʻldirsin', d: `a:ain:${id}` }],
     [{ t: '📝 Hammasini bitta xabarda yozish', d: `a:meta:${id}` }],
@@ -126,6 +127,7 @@ export async function showVideos(chatId, id, msgId = null, prefix = '') {
   const lines = rows.slice(0, 40).map((r) => { const no = lost(r); return `• ${t.parts ? 'Qismlari' : `${r.season}-fasl`}: ${r.n} qism (${ranges(r.nums.split(',').map(Number))})${no.length ? `\n   ⚠️ yoʻq: ${no.length > 30 ? `${no.length} ta` : ranges(no)}` : ''}`; });
   return paint(chatId, msgId, cut(`${prefix}🎞 <b>${esc(t.name)}</b>: ${fmt(n)} qism\n\n${lines.join('\n') || 'Qismlari hali yuklanmagan.'}${twin.map((l) => `\n⚠️ ${l}`).join('')}`, 3900), [
     t.parts ? [{ t: '➕ Qism qoʻshish', d: `a:pa:${id}` }] : [{ t: '➕ Qism qoʻshish', d: `a:ser:${id}` }, { t: '➕ Yangi fasl', d: `a:sadd:${id}` }],
+    n && t.parts ? [{ t: '📖 Har bir qism tavsifi', d: `a:pd:${id}` }] : [],
     n ? [{ t: '🎞 Sifatlari', d: `a:qm:${id}` }] : [],
     n ? [{ t: '➖ Qism oʻchirish', d: `a:epdel:${id}` }, ...(t.parts ? [] : [{ t: '🗑 Fasl oʻchirish', d: `a:sdl:${id}` }])] : [],
     back,
@@ -222,4 +224,35 @@ export async function dropEpisode(chatId, userId, epId, msgId) {
   await db.batch([['DELETE FROM episodes WHERE id = :i', { ':i': epId }], ['DELETE FROM extra_files WHERE ep_id = :i', { ':i': epId }]]);
   await writeQuality(e.title_id);
   return askEpDel(chatId, userId, e.title_id, e.season, 1, msgId, `${epName(e)} oʻchirildi ✅\n\n`).then((r) => r || showVideos(chatId, e.title_id, msgId, `${epName(e)} oʻchirildi ✅\n\n`));
+}
+
+// ---------- Qismli kino: har bir qismning oʻz tavsifi (shu qism videosi tagida chiqadi) ----------
+const DESCR_MAX = 600;
+export async function showPartDescr(chatId, id, msgId = null, prefix = '') {
+  const t = await getTitle(id);
+  if (!t?.parts) return null;
+  const eps = await db.all('SELECT id, number, descr FROM episodes WHERE title_id = :t ORDER BY season, number', { ':t': id });
+  if (!eps.length) return null;
+  const lines = eps.slice(0, 30).map((e) => `${e.descr ? '✅' : '⚠️'} <b>${e.number}-qism:</b> ${e.descr ? esc(cut(e.descr, 80)) : 'yozilmagan'}`);
+  return paint(chatId, msgId, `${prefix}📖 <b>${esc(t.name)}</b>: qismlar tavsifi\n\n${lines.join('\n')}\n\nQaysi qismnikini yozamiz? Tavsif shu qism videosi tagida chiqadi.`, [
+    ...chunk(eps.slice(0, 90).map((e) => ({ t: `${e.descr ? '✅' : '⚠️'} ${e.number}-qism`, d: `a:pde:${e.id}` })), 2),
+    [{ t: '⬅️ Orqaga', d: `a:mv:${id}` }],
+  ]);
+}
+export async function askPartDescr(chatId, userId, epId, msgId) {
+  const e = await db.get('SELECT e.id, e.title_id, e.number, e.descr, t.name FROM episodes e JOIN titles t ON t.id = e.title_id AND t.parts = 1 WHERE e.id = :i', { ':i': epId });
+  if (!e) return null;
+  await setSession(userId, 'epdescr', { id: e.title_id, ep: epId });
+  return paint(chatId, msgId, `📖 <b>${esc(e.name)}</b>, <b>${e.number}-qism</b>\n\nShu qismning tavsifini yozib yuboring (${DESCR_MAX} belgigacha).${e.descr ? `\n\nHozirgisi (nusxalab tahrirlang):\n<pre>${esc(e.descr)}</pre>` : ''}`, [
+    e.descr ? [{ t: '🗑 Oʻchirish', d: `a:pdx:${epId}` }] : [], CANCEL,
+  ]);
+}
+// text null boʻlsa, tavsif olib tashlanadi
+export async function savePartDescr(chatId, userId, epId, text, msgId = null) {
+  const raw = text?.trim() === '-' ? '' : (text || '').trim();
+  const e = await db.get('UPDATE episodes SET descr = :d WHERE id = :i RETURNING title_id, number', { ':d': raw ? cut(raw, DESCR_MAX) : null, ':i': epId });
+  await clearSession(userId);
+  if (!e) return null;
+  const done = !raw ? 'tavsifi olib tashlandi ✅' : `tavsifi saqlandi ✅${[...raw].length > DESCR_MAX ? `\n⚠️ Uzun ekan, ${DESCR_MAX} belgigacha qisqartirildi.` : ''}`;
+  return showPartDescr(chatId, e.title_id, msgId, `${e.number}-qism ${done}\n\n`);
 }
