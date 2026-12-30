@@ -218,13 +218,13 @@ export async function weekTop(limit) {
   return rows.slice(0, limit);
 }
 
-// Trendda: oxirgi 3 kunda eng koʻp odam ochgan medialar. Bitta odamning oʻzi trend qila olmaydi. Keshi hafta topinikidek
+// Trendda: oxirgi 7 kunda eng koʻp odam ochgan medialar. Bitta odamning oʻzi trend qila olmaydi. Keshi hafta topinikidek
 export async function trending() {
-  let rows = await cache.get('trend');
+  let rows = await cache.get('trend7');
   if (!rows) {
     rows = await db.all(`SELECT v.id, v.n, v.total FROM (SELECT title_id AS id, count(DISTINCT user_id) AS n, sum(count(*)) OVER () AS total FROM views WHERE created_at >= :w GROUP BY title_id) v
-      JOIN titles t ON t.id = v.id AND t.pending = 0 WHERE v.n >= 2 ORDER BY v.n DESC, v.id DESC LIMIT 8`, { ':w': nowSec() - 3 * 86400 });
-    await cache.set('trend', rows, { ttl: Math.min(10800, Math.max(300, Math.ceil((rows[0]?.total || 0) * 0.17))) });
+      JOIN titles t ON t.id = v.id AND t.pending = 0 WHERE v.n >= 2 ORDER BY v.n DESC, v.id DESC LIMIT 8`, { ':w': nowSec() - 7 * 86400 });
+    await cache.set('trend7', rows, { ttl: Math.min(10800, Math.max(300, Math.ceil((rows[0]?.total || 0) * 0.17))) });
   }
   return new Set(rows.map((r) => r.id));
 }

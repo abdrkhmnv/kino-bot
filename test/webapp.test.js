@@ -143,9 +143,10 @@ test('mini app: slayd uchun keng rasm, trend belgisi va tasodifiy media', async 
   assert.equal((await get('random?type=serial')).status, 404); // qismi yoʻq serial tushmaydi
   await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id, cover) VALUES (:t, 1, 1, 'video', 'E', 'W-Qism')", { ':t': ser });
   for (const [u, t] of [[1, a], [2, a], [1, b], [1, b]]) await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u, ':t': t, ':n': now() });
-  await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (1, :t, :n), (2, :t, :n)', { ':t': ser, ':n': now() - 5 * 86400 });
+  await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (1, :t, :n), (2, :t, :n)', { ':t': ser, ':n': now() - 6 * 86400 });
+  await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (2, :t, :n)', { ':t': b, ':n': now() - 8 * 86400 }); // bir haftadan eski: sanalmaydi
   const h = await get('home');
-  assert.deepEqual(h.fresh.map((t) => [t.name, !!t.wide, t.hot]), [['Mahalla', true, false], ['Odisseya', false, false], ['Reys', true, true]]);
+  assert.deepEqual(h.fresh.map((t) => [t.name, !!t.wide, t.hot]), [['Mahalla', true, true], ['Odisseya', false, false], ['Reys', true, true]]);
   world.files.set('W-Reys', new Uint8Array([1])); world.files.set('W-Qism', new Uint8Array([1, 2])); world.files.set('P-Reys', new Uint8Array([1, 2, 3]));
   const size = async (p) => { const r = await ask(p, { init: '' }); return r.status === 200 ? (await r.arrayBuffer()).byteLength : r.status; };
   assert.deepEqual([await size(h.fresh[2].wide), await size(h.fresh[0].wide), await size(h.fresh[2].img)], [1, 2, 3]);
