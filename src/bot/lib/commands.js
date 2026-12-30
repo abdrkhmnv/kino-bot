@@ -12,6 +12,11 @@ export async function setAdminMenu(id, on = true) {
   } catch (_) { /* odam botni hali ochmagan: /start yoki /admin bosganda qoʻyiladi */ }
 }
 
+// Xabar maydoni yonidagi koʻk tugma hammaga mini app’ni ochadi. Buyruqlar “/” yozilganda chiqadi
+export async function setAppButton(origin) {
+  if (origin.startsWith('https://')) await api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Mini app', web_app: { url: `${origin}/app` } } });
+}
+
 export async function setMenus() {
   await api.setMyCommands({ commands: [START] });
   const rows = await db.all('SELECT tg_id FROM admins LIMIT 20');

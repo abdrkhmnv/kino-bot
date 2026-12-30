@@ -5,6 +5,7 @@ import { calls, db, kv, reset, world } from './sdk.js';
 import { webapp } from '../src/webapp/api.js';
 import { checkInitData } from '../src/webapp/auth.js';
 import { PAGE } from '../src/webapp/page.js';
+import { setAppButton } from '../src/bot/lib/commands.js';
 import onMessage from '../src/bot/handlers/message.js';
 import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
 
@@ -167,4 +168,11 @@ test('mini app: slayd uchun keng rasm, trend belgisi va tasodifiy media', async 
   for (let i = 0; i < 5; i++) assert.equal((await get(`random?type=kino&not=${a}`)).id, b);
   assert.equal((await get(`random?type=serial&not=${ser}`)).id, ser);
   for (const t of ['anime', 'yoq']) assert.equal((await get(`random?type=${t}`)).status, 404);
+});
+
+test('mini app: xabar maydoni yonidagi tugma hammaga mini app ochadi', async () => {
+  await setAppButton('http://localhost:8787');
+  assert.equal(calls.length, 0); // Telegram faqat https ni qabul qiladi
+  await setAppButton('https://bot.test');
+  assert.deepEqual(calls.map((c) => [c.method, c.params]), [['setChatMenuButton', { menu_button: { type: 'web_app', text: 'Mini app', web_app: { url: 'https://bot.test/app' } } }]]);
 });

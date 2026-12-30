@@ -5,7 +5,7 @@ import myChatMember from './bot/handlers/my_chat_member.js';
 import chatJoinRequest from './bot/handlers/chat_join_request.js';
 import { OWNER_ID } from './bot/lib/config.js';
 import { startPack } from './bot/lib/admin/brand.js';
-import { setMenus } from './bot/lib/commands.js';
+import { setAppButton, setMenus } from './bot/lib/commands.js';
 import { openLink, saveOrigin } from './bot/lib/links.js';
 import channelPost from './bot/handlers/channel_post.js';
 import scan from './bot/tasks/scan.js';
@@ -43,6 +43,7 @@ async function setup(origin) {
   });
   await saveOrigin(origin);
   await setMenus();
+  await setAppButton(origin);
   // Bir marta: CineGo stikerlari toʻplami yaratiladi
   if (await kv.add('brand:stickers', 1)) await startPack(OWNER_ID, 's');
   if (await kv.add('ap:init', 1)) await initAutopost();
