@@ -36,20 +36,31 @@ beforeEach(async () => {
   for (const id of [OWNER, ADMIN, USER]) await db.run("INSERT INTO users (tg_id, first_name, created_at, last_active_at) VALUES (:i, 'U', 1, 1)", { ':i': id });
 });
 
-test('mini app: faqat adminlar kiradi, oddiy odamga hech qaysi manzil ochilmaydi', async () => {
-  const id = await add('Reys');
-  assert.equal((await get('home')).status, 200);
-  assert.equal((await get('home', { init: sign(ADMIN) })).status, 200);
-  calls.length = 0;
-  for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'favs']) {
-    const r = await get(p, { init: sign(USER) });
-    assert.deepEqual([r.status, r.code], [403, 'soon'], p);
-  }
-  for (const p of ['watch', 'fav']) assert.equal((await get(p, { init: sign(USER), body: { id } })).status, 403, p);
-  assert.equal(calls.length, 0);
-  assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
-  await db.run('DELETE FROM admins'); // adminlikdan olinsa, darhol yopiladi
-  assert.equal((await get('home', { init: sign(ADMIN) })).status, 403);
+test('mini app: hammaga ochiq, lekin cheklov, yopiq bot va majburiy obuna amal qiladi', async () => {
+  const id = await add('Reys'); const user = { init: sign(USER) };
+  assert.equal((await get('home', user)).status, 200);
+  assert.ok((await db.get('SELECT last_active_at AS a FROM users WHERE tg_id = :u', { ':u': USER })).a > 1);
+  assert.equal((await get('watch', { ...user, body: { id } })).ok, true);
+  // hech bir manzil va amal aylanib oʻtib boʻlmaydi
+  const blocked = async (code) => {
+    calls.length = 0;
+    for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'random?type=kino', 'favs', 'home?check=1']) {
+      const r = await get(p, user); assert.deepEqual([r.status, r.code], [403, code], p);
+    }
+    for (const p of ['watch', 'fav']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
+    assert.ok(!calls.some((c) => /^send|^copy/.test(c.method)));
+    assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
+    assert.equal((await get('home', { init: sign(ADMIN) })).status, 200); // adminga tegishli emas
+  };
+  await db.run('UPDATE users SET ban_until = -1 WHERE tg_id = :u', { ':u': USER }); await blocked('ban');
+  await db.run('UPDATE users SET ban_until = NULL');
+  await db.run("INSERT INTO settings (key, value) VALUES ('closed', 'true')"); await blocked('closed');
+  await db.run("DELETE FROM settings WHERE key = 'closed'");
+  await db.run("INSERT INTO channels (chat_id, title, url, created_at) VALUES (-100, 'Kanal', 'https://t.me/kanal', 1)"); await blocked('gate');
+  assert.deepEqual((await get('home', user)).links, [{ title: 'Kanal', url: 'https://t.me/kanal', kind: 'channel' }]);
+  world.members.add(`-100:${USER}`);
+  assert.equal((await get('home?check=1', user)).status, 200);
+  assert.equal((await get(`title?id=${id}`, user)).status, 200);
 });
 
 test('mini app: soxta, oʻzgartirilgan yoki eskirgan imzo oʻtmaydi', async () => {
@@ -62,7 +73,7 @@ test('mini app: soxta, oʻzgartirilgan yoki eskirgan imzo oʻtmaydi', async () =
   }
 });
 
-test('mini app: tugma faqat adminlarga chiqadi', async () => {
+test('mini app: tugma hammaga chiqadi, bot yopiq boʻlsa chiqmaydi', async () => {
   await kv.set('origin', 'https://bot.test');
   const start = async (id, text = '/start') => {
     calls.length = 0;
@@ -72,6 +83,8 @@ test('mini app: tugma faqat adminlarga chiqadi', async () => {
   assert.deepEqual(await start(OWNER), ['https://bot.test/app']);
   assert.deepEqual(await start(ADMIN), ['https://bot.test/app']);
   assert.deepEqual(await start(ADMIN, '/admin'), ['https://bot.test/app']);
+  assert.deepEqual(await start(USER), ['https://bot.test/app']);
+  await db.run("INSERT INTO settings (key, value) VALUES ('closed', 'true')");
   assert.deepEqual(await start(USER), []);
 });
 
@@ -154,5 +167,4 @@ test('mini app: slayd uchun keng rasm, trend belgisi va tasodifiy media', async 
   for (let i = 0; i < 5; i++) assert.equal((await get(`random?type=kino&not=${a}`)).id, b);
   assert.equal((await get(`random?type=serial&not=${ser}`)).id, ser);
   for (const t of ['anime', 'yoq']) assert.equal((await get(`random?type=${t}`)).status, 404);
-  assert.equal((await get('random?type=kino', { init: sign(USER) })).status, 403);
 });

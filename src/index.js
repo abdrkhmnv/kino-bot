@@ -78,7 +78,7 @@ export default {
         : new Response('Havola topilmadi', { status: 404 });
     }
 
-    // Mini app (hozircha faqat adminlarga)
+    // Mini app
     if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
       const res = await webapp(request, url, env.BOT_TOKEN);
       if (res) return res;

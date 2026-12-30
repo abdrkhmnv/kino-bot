@@ -1,19 +1,29 @@
 import { api, db } from 'sdk';
 import { TYPES } from '../bot/lib/config.js';
-import { codeOf } from '../bot/lib/util.js';
+import { codeOf, nowSec } from '../bot/lib/util.js';
 import { isAdmin } from '../bot/lib/store.js';
 import { isGone, loadEmojis } from '../bot/lib/tg.js';
 import { yearOf } from '../bot/lib/meta.js';
 import { genresOf, getTitle, gkey, openEpisode, openTitle, soonSections, toggleFavorite, trending, weekTop } from '../bot/lib/catalog.js';
 import { PLAYABLE } from '../bot/lib/extra.js';
+import { banned, banOf, banText } from '../bot/lib/guard.js';
+import { CLOSED_ALERT, isClosed } from '../bot/lib/closed.js';
+import { missingChannels } from '../bot/lib/gate.js';
 import { lookup } from '../bot/lib/search.js';
 import { checkInitData, imageSign } from './auth.js';
 import { PAGE } from './page.js';
 
 // Mini app: /app sahifa, /app/api/* maʼlumot, /app/img/* afishalar.
-// SINOV: hozircha faqat adminlar kira oladi. Hammaga ochish uchun shu yerni true qiling va
-// oddiy foydalanuvchi uchun cheklov (guard.js), yopiq bot (closed.js) va majburiy obuna (gate.js) tekshiruvini qoʻshing.
-const allowed = (userId) => isAdmin(userId);
+// Hammaga ochiq (sinov versiyasi). Botdagi tartib shu yerda ham amal qiladi: cheklov, yopiq bot, majburiy obuna. Adminlarga tegishli emas.
+// Yoʻl ochiq boʻlsa null, aks holda rad javobi. fresh: “Tekshirish” bosildi, obuna keshsiz tekshiriladi
+async function refuse(userId, fresh) {
+  if (await isAdmin(userId)) return null;
+  const ban = await banOf(userId);
+  if (banned(ban)) return { error: banText(ban), code: 'ban' };
+  if (await isClosed()) return { error: CLOSED_ALERT, code: 'closed' };
+  const missing = await missingChannels(userId, fresh);
+  return missing.length ? { error: 'Mini app’dan foydalanish uchun quyidagilarni bajaring, keyin “Tekshirish” ni bosing.', code: 'gate', links: missing.map((c) => ({ title: c.title, url: c.url, kind: c.kind })) } : null;
+}
 
 const PER_PAGE = 24;
 const COLS = 't.id, t.name, t.type, t.year, t.info, t.imdb, coalesce(t.poster, t.cover) AS pic';
@@ -47,6 +57,8 @@ async function byIds(ids, token) {
 }
 
 async function home(userId, token) {
+  // Faollik statistikasi va bepul limit ogohlantirishi mini app odamlarini ham sanasin (faqat botda bor odam)
+  await db.run('UPDATE users SET last_active_at = :now WHERE tg_id = :u AND last_active_at < :now - 600', { ':now': nowSec(), ':u': userId });
   const soon = await soonSections();
   const open = Object.keys(TYPES).filter((k) => !soon[k]);
   const types = await db.all('SELECT type, count(*) AS n FROM titles WHERE pending = 0 GROUP BY type');
@@ -126,7 +138,8 @@ async function image(path, token) {
 async function route(request, url, token) {
   const user = await checkInitData(request.headers.get('x-init-data'), token);
   if (!user) return json({ error: 'Mini app’ni botdagi tugmadan qayta oching.', code: 'auth' }, 401);
-  if (!(await allowed(user.id))) return json({ error: 'Mini app hozircha sinovda. Tez orada hammaga ochiladi.', code: 'soon' }, 403);
+  const no = await refuse(user.id, url.searchParams.get('check') === '1');
+  if (no) return json(no, 403);
 
   const act = url.pathname.slice('/app/api/'.length);
   const q = (k) => url.searchParams.get(k) || '';

@@ -67,9 +67,9 @@ Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media ka
 - Asosiy sahifa tepasida soʻnggi 8 ta media slayd boʻlib aylanadi. Rasmi: gorizontal (16:9) afisha, u boʻlmasa tik poster xira fonda.
 - **🔥 Trendda** belgisi: oxirgi 7 kunda eng koʻp odam ochgan 8 tagacha media (kamida 2 kishi). Hafta topida oʻrin raqami yoziladi.
 - Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
-- Hozircha **faqat adminlar** kira oladi: tugma /start va /admin da faqat ularga chiqadi, server ham boshqalarni rad etadi (`src/webapp/api.js` → `allowed`).
+- **Hammaga ochiq**, tugmasi /start da. Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
 - Alohida sozlash shart emas: manzili `…workers.dev/app`, kod yuklanganda oʻzi ishlaydi.
-- Hammaga ochishdan oldin `allowed` ga cheklov, yopiq bot va majburiy obuna tekshiruvini qoʻshish kerak. Afishalar ham bepul rejadagi kunlik 100 000 soʻrovga kiradi.
+- Har bir afisha alohida soʻrov (brauzerda 7 kun saqlanadi) va bepul rejadagi kunlik 100 000 soʻrovga kiradi.
 
 ## Admin panel
 

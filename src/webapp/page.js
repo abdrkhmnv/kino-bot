@@ -80,6 +80,9 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 
 .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 10px 18px; border-radius: 14px; background: var(--sky); color: var(--ink); font-weight: 700; font-size: 16px; text-align: center; }
 .btn.alt { background: var(--card); color: var(--text); }
+.gate { display: grid; gap: 10px; margin-top: -28px; }
+.gate .btn { margin-top: 8px; }
+.beta { margin-top: 28px; text-align: center; font-size: 13px; color: var(--dim); }
 .lost { margin-top: 32px; padding: 20px 16px; border-radius: 18px; background: var(--card); text-align: center; }
 .lost b { display: block; margin-bottom: 14px; font-size: 17px; text-wrap: balance; }
 .btn:disabled { opacity: .55; }
@@ -179,7 +182,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     return fetch('/app/api/' + path, opt).then(function (r) {
       return r.json().then(function (d) {
         if (r.ok) return d;
-        var e = new Error(d.error || 'Xatolik yuz berdi.'); e.code = d.code; e.known = true; throw e;
+        var e = new Error(d.error || 'Xatolik yuz berdi.'); e.code = d.code; e.links = d.links; e.known = true; throw e;
       });
     }).catch(function (e) { if (!e.known) e = new Error('Internet bilan aloqa yoʻq. Qayta urinib koʻring.'); throw e; });
   }
@@ -191,12 +194,33 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
   function note(title, text, button, act) {
     return h('div', { class: 'note' }, mascot(), h('b', {}, title), text, button && h('button', { class: 'btn', onclick: act }, button));
   }
+  var STOP = { auth: 'Botdan oching', closed: 'Tez orada ochilamiz', ban: 'Kirish cheklangan', gate: 'Avval obuna boʻling' };
+  var DO = { channel: 'Kanalga obuna boʻling', group: 'Guruhga qoʻshiling', bot: 'Botga kirib, Start bosing', link: 'Havolani oching' };
+  // Majburiy obuna: roʻyxat va qayta tekshirish
+  function gate(links) {
+    var check = h('button', { class: 'btn', onclick: function () {
+      check.disabled = true;
+      call('home?check=1').then(function () { go(current || 'home'); }).catch(function (e) {
+        if (e.code === 'gate') toast('Hali hammasi bajarilmadi');
+        fail(view, e, function () { go(current || 'home'); });
+      });
+    } }, 'Tekshirish');
+    return h('div', { class: 'gate' }, links.map(function (l) {
+      return h('button', { class: 'sec', onclick: function () {
+        if (/^https:\/\/t\.me\//.test(l.url)) tg.openTelegramLink(l.url); else tg.openLink(l.url);
+      } }, h('b', {}, l.title), h('span', {}, DO[l.kind] || DO.link));
+    }), check);
+  }
   function fail(box, e, again) {
-    if (e.code === 'auth' || e.code === 'soon') {
-      tabs.hidden = true; sheet.hidden = true; if (hasBack) tg.BackButton.hide();
-      put(view, note(e.code === 'soon' ? 'Tez orada' : 'Botdan oching', e.message));
+    if (STOP[e.code]) {
+      run++; opened++; tabs.hidden = true; sheet.hidden = true; document.body.style.overflow = ''; if (hasBack) tg.BackButton.hide();
+      window.scrollTo(0, 0);
+      put(view, note(STOP[e.code], e.message), e.code === 'gate' && gate(e.links));
     } else put(box, note('Ochilmadi', e.message, 'Qayta urinish', again));
   }
+
+  // Amal bajarilmadi: qisqa xabar, kirish yopilgan boʻlsa esa toʻliq ekran
+  function oops(e) { if (STOP[e.code]) fail(view, e); else toast(e.message); }
 
   function pic(src, cls) {
     var img = h('img', { src: src, alt: '', loading: 'lazy', decoding: 'async', class: cls });
@@ -271,7 +295,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       sections = d.sections;
       put(view, slider(d.fresh), resume(d.last), h('div', { class: 'secs' }, d.sections.map(function (s) {
         return h('button', { class: 'sec', onclick: function () { cat = { type: s.key, genre: '' }; go('list'); } }, h('b', {}, s.name), h('span', {}, s.n === null ? 'Tez orada' : s.n + ' ta'));
-      })), row('Hafta topi', d.top));
+      })), row('Hafta topi', d.top), h('p', { class: 'beta' }, 'Mini app sinov versiyasida'));
     }, showHome);
   }
   // Boʻlim pastida: tasodifiy media kartasi ochiladi
@@ -280,7 +304,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     var btn = h('button', { class: 'btn', onclick: function () {
       btn.disabled = true;
       call('random?type=' + type + '&not=' + lastRandom).then(function (d) { lastRandom = d.id; if (btn.isConnected && sheet.hidden) open(d.id); })
-        .catch(function (e) { toast(e.message); }).then(function () { btn.disabled = false; });
+        .catch(oops).then(function () { btn.disabled = false; });
     } }, '🎲 ' + LOST[type]);
     return h('div', { class: 'lost' }, h('b', {}, 'Nima koʻrishni bilmayapsizmi?'), btn);
   }
@@ -301,7 +325,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
         call(url + '&page=' + (page + 1)).then(function (x) {
           if (me !== run) return;
           page++; add(grid, x.items.map(plain)); more.hidden = !x.more;
-        }).catch(function (e) { toast(e.message); }).then(function () { more.disabled = false; });
+        }).catch(oops).then(function () { more.disabled = false; });
       } }, 'Yana koʻrsatish');
       put(box, d.genres.length > 1 && h('div', { class: 'chips' }, [{ key: '', name: 'Hamma janrlar' }].concat(d.genres).map(function (g) {
         return h('button', { class: 'chip sm', 'aria-pressed': String(g.key === cat.genre), onclick: function () { cat.genre = g.key; showList(); } }, g.name);
@@ -341,6 +365,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     ['favs', 'Saqlangan', showFavs, ['M6 4h12v16l-6-4.5L6 20Z']]
   ];
   function go(name) {
+    toastBox.hidden = true;
     current = name;
     put(tabs, TABS.map(function (t) {
       return h('button', { 'aria-current': t[0] === name ? 'page' : null, onclick: function () { go(t[0]); } }, svg('0 0 24 24', t[3]), t[1]);
@@ -378,13 +403,13 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       if (tg && tg.HapticFeedback && hasBack) tg.HapticFeedback.notificationOccurred('success');
       toast('Video botga yuborildi');
       setTimeout(function () { if (tg) tg.close(); }, 700);
-    }).catch(function (e) { toast(e.message); }).then(function () { btn.disabled = false; btn.textContent = was; });
+    }).catch(oops).then(function () { btn.disabled = false; btn.textContent = was; });
   }
   function card(t, closer) {
     sheet.setAttribute('aria-label', t.name);
     var fav = h('button', { class: 'btn alt', 'aria-pressed': String(t.fav), onclick: function () {
       fav.disabled = true;
-      call('fav', { id: t.id }).then(function (d) { t.fav = d.on; favChanged = true; paintFav(); }).catch(function (e) { toast(e.message); }).then(function () { fav.disabled = false; });
+      call('fav', { id: t.id }).then(function (d) { t.fav = d.on; favChanged = true; paintFav(); }).catch(oops).then(function () { fav.disabled = false; });
     } });
     function paintFav() { fav.textContent = t.fav ? '✓ Saqlangan' : 'Saqlash'; fav.setAttribute('aria-pressed', String(t.fav)); }
     paintFav();

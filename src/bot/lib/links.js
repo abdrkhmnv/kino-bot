@@ -5,7 +5,7 @@ import { nowSec } from './util.js';
 // Worker orqali ochiladi: /go/<id>/<odam>/<imzo>. U bosilganini yozadi va asl manzilga oʻtkazadi.
 export const saveOrigin = (origin) => kv.set('origin', origin);
 
-// Mini app tugmasi. Sinov davrida faqat adminlarga koʻrsatiladi. Telegram faqat https manzilni qabul qiladi.
+// Mini app tugmasi. Telegram faqat https manzilni qabul qiladi.
 export async function appRow() {
   const origin = await kv.get('origin');
   return origin?.startsWith('https://') ? [{ t: '📱 Mini app (sinov)', app: `${origin}/app` }] : [];

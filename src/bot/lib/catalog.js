@@ -80,7 +80,7 @@ export async function home(chatId, from, msg = null) {
   if (c.fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${c.fresh.map((t) => `• <code>${esc(t)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const view = { kb: [await isAdmin(userId) ? await appRow() : [], await lastWatched(userId), ...await menuKeyboard(userId, c)] };
+  const view = { kb: [await appRow(), await lastWatched(userId), ...await menuKeyboard(userId, c)] };
   if (msg) return swap(chatId, msg, msg.photo && text.length > 1024 ? base : text, view.kb, look.photo);
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;

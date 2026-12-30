@@ -49,7 +49,7 @@ check(calls().some((c) => /Topildi: 1 ta/.test(c.p.text || '')), 'kirillcha qidi
 const initData = (id) => { const p = { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id }) }; const key = createHmac('sha256', 'WebAppData').update('123:TEST').digest();
   return new URLSearchParams({ ...p, hash: createHmac('sha256', key).update(Object.keys(p).sort().map((k) => `${k}=${p[k]}`).join('\n')).digest('hex') }).toString(); };
 const mini = (path, id, body) => fetch(`http://localhost:8787/app/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': id ? initData(id) : '' }, body: body && JSON.stringify(body) });
-check((await fetch('http://localhost:8787/app')).status === 200 && (await mini('home')).status === 401 && (await mini('home', USER)).status === 403, 'mini app: faqat adminga');
+check((await fetch('http://localhost:8787/app')).status === 200 && (await mini('home')).status === 401 && (await mini('home', USER)).status === 200, 'mini app: imzosiz yopiq, odamlarga ochiq');
 for (const p of ['home', 'list?type=kino', 'search?q=tungi', 'title?id=1', 'random?type=kino', 'favs']) check((await mini(p, OWNER)).status === 200, `mini app: ${p}`);
 const vids = () => calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === OWNER).length; const v0 = vids();
 check((await mini('watch', OWNER, { id: 1 })).ok && vids() === v0 + 1, 'mini app: video botga keldi');
@@ -58,6 +58,7 @@ check((await mini('watch', OWNER, { id: 1 })).ok && vids() === v0 + 1, 'mini app
 await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/misol_bot?start=ref1'); await tap(OWNER, 'a:chn');
 await say(USER, '/start');
 const gate = calls().filter((c) => c.p.chat_id === USER && c.p.reply_markup?.inline_keyboard).at(-1).p.reply_markup.inline_keyboard;
+check((await (await mini('home', USER)).json()).code === 'gate', 'mini app: majburiy obuna');
 const hop = await fetch(gate[0][0].url, { redirect: 'manual' });
 check(hop.status === 302 && hop.headers.get('location') === 'https://t.me/misol_bot?start=ref1', `havola: ${hop.status}`);
 check((await fetch('http://localhost:8787/go/99/1/' + 'a'.repeat(20), { redirect: 'manual' })).status === 404, 'nomaʼlum havola: 404');
