@@ -1,11 +1,11 @@
 import { api, db } from 'sdk';
 import { TYPES } from '../bot/lib/config.js';
 import { codeOf, nowSec } from '../bot/lib/util.js';
-import { isAdmin } from '../bot/lib/store.js';
-import { isGone, loadEmojis } from '../bot/lib/tg.js';
+import { getSetting, isAdmin } from '../bot/lib/store.js';
+import { deepLink, isGone, loadEmojis } from '../bot/lib/tg.js';
 import { yearOf } from '../bot/lib/meta.js';
 import { genresOf, getTitle, gkey, openEpisode, openTitle, soonSections, toggleFavorite, trending, weekTop } from '../bot/lib/catalog.js';
-import { PLAYABLE } from '../bot/lib/extra.js';
+import { cabinetData, DEFAULT_HELP, PLAYABLE } from '../bot/lib/extra.js';
 import { banned, banOf, banText } from '../bot/lib/guard.js';
 import { CLOSED_ALERT, isClosed } from '../bot/lib/closed.js';
 import { missingChannels } from '../bot/lib/gate.js';
@@ -113,6 +113,16 @@ const favorites = async (userId, token) => ({
   items: await tiles(await db.all(`SELECT ${COLS} FROM favorites f JOIN titles t ON t.id = f.title_id AND t.pending = 0 WHERE f.user_id = :u ORDER BY f.created_at DESC, t.id DESC LIMIT 200`, { ':u': userId }), token),
 });
 
+// Qoʻshimcha: kabinet, referal, donat va yordam. Matnlari botdagi bilan bitta joydan: /admin → Sozlamalar → Koʻrinish
+const extra = async (user) => ({
+  name: user.first_name || '', id: user.id, ...await cabinetData(user.id), link: await deepLink(`r${user.id}`),
+  donat: await getSetting('donat') || '', help: await getSetting('help') || DEFAULT_HELP,
+});
+async function mute(userId, on) {
+  const r = await db.run('UPDATE users SET mute = :m WHERE tg_id = :u', { ':m': on ? 1 : 0, ':u': userId });
+  return r.rowsAffected ? json({ mute: on }) : json({ error: 'Avval botga /start yozing, keyin qayta urinib koʻring.' }, 409);
+}
+
 // Video botdagi suhbatga boradi: himoya, sifat tanlovi va statistika botdagi bilan bir xil ishlaydi
 async function watch(userId, { id, ep }) {
   const row = ep
@@ -146,6 +156,7 @@ async function route(request, url, token) {
   if (request.method === 'POST') {
     const body = await request.json().catch(() => null) || {};
     if (act === 'watch') return watch(user.id, body);
+    if (act === 'mute') return mute(user.id, body.on === true);
     if (act === 'fav') {
       const t = await getTitle(Number(body.id));
       return t && !t.pending ? json({ on: await toggleFavorite(user.id, t.id) }) : json({ error: 'Bu media oʻchirilgan.' }, 404);
@@ -158,6 +169,7 @@ async function route(request, url, token) {
     else if (act === 'title') out = await title(user.id, Number(q('id')), token);
     else if (act === 'random') out = await random(q('type'), Number(q('not')) || 0);
     else if (act === 'favs') out = await favorites(user.id, token);
+    else if (act === 'extra') out = await extra(user);
     if (out) return json(out);
   }
   return json({ error: 'Topilmadi.' }, 404);

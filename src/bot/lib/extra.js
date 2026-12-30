@@ -39,13 +39,18 @@ async function random(chatId, userId, type) {
 
 const refCount = async (id) => (await db.get('SELECT count(*) AS n FROM users WHERE ref_by = :u', { ':u': id })).n;
 
-async function cabinet(chatId, msg, from) {
-  const u = await db.get('SELECT created_at, mute FROM users WHERE tg_id = :u', { ':u': from.id });
+// Kabinet maʼlumotlari: botda ham, mini app’da ham
+export async function cabinetData(id) {
+  const u = await db.get('SELECT created_at, mute FROM users WHERE tg_id = :u', { ':u': id });
   const c = await db.get(`SELECT (SELECT count(DISTINCT title_id) FROM views WHERE user_id = :u) AS seen,
-    (SELECT count(*) FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u) AS fav, (SELECT count(*) FROM ratings WHERE user_id = :u) AS rated`, { ':u': from.id });
-  return paint(chatId, msg, `<blockquote>${em('kabinet')} <b>Kabinet</b></blockquote>\n\n<b>Ism:</b> ${esc(from.first_name || '')}\n<b>ID:</b> <code>${from.id}</code>\n<b>Botga qoʻshilgan:</b> ${fmtDate(u?.created_at || 0).slice(0, 10)}\n\n`
-    + `<b>Koʻrilgan:</b> ${fmt(c.seen)} ta\n<b>Saqlangan:</b> ${fmt(c.fav)} ta\n<b>Baholangan:</b> ${fmt(c.rated)} ta\n<b>Taklif qilingan:</b> ${fmt(await refCount(from.id))} kishi`,
-  [[{ s: 'saqla', t: 'Saqlanganlarim', d: 'fav:1' }], [{ t: u?.mute ? '🔕 Yangi qism xabari: oʻchiq' : '🔔 Yangi qism xabari: yoqilgan', d: 'q:mute' }], BACK]);
+    (SELECT count(*) FROM favorites f JOIN titles t ON t.id = f.title_id WHERE f.user_id = :u) AS fav, (SELECT count(*) FROM ratings WHERE user_id = :u) AS rated`, { ':u': id });
+  return { ...c, invited: await refCount(id), since: u ? fmtDate(u.created_at).slice(0, 10) : '', mute: !!u?.mute };
+}
+async function cabinet(chatId, msg, from) {
+  const c = await cabinetData(from.id);
+  return paint(chatId, msg, `<blockquote>${em('kabinet')} <b>Kabinet</b></blockquote>\n\n<b>Ism:</b> ${esc(from.first_name || '')}\n<b>ID:</b> <code>${from.id}</code>\n<b>Botga qoʻshilgan:</b> ${c.since}\n\n`
+    + `<b>Koʻrilgan:</b> ${fmt(c.seen)} ta\n<b>Saqlangan:</b> ${fmt(c.fav)} ta\n<b>Baholangan:</b> ${fmt(c.rated)} ta\n<b>Taklif qilingan:</b> ${fmt(c.invited)} kishi`,
+  [[{ s: 'saqla', t: 'Saqlanganlarim', d: 'fav:1' }], [{ t: c.mute ? '🔕 Yangi qism xabari: oʻchiq' : '🔔 Yangi qism xabari: yoqilgan', d: 'q:mute' }], BACK]);
 }
 
 async function referral(chatId, msg, from) {

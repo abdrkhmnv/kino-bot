@@ -68,6 +68,7 @@ Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media ka
 - **🔥 Trendda** belgisi: oxirgi 7 kunda eng koʻp odam ochgan 8 tagacha media (kamida 2 kishi). Hafta topida oʻrin raqami yoziladi.
 - **Qishki bezak:** dekabr–fevralda qor yogʻadi, pastki menyuda toʻplanadi, tepada chiroqlar osiladi. Martdan oʻzi yoʻqoladi (`src/webapp/page.js` → `startWinter`).
 - Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
+- **Qoʻshimcha** boʻlimi: kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.
 - **Hammaga ochiq**, tugmasi /start da va xabar maydoni yonida (“Mini app”, har yuklashda oʻrnatiladi). Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
 - Alohida sozlash shart emas: manzili `…workers.dev/app`, kod yuklanganda oʻzi ishlaydi.
 - Har bir afisha alohida soʻrov (brauzerda 7 kun saqlanadi) va bepul rejadagi kunlik 100 000 soʻrovga kiradi.

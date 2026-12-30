@@ -80,6 +80,28 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 
 .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 10px 18px; border-radius: 14px; background: var(--sky); color: var(--ink); font-weight: 700; font-size: 16px; text-align: center; }
 .btn.alt { background: var(--card); color: var(--text); }
+.me { padding: 16px; border-radius: 18px; background: var(--card); }
+.me > b { display: block; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.me > span { font-size: 14px; color: var(--dim); }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.nums b { display: block; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.nums span { font-size: 13px; color: var(--dim); }
+.menu { display: grid; margin-top: 14px; border-radius: 18px; background: var(--card); overflow: hidden; }
+.menu button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 16px; font-weight: 600; font-size: 16px; }
+.menu button + button { border-top: 1px solid var(--line); }
+.menu i { font-style: normal; font-size: 20px; width: 26px; text-align: center; }
+.menu span { flex: 1; min-width: 0; }
+.menu small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); }
+.menu button::after { content: "›"; font-size: 24px; line-height: 1; color: var(--dim); }
+.menu button[role=switch]::after { content: ""; flex: none; width: 46px; height: 28px; border-radius: 14px; background: radial-gradient(circle at 14px 50%, #fff 10.5px, transparent 11.5px) var(--line); }
+.menu button[aria-checked=true]::after { background: radial-gradient(circle at 32px 50%, #fff 10.5px, transparent 11.5px) var(--sky); }
+.page { max-width: 720px; margin: 0 auto; padding: 24px var(--pad) calc(32px + var(--bottom)); }
+.page h1 { font-size: 24px; margin-bottom: 14px; }
+.page p { max-width: 62ch; white-space: pre-line; overflow-wrap: anywhere; }
+.page .copy { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 12px; padding: 10px 16px; border-radius: 14px; background: var(--card); }
+.page .copy b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.page .copy span { color: var(--sky); font-size: 14px; font-weight: 600; }
+.page .btn { margin-top: 12px; }
 .gate { display: grid; gap: 10px; margin-top: -28px; }
 .gate .btn { margin-top: 8px; }
 .beta { margin-top: 28px; text-align: center; font-size: 13px; color: var(--dim); }
@@ -95,8 +117,9 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 @keyframes spin { to { transform: rotate(1turn); } }
 
 .tabs { position: fixed; z-index: 2; inset: auto 0 0; display: flex; padding-bottom: var(--bottom); background: #0b1337; border-top: 1px solid var(--line); }
-.tabs button { flex: 1; min-width: 0; height: 60px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 12px; color: var(--dim); }
+.tabs button { flex: 1; min-width: 0; height: 60px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11.5px; letter-spacing: -.01em; color: var(--dim); }
 .tabs svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 350px) { .tabs button { font-size: 10.5px; } }
 .tabs button[aria-current=page] { color: var(--sky); font-weight: 650; }
 
 .sheet { position: fixed; z-index: 3; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
@@ -223,7 +246,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     } }, 'Tekshirish');
     return h('div', { class: 'gate' }, links.map(function (l) {
       return h('button', { class: 'sec', onclick: function () {
-        if (/^https:\/\/t\.me\//.test(l.url)) tg.openTelegramLink(l.url); else tg.openLink(l.url);
+        visit(l.url);
       } }, h('b', {}, l.title), h('span', {}, DO[l.kind] || DO.link));
     }), check);
   }
@@ -374,11 +397,59 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
         : note('Hali hech narsa saqlanmagan', 'Kino sahifasidagi “Saqlash” tugmasini bosing, shu yerda turadi.'));
     }, showFavs);
   }
+  // ---------- Qoʻshimcha: kabinet, donat, referal, yordam ----------
+  function visit(url) { if (/^https:\/\/t\.me\//i.test(url)) tg.openTelegramLink(url); else tg.openLink(url); }
+  function copy(text) {
+    function old() { // eski ilovalarda clipboard yoʻq
+      var a = h('textarea', { style: 'position:fixed;opacity:0', readonly: true }); a.value = text;
+      document.body.append(a); a.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      a.remove(); toast(ok ? 'Nusxalandi' : 'Nusxalab boʻlmadi, qoʻlda belgilab oling');
+    }
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('Nusxalandi'); }, old); else old();
+  }
+  function copyRow(shown, text) { return h('button', { class: 'copy', onclick: function () { copy(text); } }, h('b', {}, shown), h('span', {}, 'Nusxalash')); }
+  function page(title) {
+    var kids = [].slice.call(arguments, 1);
+    opened++;
+    from = document.activeElement;
+    sheet.setAttribute('aria-label', title);
+    put(sheet, hasBack ? null : h('div', { class: 'x' }, h('button', { onclick: close }, '← Orqaga')), h('div', { class: 'page', style: hasBack ? null : 'padding-top:64px' }, h('h1', {}, title), kids));
+    sheet.hidden = false; sheet.scrollTop = 0; document.body.style.overflow = 'hidden';
+    if (hasBack) tg.BackButton.show();
+  }
+  // Donat matnidagi karta raqamlari va havolalar bosiladigan boʻladi
+  function donate(text) {
+    var cards = (text.match(/\b\d{4}(?:[ -]?\d{4}){3}\b/g) || []).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    var urls = (text.match(/https:\/\/[^\s<>"]+/g) || []).map(function (u) { return u.replace(/[.,;:!?)]+$/, ''); }).filter(function (u, i, a) { return a.indexOf(u) === i; });
+    page('Donat qilish', h('p', {}, text), cards.map(function (c) { var d = c.replace(/\D/g, ''); return copyRow(d.replace(/(\d{4})(?=\d)/g, '$1 '), d); }),
+      urls.map(function (u) { return h('button', { class: 'btn', onclick: function () { visit(u); } }, u.replace(/^https:\/\/(www\.)?/, '').split(/[/?#]/)[0] + ' ni ochish'); }));
+  }
+  function invite(d) {
+    page('Doʻstlarni taklif qilish', h('p', {}, 'Bot sizga yoqsa, doʻstlaringizga ham ulashing. Odam qancha koʻpaysa, shuncha koʻp kino va serial qoʻshamiz.\n\nSiz orqali qoʻshilganlar: ' + d.invited + ' kishi'),
+      copyRow(d.link.replace('https://', ''), d.link), h('button', { class: 'btn', onclick: function () { visit('https://t.me/share/url?url=' + encodeURIComponent(d.link)); } }, 'Ulashish'));
+  }
+  function showExtra() {
+    load(view, 'extra', function (d) {
+      function num(n, text) { return h('div', {}, h('b', {}, String(n)), h('span', {}, text)); }
+      function item(icon, text, act) { return h('button', { onclick: act }, h('i', { 'aria-hidden': 'true' }, icon), h('span', {}, text)); }
+      var bell = h('button', { role: 'switch', 'aria-checked': String(!d.mute), onclick: function () {
+        bell.disabled = true;
+        call('mute', { on: !d.mute }).then(function (r) { d.mute = r.mute; bell.setAttribute('aria-checked', String(!d.mute)); }).catch(oops).then(function () { bell.disabled = false; });
+      } }, h('i', { 'aria-hidden': 'true' }, '🔔'), h('span', {}, 'Yangi qism xabari', h('small', {}, 'Saqlangan serialga qism qoʻshilsa, bot yozadi')));
+      put(view, h('h2', {}, 'Qoʻshimcha'),
+        h('section', { class: 'me', 'aria-label': 'Kabinet' }, h('b', {}, d.name || 'Kabinet'), h('span', {}, 'ID: ' + d.id + (d.since ? ', botda ' + d.since + ' dan beri' : '')),
+          h('div', { class: 'nums' }, num(d.seen, 'koʻrilgan'), num(d.fav, 'saqlangan'), num(d.rated, 'baholangan'), num(d.invited, 'taklif qilingan'))),
+        h('div', { class: 'menu' }, d.donat && item('💳', 'Donat qilish', function () { donate(d.donat); }), item('👥', 'Doʻstlarni taklif qilish', function () { invite(d); }),
+          bell, item('🛟', 'Yordam', function () { page('Yordam', h('p', {}, d.help)); })));
+    }, showExtra);
+  }
   var TABS = [
     ['home', 'Asosiy', showHome, ['M3 11 12 4l9 7v9h-6v-6H9v6H3Z']],
     ['list', 'Katalog', showList, ['M4 4h6v7H4ZM14 4h6v7h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z']],
     ['search', 'Qidiruv', showSearch, ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z', 'm16.5 16.5 4 4']],
-    ['favs', 'Saqlangan', showFavs, ['M6 4h12v16l-6-4.5L6 20Z']]
+    ['favs', 'Saqlangan', showFavs, ['M6 4h12v16l-6-4.5L6 20Z']],
+    ['extra', 'Qoʻshimcha', showExtra, ['M4 7h16', 'M4 12h16', 'M4 17h16']]
   ];
   function go(name) {
     toastBox.hidden = true;

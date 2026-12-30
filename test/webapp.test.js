@@ -45,10 +45,10 @@ test('mini app: hammaga ochiq, lekin cheklov, yopiq bot va majburiy obuna amal q
   // hech bir manzil va amal aylanib oʻtib boʻlmaydi
   const blocked = async (code) => {
     calls.length = 0;
-    for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'random?type=kino', 'favs', 'home?check=1']) {
+    for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'random?type=kino', 'favs', 'extra', 'home?check=1']) {
       const r = await get(p, user); assert.deepEqual([r.status, r.code], [403, code], p);
     }
-    for (const p of ['watch', 'fav']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
+    for (const p of ['watch', 'fav', 'mute']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
     assert.ok(!calls.some((c) => /^send|^copy/.test(c.method)));
     assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
     assert.equal((await get('home', { init: sign(ADMIN) })).status, 200); // adminga tegishli emas
@@ -175,4 +175,21 @@ test('mini app: xabar maydoni yonidagi tugma hammaga mini app ochadi', async () 
   assert.equal(calls.length, 0); // Telegram faqat https ni qabul qiladi
   await setAppButton('https://bot.test');
   assert.deepEqual(calls.map((c) => [c.method, c.params]), [['setChatMenuButton', { menu_button: { type: 'web_app', text: 'Mini app', web_app: { url: 'https://bot.test/app' } } }]]);
+});
+
+test('mini app: qoʻshimcha boʻlimi botdagi kabinet va donat bilan bir xil', async () => {
+  const a = await add('Reys'); const me = { init: sign(USER) };
+  await get('watch', { ...me, body: { id: a } }); await get('fav', { ...me, body: { id: a } });
+  await db.run('UPDATE users SET ref_by = :u WHERE tg_id = :a', { ':u': USER, ':a': ADMIN });
+  const x = await get('extra', me);
+  assert.deepEqual([x.id, x.name, x.since, x.seen, x.fav, x.rated, x.invited, x.mute, x.donat], [USER, 'Ali & Vali', '01.01.1970', 1, 1, 0, 1, false, '']);
+  assert.equal(x.link, `https://t.me/kinotest_bot?start=r${USER}`);
+  assert.match(x.help, /bot oʻzi topadi/);
+  await db.run("INSERT INTO settings (key, value) VALUES ('donat', :v)", { ':v': JSON.stringify('Karta: 8600 0000 0000 0000') });
+  assert.equal((await get('extra', me)).donat, 'Karta: 8600 0000 0000 0000');
+  assert.equal((await get('mute', { ...me, body: { on: true } })).mute, true);
+  assert.equal((await get('extra', me)).mute, true);
+  assert.equal((await get('extra', { init: sign(ADMIN) })).mute, false); // boshqa odamniki oʻzgarmaydi
+  assert.equal((await get('mute', { ...me, body: { on: false } })).mute, false);
+  assert.equal((await get('mute', { init: sign(4242), body: { on: true } })).status, 409); // botda yoʻq odam
 });
