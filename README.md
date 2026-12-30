@@ -50,7 +50,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 - Kinolar, Seriallar, Multfilmlar: sahifalangan roʻyxat, raqam bosilsa media keladi
 - **Kanaldan yuklash**: bot admin boʻlgan kanaldagi aralash videolarni serial nomlari roʻyxati boʻyicha fasl va qismlarga yigʻadi (takrorlarsiz, eng yaxshi sifatlisi), yangi qismlarni oʻzi qoʻshadi
 - **Xabarlar:** saqlangan serialga yangi qism (10 daqiqada yigʻiladi, Kabinetda oʻchiriladi) va soʻralgan media qoʻshilgani
-- **Egasiga:** dushanba kuni haftalik hisobot, bepul limitning 70 foizida ogohlantirish
+- **Egasiga:** dushanba kuni haftalik hisobot, bepul limitning (soʻrovlar, bazadan oʻqish, bazaga yozish) 75 foizida ogohlantirish
 - **Emojilar**: botdagi istalgan emojini oddiy yoki premium emojiga almashtirish yoki olib tashlash
 - **AI yordamchi** (Cloudflare Workers AI, bepul): Vikipediya asosida oʻzbekcha tavsif va anime/serial taklifi, admin tasdiqlaydi
 - Koʻp medianing boʻlimini birdaniga almashtirish

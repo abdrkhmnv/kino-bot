@@ -1578,9 +1578,11 @@ test('limit ogohlantirishi va dushanba hisoboti faqat egasiga', async (t) => {
   await addFilm('Tungi reys'); await say(USER, 'yoq narsa'); await tap(USER, 'rq'); await tap(USER, 't:1'); calls.length = 0;
   await weekly(); assert.equal(calls.length, 0, '09:00 gacha kutadi'); t.mock.timers.setTime(Date.UTC(2026, 11, 28, 4, 30, 0)); await weekly(); await weekly();
   assert.deepEqual(of('sendMessage').map((p) => p.chat_id), [OWNER]); assert.match(texts(), /Haftalik hisobot[\s\S]*1\. Tungi reys: 1[\s\S]*yoq narsa: 1 kishi[\s\S]*Zaxira kanal ulanmagan/);
-  calls.length = 0; await checkLimit(); assert.equal(calls.length, 0); await kv.delete('limit:check');
-  await db.batch(Array.from({ length: 2600 }, (_, i) => ["INSERT INTO users (tg_id, first_name, created_at, last_active_at) VALUES (:i, 'x', 0, :n)", { ':i': i + 10000, ':n': Date.now() / 1000 | 0 }]));
-  await checkLimit(); await kv.delete('limit:check'); await checkLimit(); assert.equal(of('sendMessage').length, 1); assert.match(texts(), /Bepul limitga yaqinlashdik[\s\S]*2 60\d/);
+  const use = (kind, n, day = Math.floor(Date.now() / 86400000)) => db.run('INSERT INTO usage (day, kind, n) VALUES (:d, :k, :n) ON CONFLICT(day, kind) DO UPDATE SET n = :n', { ':d': day, ':k': kind, ':n': n });
+  calls.length = 0; await checkLimit(); await use('req', 74000); await use('read', 1000000); await use('write', 99000, 1); await checkLimit(); assert.equal(calls.length, 0, '75% gacha va eski kun boʻyicha jim');
+  await use('write', 76000); await checkLimit(); await use('req', 90000); await checkLimit(); assert.deepEqual(of('sendMessage').map((p) => p.chat_id), [OWNER], 'kuniga bir marta');
+  assert.match(texts(), /76 foizi[\s\S]*▫️ Soʻrovlar: <b>74%[\s\S]*▫️ Bazadan oʻqish: <b>20%[\s\S]*⚠️ Bazaga yozish: <b>76%/);
+  t.mock.timers.setTime(Date.UTC(2026, 11, 29, 4, 30, 0)); calls.length = 0; await checkLimit(); assert.equal(calls.length, 0, 'yangi kun noldan');
   clean();
 });
 

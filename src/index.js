@@ -1,4 +1,4 @@
-import { api, bind, kv, sweep, webhookSecret } from './platform.js';
+import { api, bind, count, kv, saveUsage, sweep, webhookSecret } from './platform.js';
 import message from './bot/handlers/message.js';
 import callbackQuery from './bot/handlers/callback_query.js';
 import myChatMember from './bot/handlers/my_chat_member.js';
@@ -52,61 +52,69 @@ async function setup(origin) {
   return { ok: hook, bot: `@${me.username}`, webhook: `${origin}/tg` };
 }
 
+async function serve(request, env) {
+  const url = new URL(request.url);
+  if (!env.BOT_TOKEN) return new Response('BOT_TOKEN sozlanmagan', { status: 503 });
+
+  if (request.method === 'POST' && url.pathname === '/tg') {
+    if (request.headers.get('x-telegram-bot-api-secret-token') !== await webhookSecret()) {
+      return new Response('forbidden', { status: 403 });
+    }
+    const update = await request.json();
+    const type = Object.keys(HANDLERS).find((k) => update[k]);
+    // Xato boʻlsa ham 200 qaytadi: aks holda Telegram shu xabarni qayta-qayta yuboraveradi
+    if (type) {
+      try { await HANDLERS[type](update[type], { update }); } catch (e) { console.error(type, e?.description || e?.stack || e); }
+    }
+    return new Response('ok');
+  }
+
+  // Majburiy obunadagi bot va ijtimoiy tarmoq havolalari: bosilgani yoziladi, keyin asl manzil ochiladi
+  if (request.method === 'GET' && url.pathname.startsWith('/go/')) {
+    const to = await openLink(url.pathname);
+    return to ? new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+      : new Response('Havola topilmadi', { status: 404 });
+  }
+
+  // Mini app
+  if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+    const res = await webapp(request, url, env.BOT_TOKEN);
+    if (res) return res;
+  }
+
+  // GitHub Actions har yuklashdan keyin shu manzilni chaqirib, webhookni oʻrnatadi
+  if (url.pathname === '/setup' && url.searchParams.get('key') === await webhookSecret()) {
+    try { return Response.json(await setup(url.origin)); } catch (e) {
+      return Response.json({ ok: false, error: e?.description || String(e) }, { status: 500 });
+    }
+  }
+  return new Response('Kino-bot ishlayapti');
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     bind(env);
-    const url = new URL(request.url);
-    if (!env.BOT_TOKEN) return new Response('BOT_TOKEN sozlanmagan', { status: 503 });
-
-    if (request.method === 'POST' && url.pathname === '/tg') {
-      if (request.headers.get('x-telegram-bot-api-secret-token') !== await webhookSecret()) {
-        return new Response('forbidden', { status: 403 });
-      }
-      const update = await request.json();
-      const type = Object.keys(HANDLERS).find((k) => update[k]);
-      // Xato boʻlsa ham 200 qaytadi: aks holda Telegram shu xabarni qayta-qayta yuboraveradi
-      if (type) {
-        try { await HANDLERS[type](update[type], { update }); } catch (e) { console.error(type, e?.description || e?.stack || e); }
-      }
-      return new Response('ok');
-    }
-
-    // Majburiy obunadagi bot va ijtimoiy tarmoq havolalari: bosilgani yoziladi, keyin asl manzil ochiladi
-    if (request.method === 'GET' && url.pathname.startsWith('/go/')) {
-      const to = await openLink(url.pathname);
-      return to ? new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
-        : new Response('Havola topilmadi', { status: 404 });
-    }
-
-    // Mini app
-    if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-      const res = await webapp(request, url, env.BOT_TOKEN);
-      if (res) return res;
-    }
-
-    // GitHub Actions har yuklashdan keyin shu manzilni chaqirib, webhookni oʻrnatadi
-    if (url.pathname === '/setup' && url.searchParams.get('key') === await webhookSecret()) {
-      try { return Response.json(await setup(url.origin)); } catch (e) {
-        return Response.json({ ok: false, error: e?.description || String(e) }, { status: 500 });
-      }
-    }
-    return new Response('Kino-bot ishlayapti');
+    count('req', 1);
+    try { return await serve(request, env); } finally { ctx.waitUntil(saveUsage()); }
   },
 
   async scheduled(controller, env) {
     bind(env);
+    count('req', 1);
     const name = CRONS[controller.cron];
     if (name === 'watchdog') await sweep();
-    if (name) await TASKS[name]({}, { task: { name } });
+    try { if (name) await TASKS[name]({}, { task: { name } }); } finally { await saveUsage(); }
   },
 
   // Platforma vazifani qayta urinmaydi: broadcast oʻzini oʻzi davom ettiradi, uzilsa watchdog tiklaydi
   async queue(batch, env) {
     bind(env);
+    count('req', 1);
     for (const msg of batch.messages) {
       const { name, input } = msg.body || {};
       try { if (TASKS[name]) await TASKS[name](input || {}, { task: { name } }); } catch (e) { console.error('task', name, e?.description || e?.stack || e); }
       msg.ack();
     }
+    await saveUsage();
   },
 };

@@ -1,20 +1,24 @@
 import { db, kv } from 'sdk';
 import { OWNER_ID, TZ_OFFSET_SEC } from '../config.js';
-import { esc, fmt, nowSec, todayStart } from '../util.js';
+import { esc, fmt, nowSec } from '../util.js';
 import { send } from '../tg.js';
 import { getSetting } from '../store.js';
 import { weekTop } from '../catalog.js';
 import { lackCopies } from './copy.js';
 
 // Egasiga oʻzi keladigan xabarlar: bepul limit ogohlantirishi va haftalik hisobot
-const DAY_LIMIT = 3600; // bepul reja kuniga taxminan shuncha odamga yetadi (npm run load)
+// Cloudflare bepul rejasining kunlik chegaralari. Qaysi biri birinchi tugasa, bot oʻsha kuni toʻxtaydi
+const LIMITS = { req: ['Soʻrovlar', 100000], read: ['Bazadan oʻqish', 5000000], write: ['Bazaga yozish', 100000] };
+const WARN = 75; // foiz
+export async function usageToday() {
+  const rows = await db.all('SELECT kind, n FROM usage WHERE day = :d', { ':d': Math.floor(nowSec() / 86400) }); // limit 05:00 da (UTC 00:00) yangilanadi
+  return Object.entries(LIMITS).map(([kind, [name, max]]) => { const n = rows.find((r) => r.kind === kind)?.n || 0; return { name, max, n, pct: Math.round((n / max) * 100) }; });
+}
 export async function checkLimit() {
-  if (!(await kv.add('limit:check', 1, { ttl: 1800 }))) return;
-  const start = todayStart(); // Cloudflare limiti ham 05:00 da, UTC boʻyicha yangilanadi
-  const from = nowSec() - start < 5 * 3600 ? start - 19 * 3600 : start + 5 * 3600;
-  const { n } = await db.get('SELECT count(*) AS n FROM users WHERE last_active_at >= :f', { ':f': from });
-  if (n < DAY_LIMIT * 0.7 || !(await kv.add(`limit:warn:${from}`, 1, { ttl: 90000 }))) return;
-  await send(OWNER_ID, `⚠️ <b>Bepul limitga yaqinlashdik</b>\n\nBugun botdan <b>${fmt(n)}</b> kishi foydalandi. Bepul reja kuniga taxminan ${fmt(DAY_LIMIT)} kishiga yetadi. Limit tugasa, bot ertalab 05:00 gacha javob bermay turadi.\n\nBu tez-tez takrorlansa, Cloudflare’ning pullik rejasiga oʻtish kerak boʻladi.`);
+  const list = await usageToday();
+  const top = Math.max(...list.map((x) => x.pct));
+  if (top < WARN || !(await kv.add(`limit:warn:${Math.floor(nowSec() / 86400)}`, 1, { ttl: 90000 }))) return;
+  await send(OWNER_ID, `⚠️ <b>Bepul limitning ${top} foizi ishlatildi</b>\n\n${list.map((x) => `${x.pct >= WARN ? '⚠️' : '▫️'} ${x.name}: <b>${x.pct}%</b> (${fmt(x.n)} / ${fmt(x.max)})`).join('\n')}\n\nBot va mini app birga hisoblangan, sonlar taxminiy. Bittasi 100% ga yetsa, ikkalasi ham ertalab 05:00 gacha ishlamay turadi.\n\nBu tez-tez takrorlansa, Cloudflare’ning pullik rejasiga oʻtish kerak boʻladi.`);
 }
 
 export async function weekly() {
