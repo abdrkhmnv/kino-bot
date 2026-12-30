@@ -11,6 +11,7 @@ import { fillOne, hasKey } from './imdb.js';
 import { CANCEL, HUB } from './panel.js';
 import { showManage, showPending } from './media.js';
 import { autoPoster, finishReady } from './ready.js';
+import { fixPoster } from './poster.js';
 
 // Avtopost: botdagi serial va animelar kanalga tasodifiy oraliqda, yangi qoʻshilganlari esa yuklab boʻlingach chiqadi.
 // Sozlama 'autopost': { on, gap, since, lang, main }. since: shundan keyin qoʻshilganlar “yangi” hisoblanadi.
@@ -89,6 +90,7 @@ export async function prepare(id, chat) {
   await finishReady(id);
   let t = await enrich(id);
   if (!t.poster) { try { await autoPoster(t); } catch (e) { console.error('afisha', String(e?.message || e)); } t = await getTitle(id); }
+  if (t.poster) { await fixPoster(id); t = await getTitle(id); }
   // Tasdiqlashdan oldin: kanalga aynan shunday chiqadi
   const ch = await getSetting('post');
   if (chat && t.poster && t.descr && ch) await sendPhoto(chat, t.poster, await postText(t, ch, await conf()), { extra: { disable_notification: true } });

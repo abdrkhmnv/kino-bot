@@ -18,7 +18,7 @@ const ACTS = {
   okt: ['Tasdiqlab, botga joyladi', T], okall: ['Hamma tayyor mediani tasdiqladi'],
   qx: ['Sifatini olib tashladi', T],
   sdx: ['Faslni oʻchirdi', 'fasl'],
-  lockok: ['Botni yopdi'], open: ['Botni ochdi'], delok: ['Mediani oʻchirdi', T], mts: ['Boʻlimini almashtirdi', T], bmm: ['Boʻlimini almashtirdi', T, 1], psx: ['Afishani olib tashladi', T],
+  lockok: ['Botni yopdi'], open: ['Botni ochdi'], delok: ['Mediani oʻchirdi', T], mts: ['Boʻlimini almashtirdi', T], bmm: ['Boʻlimini almashtirdi', T, 1], psx: ['Afishani olib tashladi', T], tpy: ['Tik posterini tasdiqladi', T], tpn: ['Topilgan posterni rad etdi', T], tpu: ['Eski afishani qaytardi', T],
   bsend: ['Broadcast yubordi'], bstop: ['Broadcastni toʻxtatdi'], cht: ['Majburiy obunani yoqdi/oʻchirdi', 'chan'], chdx: ['Majburiy obunadan olib tashladi', 'chan'],
   emx: ['Emojini asliga qaytardi'], emrx: ['Hamma emojini asliga qaytardi'], emn: ['Emojini yashirdi'], bra: ['CineGo emojilarini qoʻydi'], rqd: ['Soʻrovni yopdi'], adx: ['Adminni olib tashladi', 'arg'],
   spx: ['Start rasmini olib tashladi'], stx: ['Start matnini asliga qaytardi'], prot: ['Media himoyasini oʻzgartirdi', 'onoff'], snt: ['“Tez orada” boʻlimini oʻzgartirdi', 'arg'], bnx: ['Boʻlim rasmini olib tashladi', 'arg'],

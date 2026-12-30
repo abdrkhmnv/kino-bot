@@ -1,3 +1,4 @@
+import { keepPoster } from './poster.js';
 import { api, db, kv, sleep, tasks } from 'sdk';
 import { TYPES } from '../config.js';
 import { chunk, codeOf, cut, episodeNumber, esc, fmt, norm, nowSec } from '../util.js';
@@ -479,6 +480,7 @@ export async function setSection(id, type) {
 
 export async function setPoster(id, photo) {
   const r = await db.run('UPDATE titles SET poster = :p WHERE id = :id', { ':p': photo, ':id': id });
+  if (r.rowsAffected) await keepPoster(id, photo);
   return r.rowsAffected > 0;
 }
 

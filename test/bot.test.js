@@ -18,6 +18,7 @@ import { guessName, matchName, parseEpisode, parseNames } from '../src/bot/lib/n
 import { setSetting } from '../src/bot/lib/store.js';
 import backupTask from '../src/bot/tasks/backup.js';
 import notifyTask from '../src/bot/tasks/notify.js';
+import posterTask from '../src/bot/tasks/poster.js';
 import copyTask from '../src/bot/tasks/copyOld.js';
 import { checkLimit, weekly } from '../src/bot/lib/admin/pulse.js';
 import watchdog from '../src/bot/tasks/watchdog.js';
@@ -36,6 +37,8 @@ const say = (id, body) => {
   const b = typeof body === 'string' ? { text: body } : body;
   return onMessage({ message_id: ++msgId, chat: { id, type: 'private' }, from: { id, first_name: `U${id}`, username: `user${id}` }, ...b });
 };
+// Faqat sarlavhasi bor JPEG: oʻlchamini oʻqish uchun yetadi (APP0 dan keyin SOF2)
+const jpeg = (w, h) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc2, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]);
 // Yuklash oxiridagi sifat savollari: testlarda oʻzi javob beradi (Standart, boshqa sifat yoʻq). Alohida test: askQ = true
 let askQ = false;
 const tap = async (id, data, extra = {}) => {
@@ -1421,6 +1424,7 @@ test('tayyor postlar: fonda toʻladi, yuklashda taklif qilinadi, tasdiqdan keyin
   const row = async (k) => db.get('SELECT * FROM ready WHERE okey = :k', { ':k': k });
   const dune = await row('dune part two'); assert.deepEqual([dune.st, dune.genre, dune.country, dune.imdb], [2, 'jangari, sarguzasht, ilmiy fantastika', 'AQSH', '8.4']); assert.match(dune.poster, /^tg-https.*_V1_SX1000\.jpg$/); assert.match(dune.descr, /Pol Atreydes/, 'yozilgan tavsif almashtirilmaydi');
   assert.match((await row('the odyssey')).descr, /Urushdan qaytayotgan/); const nob = await row('nobody'); assert.deepEqual([nob.st, nob.poster], [2, null], 'multfilm oʻrniga jonli film olinmaydi');
+  world.files.set(dune.poster, jpeg(1000, 1500));
   // Boʻlim
   await say(OWNER, '/admin'); await tap(OWNER, btn('Yuklash vositalari')); await tap(OWNER, btn('Tayyor postlar')); assert.match(texts(), /post tayyor, video kutilmoqda: <b>3<\/b>/); await tap(OWNER, btn('Multfilmlar (2)')); assert.match(texts(), /afishasi yoki tavsifi yoʻq: <b>1/); await tap(OWNER, btn('Hech kim')); btn('Yetishmaydi: afisha'); btn('Qayta qidirish');
   await tap(OWNER, btn('Afisha')); await say(OWNER, { photo: [{ file_id: 'QOL' }] }); assert.equal(of('sendPhoto')[0].photo, 'QOL'); await tap(OWNER, `a:rde:${nob.id}:name`); await say(OWNER, 'Hech kimman'); assert.match(texts(), /<b>Hech kimman<\/b>[\s\S]*IMDb|<b>Hech kimman/);
@@ -1607,4 +1611,44 @@ test('yangi emojilar: toʻplamga oʻzi qoʻshiladi, 429 dan keyin takrorlanmaydi
   for (const d of ['t:1', 't:2', 'so:2:1', 'q:menu', 'q:cab', 'q:ref', 'q:help', 'm:kino', 'fav:1', 'e:1']) { await tap(USER, d); scan(d); }
   assert.deepEqual([...left], []);
   clean();
+});
+
+test('tik posterlar: kengi oʻzi almashadi, shubhalisi tasdiqlanadi, topilmagani aytiladi, eskisi qaytadi', async () => {
+  const add = (id, name, type, multi, original, year, st = 'done') => db.batch([
+    ['INSERT INTO titles (id, type, multi, name, search, kind, file_id, poster, year, created_at, pending) VALUES (:i, :t, :m, :n, :n, :k, :f, :p, :y, 1, 0)', { ':i': id, ':t': type, ':m': multi, ':n': name, ':k': multi ? null : 'video', ':f': multi ? null : `V${id}`, ':p': `P${id}`, ':y': String(year) }],
+    ...(original ? [['INSERT INTO ai_items (title_id, status, original, year, sure, updated_at) VALUES (:i, :s, :o, :y, 100, 1)', { ':i': id, ':s': st, ':o': original, ':y': year }]] : [])]);
+  await add(1, 'Boshlanish', 'kino', 0, 'Inception', 2010); await add(2, 'Van pis', 'serial', 1, 'One Piece', 2023); await add(3, 'Tik', 'kino', 0, 'Tall', 2020);
+  await add(4, 'Moana', 'mult', 0, 'Moana', 2026); await add(5, 'Yoʻq narsa', 'kino', 0, 'Missing', 2020); await add(6, 'Qoʻlda', 'kino', 0, 'Manual', 2020); await add(7, 'Keng', 'kino', 0, 'Wide', 2020); await add(8, 'Taxmin', 'kino', 0, null, 2019);
+  await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (2, 1, 1, 'video', 'E1')");
+  for (const i of [1, 2, 4, 5, 6, 7, 8]) world.files.set(`P${i}`, jpeg(1280, 720)); world.files.set('P3', jpeg(800, 1200)); world.files.set('ADMIN', jpeg(1280, 720));
+  const M = { Inception: ['Inception', '2010', 'movie', 'Action'], 'One Piece': ['One Piece', '2023–', 'series', 'Action', 'N/A'], Moana: ['Moana', '2026', 'movie', 'Adventure'], Wide: ['Wide', '2020', 'movie', 'Drama'], Guess: ['Guess', '2019', 'movie', 'Drama'] };
+  const rec = (k) => { const [Title, Year, Type, Genre, Poster] = M[k]; return { Response: 'True', imdbID: `tt000000${Object.keys(M).indexOf(k)}`, Title, Year, Type, Genre, imdbVotes: '900,000', Poster: Poster || `https://img/${k}.jpg` }; };
+  const asked = [];
+  world.http = async (u) => {
+    asked.push(u); const q = new URL(u).searchParams; const k = Object.keys(M).find((x) => x === q.get('t') || rec(x).imdbID === q.get('i'));
+    const show = { id: 9, name: 'One Piece', premiered: '2023-08-31', externals: { imdb: 'tt0000001' }, image: { original: 'https://tvmaze/op.jpg' } };
+    return { ok: true, status: 200, json: async () => (/tvmaze/.test(u) ? (/lookup/.test(u) ? show : /One/.test(u) ? [{ show }] : []) : /omdbapi/.test(u) ? (k ? rec(k) : { Response: 'False' }) : {}) };
+  };
+  for (const u of ['https://img/Inception.jpg', 'https://img/Moana.jpg', 'https://img/Guess.jpg', 'https://tvmaze/op.jpg']) world.dims[u] = { width: 1000, height: 1500 }; world.dims['https://img/Wide.jpg'] = { width: 1500, height: 800 };
+  world.ai = () => ({ response: '[{"n":1,"original":"Guess","year":2019,"country":"USA","kind":"serial","sure":90}]' });
+  const run = async () => { queue.length = 0; await kv.delete('poster:alive'); await watchdog(); for (let i = 0; i < 20; i++) { const l = queue.splice(0).filter((j) => j.name === 'poster'); if (!l.length) break; for (const j of l) await posterTask(j.input); } };
+  const pics = async () => Object.fromEntries((await db.all('SELECT id, poster FROM titles')).map((r) => [r.id, r.poster])); const cover = async (i) => (await db.get('SELECT cover FROM titles WHERE id = :i', { ':i': i })).cover;
+  await run(); assert.ok(!asked.some((u) => /omdb/.test(u)) && (await pics())[1] === 'P1', 'kalitsiz ishlamaydi');
+  world.secrets = { OMDB_KEY: 'k' }; await tap(OWNER, 'a:mp:6'); await say(OWNER, { photo: [{ file_id: 'ADMIN' }] });
+  await run();
+  assert.deepEqual(await pics(), { 1: 'tg-https://img/Inception.jpg', 2: 'tg-https://tvmaze/op.jpg', 3: 'P3', 4: 'P4', 5: 'P5', 6: 'ADMIN', 7: 'P7', 8: 'P8' });
+  assert.deepEqual([await cover(1), await cover(2), await cover(4)], ['P1', 'P2', null], 'keng rasm video muqovasi boʻlib qoladi');
+  assert.deepEqual((await db.all('SELECT title_id, st FROM poster_fix ORDER BY title_id')).map((r) => r.st), ['done', 'done', 'ok', 'ask', 'none', 'keep', 'none', 'ask']);
+  await tap(OWNER, 'e:1'); const n = asked.length; await run(); assert.equal(asked.length, n, 'qayta soʻralmaydi');
+  // Oyna: tasdiqlash, rad etish, qaytarish
+  await say(OWNER, '/admin'); await tap(OWNER, btn('Yuklash vositalari')); await tap(OWNER, btn('Tik posterlar')); assert.match(texts(), /almashtirildi: <b>2<\/b>[\s\S]*tasdiqingiz kerak: <b>2<\/b>[\s\S]*topilmadi: <b>2/);
+  await tap(OWNER, btn('Moana')); assert.equal(of('sendPhoto')[0].photo, 'tg-https://img/Moana.jpg'); assert.match(of('sendPhoto')[0].caption, /Moana \(2026\)/); await tap(OWNER, btn('Ha, qoʻyish')); assert.equal((await pics())[4], 'tg-https://img/Moana.jpg');
+  await tap(OWNER, 'a:tpn:8'); await tap(OWNER, 'a:tpy:8'); assert.equal((await pics())[8], 'P8'); await tap(OWNER, 'a:tpc:5'); btn('Oʻzim rasm'); btn('Asl nomi');
+  await tap(OWNER, 'a:tpc:2'); await tap(OWNER, btn('Eskisini')); assert.equal((await pics())[2], 'P2'); assert.equal(await cover(2), null); await run(); assert.deepEqual([(await pics())[2], (await pics())[8]], ['P2', 'P8'], 'admin tanlagani qayta almashtirilmaydi');
+  // Asl nomi keyin toʻgʻrilansa, qayta qidiriladi
+  M.Found = ['Found', '2020', 'movie', 'Drama']; world.dims['https://img/Found.jpg'] = { width: 1000, height: 1500 }; await db.run("UPDATE ai_items SET original = 'Found' WHERE title_id = 5"); await run(); assert.equal((await pics())[5], 'tg-https://img/Found.jpg');
+  await tap(USER, 'a:tpu:1'); assert.equal((await pics())[1], 'tg-https://img/Inception.jpg'); assert.deepEqual(errors, []);
+  // Manba band boʻlsa, afishaga tegilmaydi va keyinroq qayta uriniladi
+  await add(9, 'Xato', 'kino', 0, 'Down', 2020); world.files.set('P9', jpeg(1280, 720)); world.http = async () => ({ ok: false, status: 503 }); await run(); assert.deepEqual({ ...(await db.get('SELECT st, tries FROM poster_fix WHERE title_id = 9')) }, { st: 'err', tries: 1 }); assert.equal((await pics())[9], 'P9');
+  errors.length = 0; world.secrets = null;
 });

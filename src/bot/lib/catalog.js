@@ -403,7 +403,7 @@ export async function openEpisode(chatId, userId, epId) {
   const { ep, t } = x;
   const list = await variants(t.id, ep.id, ep);
   const v = await choose(userId, list);
-  const sent = await sendMedia(chatId, v, epCaption(t, ep, v), { kb: await episodeKb(ep, t, userId, null, { list, v }) }, await storageId(), ep.cover || t.poster);
+  const sent = await sendMedia(chatId, v, epCaption(t, ep, v), { kb: await episodeKb(ep, t, userId, null, { list, v }) }, await storageId(), ep.cover || t.cover || t.poster);
   await logView(userId, t.id);
   await learn(t, ep, v, sent);
   return watchOpen(userId, t.id, ep.id, sent);

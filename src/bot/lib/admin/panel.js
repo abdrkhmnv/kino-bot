@@ -35,9 +35,9 @@ export async function showPanel(chatId, userId, msgId = null) {
 export async function showHub(chatId, which, msgId) {
   const y = which === 'y';
   return edit(chatId, msgId, y
-    ? '📥 <b>Yuklash vositalari</b>\n\n<b>Kanaldan yuklash:</b> seriallarni kanal postlaridan yigʻadi.\n<b>AI yordamchi:</b> tavsif yozadi, boʻlimini aniqlaydi.\n<b>Tayyor postlar:</b> videosi kutilayotgan kino va multfilmlar.\n<b>Boʻlimlarga ajratish:</b> koʻp mediani birdaniga koʻchiradi.'
+    ? '📥 <b>Yuklash vositalari</b>\n\n<b>Kanaldan yuklash:</b> seriallarni kanal postlaridan yigʻadi.\n<b>AI yordamchi:</b> tavsif yozadi, boʻlimini aniqlaydi.\n<b>Tayyor postlar:</b> videosi kutilayotgan kino va multfilmlar.\n<b>Tik posterlar:</b> keng afishalarni tik posterga almashtiradi.\n<b>Boʻlimlarga ajratish:</b> koʻp mediani birdaniga koʻchiradi.'
     : '📢 <b>Kanal va reklama</b>\n\n<b>Avtopost:</b> kanalga oʻzi post chiqaradi.\n<b>Broadcast:</b> hamma foydalanuvchiga xabar.\n<b>Majburiy obuna:</b> kanal, guruh, bot va havolalar.', {
-    kb: [...(y ? [[{ t: '📥 Kanaldan yuklash', d: 'a:im' }], [{ t: '🤖 AI yordamchi', d: 'a:ai' }], [{ t: '🗃 Tayyor postlar', d: 'a:rd:kino:1' }], [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }]]
+    kb: [...(y ? [[{ t: '📥 Kanaldan yuklash', d: 'a:im' }], [{ t: '🤖 AI yordamchi', d: 'a:ai' }], [{ t: '🗃 Tayyor postlar', d: 'a:rd:kino:1' }], [{ t: '🖼 Tik posterlar', d: 'a:tp:1' }], [{ t: '🗂 Boʻlimlarga ajratish', d: 'a:bm' }]]
       : [[{ t: '📢 Avtopost', d: 'a:ap' }], [{ t: '📣 Broadcast', d: 'a:bc' }], [{ t: '🔗 Majburiy obuna', d: 'a:ch' }]]), BACK],
   });
 }

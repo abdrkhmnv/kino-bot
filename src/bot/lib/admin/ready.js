@@ -15,17 +15,19 @@ const NAMES = { kino: 'Kinolar', mult: 'Multfilmlar' };
 
 // ---------- Afisha ----------
 // Havoladagi rasm bir marta (zaxira kanal yoki egasining chati orqali) yuborilib, Telegram faylga aylantiriladi
-export async function photoId(url) {
+export async function photoOf(url) {
   const chat = (await storageId()) || OWNER_ID;
   for (const u of [...new Set([url.replace(/_V1_.*(?=\.jpg$)/, '_V1_SX1000'), url])]) {
     try {
       const m = await api.sendPhoto({ chat_id: chat, photo: u, disable_notification: true });
       await remove(chat, m.message_id);
-      return m.photo?.at(-1)?.file_id || null;
+      const p = m.photo?.at(-1);
+      return p ? { id: p.file_id, w: p.width, h: p.height } : null;
     } catch (e) { if (e?.code !== 400) throw e; } // katta oʻlchami boʻlmasa, borini olamiz
   }
   return null;
 }
+export const photoId = async (url) => (await photoOf(url))?.id || null;
 // Yangi media uchun: asl nomi aniqlangan boʻlsa, afishasi oʻzi topiladi
 export async function autoPoster(t) {
   const key = secret('OMDB_KEY');

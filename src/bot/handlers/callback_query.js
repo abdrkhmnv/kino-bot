@@ -19,6 +19,7 @@ import { askAlt } from '../lib/admin/altNames.js';
 import { askSure, BACK, CANCEL, closeRequest, showHub, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
 import * as manage from '../lib/admin/manage.js';
+import * as posters from '../lib/admin/poster.js';
 import * as ready from '../lib/admin/ready.js';
 import * as quality from '../lib/admin/quality.js';
 import * as brand from '../lib/admin/brand.js';
@@ -93,6 +94,15 @@ async function adminAction(q, args, answer) {
     case 'rdy': { const d = need('add_type'); return d ? (await media.gotReadyCard(chatId, userId, id, d, msgId)) || answer('Bu post allaqachon ishlatilgan.', true) : answer(OLD, true); }
     case 'rdno': { const d = need('add_type'); return d ? media.askType(chatId, userId, d.title) : answer(OLD, true); }
     case 'rd': await clearSession(userId); if (q.message.photo) await remove(chatId, msgId); return ready.showReady(chatId, a, Number(args[2]) || 1, q.message.photo ? null : msgId);
+    case 'tp': await clearSession(userId); if (q.message.photo) await remove(chatId, msgId); return posters.showPosters(chatId, id, q.message.photo ? null : msgId);
+    case 'tpc': return (await posters.showPosterCard(chatId, id)) || answer(OLD, true);
+    case 'tpy': case 'tpn': case 'tpu': {
+      const ok = await { tpy: posters.acceptPoster, tpn: posters.rejectPoster, tpu: posters.undoPoster }[act](id);
+      if (!ok) return answer(OLD, true);
+      await answer({ tpy: 'Qoʻyildi ✅', tpn: 'Eskisi qoldi', tpu: 'Eskisi qaytdi ✅' }[act]);
+      await remove(chatId, msgId);
+      return posters.showPosters(chatId, 1);
+    }
     case 'rdc': return (await ready.showReadyCard(chatId, id, q.message)) || answer('Topilmadi.', true);
     case 'rde': return (await ready.askReady(chatId, userId, id, args[2])) || answer('Topilmadi.', true);
     case 'rdr': return answer(await ready.retryReady(id) ? 'Qayta qidirilyapti, bir daqiqadan keyin koʻring.' : 'Hozir ham qidirilyapti.', true);
