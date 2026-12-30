@@ -484,6 +484,17 @@ export async function setPoster(id, photo) {
   return r.rowsAffected > 0;
 }
 
+// Kelgan rasm oʻz joyiga: keng (16:9) yoki tik. Tanlangan turiga mos kelmasa, xato matni qaytadi
+export async function saveArt(id, photo, kind = null) {
+  const shape = photo.width > photo.height ? 'w' : photo.height > photo.width ? 't' : null;
+  if (kind && shape && shape !== kind) return { err: kind === 'w' ? 'Bu tik rasm. Keng (16:9) rasm yuboring.' : 'Bu keng rasm. Tik (vertikal) rasm yuboring.' };
+  if ((kind || shape) !== 'w') return { ok: await setPoster(id, photo.file_id), text: 'Tik afisha saqlandi ✅\n\n' };
+  // Tik posteri hali boʻlmasa, keng rasm vaqtincha uning oʻrnida turadi
+  const r = await db.run('UPDATE titles SET cover = :p, poster = coalesce(poster, :p) WHERE id = :i', { ':p': photo.file_id, ':i': id });
+  return { ok: r.rowsAffected > 0, text: 'Keng afisha saqlandi ✅\n\n' };
+}
+export const dropCover = (id) => db.run('UPDATE titles SET cover = NULL WHERE id = :i', { ':i': id });
+
 export async function renameTitle(chatId, id, name) {
   const clean = cut(name.replace(/\s+/g, ' ').trim(), TEXT_LIMIT);
   if (!norm(clean)) return false;

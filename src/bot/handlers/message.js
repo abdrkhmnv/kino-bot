@@ -118,9 +118,12 @@ async function adminStep(message, text, session) {
     case 'set_channel': await manage.gotSettingChannel(chatId, userId, message, data.key); return true;
     case 'poster':
       if (!message.photo) { await send(chatId, 'Afisha uchun rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
-      await media.setPoster(data.id, bestPhoto(message));
-      await clearSession(userId);
-      await media.showManage(chatId, data.id, null, 'Afisha saqlandi ✅\n\n');
+      {
+        const r = await media.saveArt(data.id, message.photo.at(-1), data.kind);
+        if (r.err) { await send(chatId, r.err, { kb: [CANCEL] }); return true; }
+        await clearSession(userId);
+        await media.showManage(chatId, data.id, null, r.text);
+      }
       return true;
     case 'banner':
       if (!message.photo) { await send(chatId, 'Rasm yuboring (fayl emas, oddiy rasm).', { kb: [CANCEL] }); return true; }
@@ -162,7 +165,8 @@ async function adminStep(message, text, session) {
   // Rasm ostiga media kodi yozilgan boʻlsa, oʻsha mediaga afisha boʻladi
   if (message.photo && /^\d{1,7}$/.test((message.caption || '').trim())) {
     const id = idOf(message.caption.trim());
-    if (await media.setPoster(id, bestPhoto(message))) await media.showManage(chatId, id, null, 'Afisha saqlandi ✅\n\n');
+    const r = await media.saveArt(id, message.photo.at(-1));
+    if (r.ok) await media.showManage(chatId, id, null, r.text);
     else await send(chatId, 'Bunday kodli media yoʻq.');
     return true;
   }

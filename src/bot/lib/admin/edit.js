@@ -100,12 +100,17 @@ export async function saveField(chatId, userId, { id, col }, text, msgId = null)
 export const FIELD_ERR = { imdb: 'Baho 1 dan 10 gacha son boʻlsin. Masalan: <code>8.5</code>', year: 'Yil toʻrt xonali son boʻlsin. Masalan: <code>2024</code>' };
 
 // ---------- Afisha ----------
-export async function showPoster(chatId, userId, id, msgId) {
+// Ikki xil rasm: tik (titles.poster) va keng 16:9 (titles.cover). kind: 't' yoki 'w' tanlangan, null boʻlsa rasm shakliga qarab oʻzi aniqlanadi
+export async function showPoster(chatId, userId, id, msgId, kind = null) {
   const t = await getTitle(id);
   if (!t) return null;
-  await setSession(userId, 'poster', { id });
-  return paint(chatId, msgId, `🖼 <b>${esc(t.name)}</b>: afisha ${t.poster ? 'bor ✅' : 'yoʻq'}\n\n${t.poster ? 'Almashtirish uchun yangi rasm' : 'Rasm'} yuboring. Keng emas, tik (vertikal) rasm chiroyli chiqadi.`, [
-    t.poster ? [{ t: '👁 Hozirgisini koʻrish', d: `a:psv:${id}` }, { t: '🗑 Olib tashlash', d: `a:psx:${id}` }] : [], CANCEL,
+  if (kind !== 'w' && kind !== 't') kind = null;
+  await setSession(userId, 'poster', { id, kind });
+  if (kind) return paint(chatId, msgId, `${kind === 'w' ? '🎞' : '🖼'} <b>${esc(t.name)}</b>\n\nYangi <b>${kind === 'w' ? 'keng (16:9)' : 'tik'}</b> rasmni yuboring.`, [[{ t: '⬅️ Orqaga', d: `a:mp:${id}` }], CANCEL]);
+  const has = (v) => (v ? 'bor ✅' : 'yoʻq');
+  const row = (k, label, v) => [{ t: `${label}: ${v ? 'almashtirish' : 'qoʻshish'}`, d: `a:mp:${id}:${k}` }, ...(v ? [{ t: '👁 Koʻrish', d: `a:psv:${id}:${k}` }, { t: '🗑', d: `a:psx:${id}:${k}` }] : [])];
+  return paint(chatId, msgId, `<b>${esc(t.name)}</b>: afishalar\n\n🖼 <b>Tik:</b> ${has(t.poster)}\nKanal posti${t.multi ? ', serial kartasi' : ''} va mini app’da chiqadi.\n\n🎞 <b>Keng (16:9):</b> ${has(t.cover)}\n${t.multi ? 'Oʻz muqovasi yoʻq qismlarda' : 'Videoning'} muqovasi boʻlib chiqadi.\n\nQaysi birini almashtiramiz? Rasmni shu yerga tashlasangiz ham boʻladi, shakliga qarab oʻzi joyiga qoʻyiladi.`, [
+    row('t', '🖼 Tik', t.poster), row('w', '🎞 Keng', t.cover), CANCEL,
   ]);
 }
 

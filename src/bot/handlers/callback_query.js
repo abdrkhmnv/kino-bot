@@ -129,8 +129,8 @@ async function adminAction(q, args, answer) {
     case 'gp': await clearSession(userId); return editor.showProblems(chatId, msgId);
     case 'mi': return editor.showInfo(chatId, id, msgId);
     case 'mv': return editor.showVideos(chatId, id, msgId);
-    case 'mp': return (await editor.showPoster(chatId, userId, id, msgId)) || answer('Media topilmadi.', true);
-    case 'psv': { const t = await getTitle(id); return t?.poster ? sendPhoto(chatId, t.poster, `🖼 <b>${esc(t.name)}</b>`, { kb: [[{ s: 'yopish', t: 'Yopish', d: 'x' }]] }) : answer('Afishasi yoʻq.', true); }
+    case 'mp': return (await editor.showPoster(chatId, userId, id, card, args[2])) || answer('Media topilmadi.', true);
+    case 'psv': { const t = await getTitle(id); const pic = args[2] === 'w' ? t?.cover : t?.poster; return pic ? sendPhoto(chatId, pic, `🖼 <b>${esc(t.name)}</b>`, { kb: [[{ s: 'yopish', t: 'Yopish', d: 'x' }]] }) : answer('Afishasi yoʻq.', true); }
     case 'fe': return (await editor.askField(chatId, userId, id, args[2], msgId)) || answer('Media topilmadi.', true);
     case 'fv': { const d = need('field'); const v = args[2] === 'x' ? '-' : d?.opts?.[Number(args[2])]; return d?.id === id && v ? editor.saveField(chatId, userId, d, v, msgId) : answer(OLD, true); }
     case 'name': {
@@ -230,7 +230,7 @@ async function adminAction(q, args, answer) {
     case 'wt': return media.showPending(chatId, id, msgId);
     case 'post': return media.askPost(chatId, userId, id);
     case 'pst': return (await editor.showPoster(chatId, userId, id, card)) || answer('Media topilmadi.', true); // eski tugma
-    case 'psx': await clearSession(userId); await media.setPoster(id, null); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
+    case 'psx': await clearSession(userId); await (args[2] === 'w' ? media.dropCover(id) : media.setPoster(id, null)); await answer('Afisha olib tashlandi'); return media.showManage(chatId, id, msgId);
     case 'pposter': {
       const t = await getTitle(id);
       return need('post_photo') && t?.poster ? media.previewPost(chatId, userId, { id, photo: t.poster }) : answer(OLD, true);

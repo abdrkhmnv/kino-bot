@@ -428,7 +428,7 @@ test('/start ekrani: ism, katalog sonlari, yangi qoʻshilganlar, admin rasmi va 
 test('afisha: kino muqovasi, serial rasmi, kod bilan tez yuklash, kanal posti', async () => {
   await addFilm('Tungi reys'); await addFilm('Eski mahalla', 'serial', 'E1'); await say(OWNER, video('E2')); await tap(OWNER, 'a:epdone');
   await tap(OWNER, 'a:pst:1'); await say(OWNER, { photo: [{ file_id: 's' }, { file_id: 'POSTER1' }] });
-  assert.match(texts(), /Afisha saqlandi ✅/);
+  assert.match(texts(), /Tik afisha saqlandi ✅/);
   // Tez usul: rasm ostiga kodini yozib yuborish
   await say(OWNER, { photo: [{ file_id: 'POSTER2' }], caption: '102' });
   assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, 'POSTER2');
@@ -1466,7 +1466,7 @@ test('medialar: roʻyxat, nom boʻyicha topish, maydonni bittadan tahrirlash, be
   assert.deepEqual({ ...(await db.get('SELECT country, imdb, genre, quality, qauto FROM titles WHERE id = 2')) }, { country: null, imdb: '8.6', genre: 'drama, kriminal', quality: '1080p', qauto: 0 });
   await tap(OWNER, 'a:fv:2:0'); assert.match(of('answerCallbackQuery')[0].text, /eskirgan/);
   await tap(OWNER, 'a:mi:2'); await tap(OWNER, btn('Nomi')); await say(OWNER, 'Pingvin 2'); assert.match(texts(), /Nomi oʻzgardi/);
-  await tap(OWNER, 'a:mp:2'); await say(OWNER, { photo: [{ file_id: 'PP' }] }); assert.match(texts(), /Afisha saqlandi/); await tap(OWNER, 'a:mp:2'); await tap(OWNER, btn('Hozirgisini')); assert.equal(of('sendPhoto')[0].photo, 'PP'); await tap(OWNER, 'a:psx:2'); assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, null);
+  await tap(OWNER, 'a:mp:2'); await say(OWNER, { photo: [{ file_id: 'PP' }] }); assert.match(texts(), /Tik afisha saqlandi/); await tap(OWNER, 'a:mp:2'); await tap(OWNER, btn('Koʻrish')); assert.equal(of('sendPhoto')[0].photo, 'PP'); await tap(OWNER, 'a:psx:2'); assert.equal((await db.get('SELECT poster FROM titles WHERE id = 2')).poster, null);
   for (const d of ['a:md:all:1', 'a:mi:2', 'a:mv:2', 'a:fe:2:year', 'a:edx:1', 'a:cp', 'a:sz']) { await tap(USER, d); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0, d); }
   // Har bir boʻlim ochiladi va orqaga yoʻli bor
   for (const d of ['a:hub:y', 'a:hub:k', 'a:im', 'a:ai', 'a:rd:kino:1', 'a:bm', 'a:ap', 'a:bc', 'a:ch', 'a:set', 'a:sk', 'a:sz', 'a:bn', 'a:sn', 'a:em', 'a:br', 'a:ad']) { await tap(OWNER, d); assert.ok(texts().length, d); assert.ok(buttons().some((b) => /⬅️|Bekor/.test(b.text)), `${d}: orqaga yoʻq`); }
@@ -1651,4 +1651,19 @@ test('tik posterlar: kengi oʻzi almashadi, shubhalisi tasdiqlanadi, topilmagani
   // Manba band boʻlsa, afishaga tegilmaydi va keyinroq qayta uriniladi
   await add(9, 'Xato', 'kino', 0, 'Down', 2020); world.files.set('P9', jpeg(1280, 720)); world.http = async () => ({ ok: false, status: 503 }); await run(); assert.deepEqual({ ...(await db.get('SELECT st, tries FROM poster_fix WHERE title_id = 9')) }, { st: 'err', tries: 1 }); assert.equal((await pics())[9], 'P9');
   errors.length = 0; world.secrets = null;
+});
+
+test('afisha oynasi: keng va tik rasm alohida almashadi', async () => {
+  await addFilm('Pingvin', 'kino', 'F'); const pic = (id, w, h) => ({ photo: [{ file_id: 'kichik', width: 9, height: 9 }, { file_id: id, width: w, height: h }] });
+  const row = async () => { const r = await db.get('SELECT poster, cover FROM titles WHERE id = 1'); return [r.poster, r.cover]; };
+  // Tik hali yoʻq: keng rasm vaqtincha ikkalasida turadi
+  await tap(OWNER, 'a:mp:1'); await tap(OWNER, btn('Keng')); await say(OWNER, pic('K1', 1280, 720)); assert.match(texts(), /Keng afisha saqlandi/); assert.deepEqual(await row(), ['K1', 'K1']);
+  await tap(OWNER, 'a:mp:1'); assert.match(texts(), /Tik:<\/b> bor[\s\S]*Keng \(16:9\):<\/b> bor/); await tap(OWNER, btn('Tik: almashtirish')); await say(OWNER, pic('X', 1280, 720)); assert.match(texts(), /Bu keng rasm/); assert.deepEqual(await row(), ['K1', 'K1']);
+  await say(OWNER, pic('T1', 800, 1200)); assert.match(texts(), /Tik afisha saqlandi/); assert.deepEqual(await row(), ['T1', 'K1']);
+  await tap(OWNER, 'a:mp:1:w'); await say(OWNER, pic('X', 800, 1200)); assert.match(texts(), /Bu tik rasm/); await tap(OWNER, 'a:cancel');
+  // Tugmasiz: shakliga qarab
+  await tap(OWNER, 'a:mp:1'); await say(OWNER, pic('K2', 1920, 1080)); assert.deepEqual(await row(), ['T1', 'K2']); await say(OWNER, { ...pic('T2', 600, 900), caption: '101' }); assert.deepEqual(await row(), ['T2', 'K2']);
+  await tap(OWNER, 'a:psv:1:w'); assert.equal(of('sendPhoto')[0].photo, 'K2'); await tap(OWNER, 'a:psv:1:t'); assert.equal(of('sendPhoto')[0].photo, 'T2');
+  await tap(USER, 't:1:k'); await tap(OWNER, 'a:psx:1:w'); assert.deepEqual(await row(), ['T2', null]); await tap(OWNER, 'a:mp:1'); btn('Keng: qoʻshish'); await tap(OWNER, 'a:psx:1:t'); assert.deepEqual(await row(), [null, null]);
+  await tap(USER, 'a:mp:1:w'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0); clean();
 });
