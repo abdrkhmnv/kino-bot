@@ -30,22 +30,37 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 .tv::before, .tv::after { content: ""; position: absolute; z-index: -1; top: -27px; left: 50%; width: 6px; height: 36px; border-radius: 3px; background: var(--sky); transform-origin: bottom; }
 .tv::before { transform: translateX(-3px) rotate(-38deg); }
 .tv::after { transform: translateX(-3px) rotate(38deg); }
-.screen { position: relative; display: flex; gap: 14px; align-items: flex-end; min-height: 196px; padding: 16px; border-radius: 22px; overflow: hidden; background: var(--ink); }
-.screen .back { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; filter: blur(18px) brightness(.42); }
-.screen .poster { position: relative; flex: 0 0 104px; }
-.screen .say { position: relative; min-width: 0; }
+.screen { position: relative; border-radius: 22px; overflow: hidden; background: var(--ink); }
+.slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slides::-webkit-scrollbar { display: none; }
+.slide { position: relative; flex: 0 0 100%; min-width: 0; aspect-ratio: 16 / 9; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
+.slide > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slide > img.back { inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); filter: blur(18px) brightness(.5); }
+.slide .poster { position: absolute; top: 12px; right: 14px; bottom: 26px; }
+.slide .say { position: absolute; inset: auto 0 0; padding: 44px 16px 24px; background: linear-gradient(transparent, rgba(6, 16, 47, .92)); }
+.slide.tall .say { right: 38%; background: none; }
 .say small { display: block; color: #9ed0ff; font-size: 13px; font-weight: 600; }
-.say b { display: block; font-size: 21px; line-height: 1.2; margin: 3px 0 5px; overflow-wrap: anywhere; }
+.say b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 19px; line-height: 1.2; margin: 2px 0; overflow-wrap: anywhere; }
 .say span { color: #cfdcf8; font-size: 14px; }
+.slide > .hot { top: 10px; left: 12px; font-size: 12px; }
+.dots { position: absolute; left: 0; right: 0; bottom: 9px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(238, 244, 255, .4); }
+.dots i.on { width: 18px; background: var(--sky); }
+.cont { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 10px; border-radius: 14px; background: var(--card); }
+.cont .poster { flex: 0 0 44px; border-radius: 8px; }
+.cont .say { min-width: 0; }
+.cont .say b { font-size: 16px; -webkit-line-clamp: 1; }
 
 .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; background: var(--card); }
 .poster img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
 .poster i { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-style: normal; font-size: 13px; color: var(--dim); overflow-wrap: anywhere; }
-.poster em { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 8px; background: rgba(6, 16, 47, .86); font: 700 12px/1.6 system-ui, sans-serif; }
+.hot { position: absolute; top: 6px; left: 6px; padding: 1px 7px 1px 5px; border-radius: 8px; background: #ffd9c2; color: #6b1d00; font: 700 11px/1.7 system-ui, sans-serif; }
+.rank { position: absolute; left: 6px; bottom: 0; font: 800 46px/1 system-ui, sans-serif; color: #fff; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.poster em { position: absolute; bottom: 6px; right: 6px; padding: 1px 7px; border-radius: 8px; background: rgba(6, 16, 47, .86); font: 700 12px/1.6 system-ui, sans-serif; }
 .tile { display: block; width: 100%; min-width: 0; }
 .tile b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 7px; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .tile span { font-size: 13px; color: var(--dim); }
-.tile:active .poster, .tv:active { opacity: .8; }
+.tile:active .poster, .cont:active { opacity: .8; }
 .row { display: flex; align-items: flex-start; gap: 12px; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; scrollbar-width: none; }
 .row::-webkit-scrollbar { display: none; }
 .row .tile { flex: 0 0 122px; }
@@ -65,6 +80,8 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 
 .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 10px 18px; border-radius: 14px; background: var(--sky); color: var(--ink); font-weight: 700; font-size: 16px; text-align: center; }
 .btn.alt { background: var(--card); color: var(--text); }
+.lost { margin-top: 32px; padding: 20px 16px; border-radius: 18px; background: var(--card); text-align: center; }
+.lost b { display: block; margin-bottom: 14px; font-size: 17px; text-wrap: balance; }
 .btn:disabled { opacity: .55; }
 .note { padding: 56px 12px; text-align: center; color: var(--dim); }
 .note svg { width: 84px; margin-bottom: 14px; }
@@ -82,6 +99,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 .sheet { position: fixed; z-index: 3; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 .top { position: relative; overflow: hidden; padding: 20px var(--pad) 18px; }
 .top .back { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(24px) brightness(.35); }
+.top .hot { position: static; display: inline-block; margin-bottom: 8px; font-size: 13px; }
 .top .in { position: relative; display: flex; gap: 16px; align-items: flex-end; max-width: 688px; margin: 0 auto; }
 .top .poster { flex: 0 0 132px; }
 .top h1 { font-size: 23px; overflow-wrap: anywhere; }
@@ -185,18 +203,60 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     img.addEventListener('error', function () { img.remove(); });
     return img;
   }
-  function poster(t) {
-    return h('div', { class: 'poster' }, h('i', {}, t.name), t.img && pic(t.img), t.imdb && h('em', { 'aria-label': 'IMDb ' + t.imdb }, '★ ' + t.imdb));
+  function hot(t) { return t.hot && h('div', { class: 'hot' }, '🔥 Trendda'); }
+  function poster(t, rank) {
+    return h('div', { class: 'poster' }, h('i', {}, t.name), t.img && pic(t.img), hot(t), rank && h('div', { class: 'rank', 'aria-label': rank + '-oʻrin' }, String(rank)), t.imdb && h('em', { 'aria-label': 'IMDb ' + t.imdb }, '★ ' + t.imdb));
   }
-  function tile(t) {
-    return h('button', { class: 'tile', onclick: function () { open(t.id); } }, poster(t), h('b', {}, t.name), h('span', {}, [t.type, t.year].filter(Boolean).join(', ')));
+  function tile(t, rank) {
+    return h('button', { class: 'tile', onclick: function () { open(t.id); } }, poster(t, rank), h('b', {}, t.name), h('span', {}, [t.type, t.year].filter(Boolean).join(', ')));
   }
   function row(title, items) {
-    return items.length ? [h('h2', {}, title), h('div', { class: 'row' }, items.map(tile))] : [];
+    return items.length ? [h('h2', {}, title), h('div', { class: 'row' }, items.map(function (t, i) { return tile(t, i + 1); }))] : [];
   }
-  function tv(t, label, sub) {
-    return h('button', { class: 'tv', onclick: function () { open(t.id); } }, h('div', { class: 'screen' },
-      t.img && pic(t.img, 'back'), poster(t), h('div', { class: 'say' }, h('small', {}, label), h('b', {}, t.name), h('span', {}, sub))));
+  function plain(t) { return tile(t); }
+
+  // ---------- Slayd: soʻnggi qoʻshilganlar ----------
+  function slide(t) {
+    var el = h('button', { class: 'slide', onclick: function () { open(t.id); } });
+    var say = h('div', { class: 'say' }, h('small', {}, 'Yangi qoʻshildi'), h('b', {}, t.name), h('span', {}, [t.type, t.year].filter(Boolean).join(', ')));
+    // Keng rasmi yoʻq yoki aslida tik boʻlsa: xira fon va yonida tik poster
+    function tall() { el.classList.add('tall'); put(el, t.img && pic(t.img, 'back'), h('div', { class: 'poster' }, h('i', {}, t.name), t.img && pic(t.img)), say, hot(t)); }
+    if (!t.wide) tall();
+    else {
+      var img = pic(t.wide);
+      img.addEventListener('load', function () { if (img.naturalWidth <= img.naturalHeight) tall(); });
+      img.addEventListener('error', tall);
+      put(el, img, say, hot(t));
+    }
+    return el;
+  }
+  function slider(items) {
+    if (!items.length) return null;
+    var track = h('div', { class: 'slides' }, items.map(slide)), dots = h('div', { class: 'dots', 'aria-hidden': 'true' }, items.map(function () { return h('i', {}); }));
+    var now = 0, rest = 0;
+    function mark() {
+      now = Math.min(items.length - 1, Math.max(0, Math.round(track.scrollLeft / (track.clientWidth || 1))));
+      [].forEach.call(dots.children, function (d, i) { d.className = i === now ? 'on' : ''; });
+      var next = track.children[(now + 1) % items.length]; // keyingi slayd rasmi oldindan yuklanadi
+      [].forEach.call(next.querySelectorAll('img'), function (m) { m.loading = 'eager'; });
+    }
+    function hold() { rest = Date.now() + 8000; } // odam oʻzi surayotganda xalaqit bermaydi
+    track.addEventListener('scroll', mark, { passive: true });
+    ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(function (e) { track.addEventListener(e, hold, { passive: true }); });
+    mark();
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (items.length > 1 && !calm) {
+      var timer = setInterval(function () {
+        if (!track.isConnected) return clearInterval(timer);
+        if (document.hidden || !sheet.hidden || Date.now() < rest) return;
+        track.scrollTo({ left: (now + 1) % items.length * track.clientWidth, behavior: 'smooth' });
+      }, 4500);
+    }
+    return h('section', { class: 'tv', 'aria-label': 'Yangi qoʻshilganlar' }, h('div', { class: 'screen' }, track, dots));
+  }
+  function resume(t) {
+    return t && h('button', { class: 'cont', onclick: function () { open(t.id); } }, h('div', { class: 'poster' }, t.img && pic(t.img)),
+      h('div', { class: 'say' }, h('small', {}, 'Davom ettirish'), h('b', {}, t.name), h('span', {}, t.season + '-fasl, ' + t.number + '-qism')));
   }
 
   // ---------- Sahifalar ----------
@@ -209,13 +269,20 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
   function showHome() {
     load(view, 'home', function (d) {
       sections = d.sections;
-      var top = d.top.slice(), hero = null;
-      if (d.last) hero = tv(d.last, 'Davom ettirish', d.last.season + '-fasl, ' + d.last.number + '-qism');
-      else if (top.length) { var t = top.shift(); hero = tv(t, 'Hafta topida birinchi', [t.type, t.year].filter(Boolean).join(', ')); }
-      put(view, hero, h('div', { class: 'secs' }, d.sections.map(function (s) {
+      put(view, slider(d.fresh), resume(d.last), h('div', { class: 'secs' }, d.sections.map(function (s) {
         return h('button', { class: 'sec', onclick: function () { cat = { type: s.key, genre: '' }; go('list'); } }, h('b', {}, s.name), h('span', {}, s.n === null ? 'Tez orada' : s.n + ' ta'));
-      })), row('Hafta topi', top), row('Yangi qoʻshilganlar', d.fresh));
+      })), row('Hafta topi', d.top));
     }, showHome);
+  }
+  // Boʻlim pastida: tasodifiy media kartasi ochiladi
+  var LOST = { kino: 'Tasodifiy kino', serial: 'Tasodifiy serial', mult: 'Tasodifiy multfilm', anime: 'Tasodifiy anime' }, lastRandom = 0;
+  function lost(type) {
+    var btn = h('button', { class: 'btn', onclick: function () {
+      btn.disabled = true;
+      call('random?type=' + type + '&not=' + lastRandom).then(function (d) { lastRandom = d.id; if (btn.isConnected && sheet.hidden) open(d.id); })
+        .catch(function (e) { toast(e.message); }).then(function () { btn.disabled = false; });
+    } }, '🎲 ' + LOST[type]);
+    return h('div', { class: 'lost' }, h('b', {}, 'Nima koʻrishni bilmayapsizmi?'), btn);
   }
   function showList() {
     if (!sections.length) return load(view, 'home', function (d) { sections = d.sections; showList(); }, showList);
@@ -228,17 +295,17 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     load(box, url, function (d) {
       if (d.soon) return put(box, note('Tez orada qoʻshiladi', 'Bu boʻlim ustida ishlayapmiz.'));
       if (!d.total) return put(box, note('Hozircha boʻsh', 'Bu boʻlimga hali media qoʻshilmagan.'));
-      var grid = h('div', { class: 'grid' }, d.items.map(tile)), page = 1, me = run;
+      var grid = h('div', { class: 'grid' }, d.items.map(plain)), page = 1, me = run;
       var more = h('button', { class: 'btn alt', style: 'margin-top:20px', hidden: !d.more, onclick: function () {
         more.disabled = true;
         call(url + '&page=' + (page + 1)).then(function (x) {
           if (me !== run) return;
-          page++; add(grid, x.items.map(tile)); more.hidden = !x.more;
+          page++; add(grid, x.items.map(plain)); more.hidden = !x.more;
         }).catch(function (e) { toast(e.message); }).then(function () { more.disabled = false; });
       } }, 'Yana koʻrsatish');
       put(box, d.genres.length > 1 && h('div', { class: 'chips' }, [{ key: '', name: 'Hamma janrlar' }].concat(d.genres).map(function (g) {
         return h('button', { class: 'chip sm', 'aria-pressed': String(g.key === cat.genre), onclick: function () { cat.genre = g.key; showList(); } }, g.name);
-      })), grid, more);
+      })), grid, more, lost(cat.type));
     }, showList);
   }
   var lastQuery = '';
@@ -251,7 +318,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       var q = lastQuery = input.value.trim();
       if (q.length < 2) { run++; return put(box, note('Nima koʻramiz?', 'Nomini yozing. Imlosida xato boʻlsa ham topiladi.')); }
       load(box, 'search?q=' + encodeURIComponent(q), function (d) {
-        put(box, d.items.length ? h('div', { class: 'grid' }, d.items.map(tile)) : note('Topilmadi', 'Nomini boshqacha yozib koʻring yoki botga yozib, soʻrov qoldiring.'));
+        put(box, d.items.length ? h('div', { class: 'grid' }, d.items.map(plain)) : note('Topilmadi', 'Nomini boshqacha yozib koʻring yoki botga yozib, soʻrov qoldiring.'));
       }, find);
     }
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { if (current === 'search' && input.isConnected) find(); }, 350); });
@@ -263,7 +330,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
   }
   function showFavs() {
     load(view, 'favs', function (d) {
-      put(view, h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'grid' }, d.items.map(tile))
+      put(view, h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'grid' }, d.items.map(plain))
         : note('Hali hech narsa saqlanmagan', 'Kino sahifasidagi “Saqlash” tugmasini bosing, shu yerda turadi.'));
     }, showFavs);
   }
@@ -342,7 +409,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     var facts = [['Davlati', t.country], ['Tarjima', t.lang], ['Sifati', t.quality], ['Janri', t.genres.join(', ')]].filter(function (f) { return f[1]; });
     put(sheet, closer,
       h('div', { class: 'top' }, t.img && pic(t.img, 'back'), h('div', { class: 'in' }, h('div', { class: 'poster' }, h('i', {}, t.name), t.img && pic(t.img)),
-        h('div', {}, h('h1', {}, t.name), h('p', {}, [t.type, t.year].filter(Boolean).join(', ')), t.imdb && h('p', { class: 'rate' }, '★ ' + t.imdb + ' IMDb')))),
+        h('div', {}, hot(t), h('h1', {}, t.name), h('p', {}, [t.type, t.year].filter(Boolean).join(', ')), t.imdb && h('p', { class: 'rate' }, '★ ' + t.imdb + ' IMDb')))),
       h('div', { class: 'body' }, h('div', { class: 'acts' }, play, fav),
         t.multi && !t.seasons.length && h('p', {}, 'Qismlari hali yuklanmagan.'),
         t.descr && h('p', {}, t.descr),

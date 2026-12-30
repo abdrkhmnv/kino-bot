@@ -136,3 +136,22 @@ test('mini app: sahifa skripti sintaksisi toʻgʻri, notanish manzil index.js ga
   assert.doesNotThrow(() => new Function(PAGE.match(/<script>([\s\S]+)<\/script>/)[1]));
   assert.equal(await ask('/app/boshqa'), null);
 });
+
+test('mini app: slayd uchun keng rasm, trend belgisi va tasodifiy media', async () => {
+  const a = await add('Reys'); const b = await add('Odisseya'); const ser = await add('Mahalla', { type: 'serial', multi: 1 });
+  await db.run("UPDATE titles SET cover = 'W-Reys' WHERE id = :i", { ':i': a });
+  assert.equal((await get('random?type=serial')).status, 404); // qismi yoʻq serial tushmaydi
+  await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id, cover) VALUES (:t, 1, 1, 'video', 'E', 'W-Qism')", { ':t': ser });
+  for (const [u, t] of [[1, a], [2, a], [1, b], [1, b]]) await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u, ':t': t, ':n': now() });
+  await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (1, :t, :n), (2, :t, :n)', { ':t': ser, ':n': now() - 5 * 86400 });
+  const h = await get('home');
+  assert.deepEqual(h.fresh.map((t) => [t.name, !!t.wide, t.hot]), [['Mahalla', true, false], ['Odisseya', false, false], ['Reys', true, true]]);
+  world.files.set('W-Reys', new Uint8Array([1])); world.files.set('W-Qism', new Uint8Array([1, 2])); world.files.set('P-Reys', new Uint8Array([1, 2, 3]));
+  const size = async (p) => { const r = await ask(p, { init: '' }); return r.status === 200 ? (await r.arrayBuffer()).byteLength : r.status; };
+  assert.deepEqual([await size(h.fresh[2].wide), await size(h.fresh[0].wide), await size(h.fresh[2].img)], [1, 2, 3]);
+  assert.equal(await size(h.fresh[2].wide.replace('/w', '/')), 404); // imzo rasm turiga bogʻlangan
+  for (let i = 0; i < 5; i++) assert.equal((await get(`random?type=kino&not=${a}`)).id, b);
+  assert.equal((await get(`random?type=serial&not=${ser}`)).id, ser);
+  for (const t of ['anime', 'yoq']) assert.equal((await get(`random?type=${t}`)).status, 404);
+  assert.equal((await get('random?type=kino', { init: sign(USER) })).status, 403);
+});

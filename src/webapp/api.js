@@ -4,7 +4,8 @@ import { codeOf } from '../bot/lib/util.js';
 import { isAdmin } from '../bot/lib/store.js';
 import { isGone, loadEmojis } from '../bot/lib/tg.js';
 import { yearOf } from '../bot/lib/meta.js';
-import { genresOf, getTitle, gkey, openEpisode, openTitle, soonSections, toggleFavorite, weekTop } from '../bot/lib/catalog.js';
+import { genresOf, getTitle, gkey, openEpisode, openTitle, soonSections, toggleFavorite, trending, weekTop } from '../bot/lib/catalog.js';
+import { PLAYABLE } from '../bot/lib/extra.js';
 import { lookup } from '../bot/lib/search.js';
 import { checkInitData, imageSign } from './auth.js';
 import { PAGE } from './page.js';
@@ -16,19 +17,27 @@ const allowed = (userId) => isAdmin(userId);
 
 const PER_PAGE = 24;
 const COLS = 't.id, t.name, t.type, t.year, t.info, t.imdb, coalesce(t.poster, t.cover) AS pic';
+// Slayd uchun keng (16:9) rasm: video muqovasi, serialda boʻlmasa birinchi muqovali qismniki
+const WIDE = 'coalesce(t.cover, (SELECT e.cover FROM episodes e WHERE e.title_id = t.id AND e.cover IS NOT NULL ORDER BY e.season, e.number LIMIT 1))';
+const SLIDES = 8;
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
 // Roʻyxatdagi bitta media
-async function tile(t, token) {
+async function tile(t, token, hot) {
   return {
+    hot: hot.has(t.id),
     id: t.id, name: t.name, type: TYPES[t.type]?.one || '', year: yearOf(t) || '', imdb: t.imdb || '',
     img: t.pic ? `/app/img/${t.id}/${await imageSign(token, t.id, t.pic)}` : null,
   };
 }
-const tiles = (rows, token) => Promise.all(rows.map((t) => tile(t, token)));
+async function tiles(rows, token) {
+  const hot = await trending();
+  return Promise.all(rows.map((t) => tile(t, token, hot)));
+}
+const one = async (t, token) => (await tiles([t], token))[0];
 
 // Berilgan tartibdagi idlar boʻyicha
 async function byIds(ids, token) {
@@ -41,13 +50,13 @@ async function home(userId, token) {
   const soon = await soonSections();
   const open = Object.keys(TYPES).filter((k) => !soon[k]);
   const types = await db.all('SELECT type, count(*) AS n FROM titles WHERE pending = 0 GROUP BY type');
-  const fresh = await db.all(`SELECT ${COLS} FROM titles t WHERE t.pending = 0 AND t.type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY t.id DESC LIMIT 12`);
+  const fresh = await db.all(`SELECT ${COLS}, ${WIDE} AS wide FROM titles t WHERE t.pending = 0 AND t.type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY t.id DESC LIMIT ${SLIDES}`);
   const last = await db.get(`SELECT e.id AS ep, e.season, e.number, ${COLS} FROM users u JOIN episodes e ON e.id = u.last_ep JOIN titles t ON t.id = e.title_id AND t.pending = 0 WHERE u.tg_id = :u`, { ':u': userId });
   return {
     sections: Object.entries(TYPES).map(([key, v]) => ({ key, name: v.many, n: soon[key] ? null : types.find((r) => r.type === key)?.n || 0 })),
     top: await byIds((await weekTop(10)).map((r) => r.id), token),
-    fresh: await tiles(fresh, token),
-    last: last ? { ...await tile(last, token), ep: last.ep, season: last.season, number: last.number } : null,
+    fresh: await Promise.all((await tiles(fresh, token)).map(async (x, i) => ({ ...x, wide: fresh[i].wide ? `/app/img/w${x.id}/${await imageSign(token, `w${x.id}`, fresh[i].wide)}` : null }))),
+    last: last ? { ...await one(last, token), ep: last.ep, season: last.season, number: last.number } : null,
   };
 }
 
@@ -77,9 +86,15 @@ async function title(userId, id, token) {
   const fav = await db.get('SELECT 1 AS x FROM favorites WHERE user_id = :u AND title_id = :t', { ':u': userId, ':t': id });
   const last = t.multi ? (await db.get('SELECT last_ep FROM users WHERE tg_id = :u', { ':u': userId }))?.last_ep : null;
   return {
-    ...await tile({ ...t, pic: t.poster || t.cover }, token), multi: !!t.multi, descr: t.descr || '', country: t.country || '', lang: t.lang || '', quality: t.quality || '',
+    ...await one({ ...t, pic: t.poster || t.cover }, token), multi: !!t.multi, descr: t.descr || '', country: t.country || '', lang: t.lang || '', quality: t.quality || '',
     genres: genresOf(t).map(up), seasons, last: eps.some((e) => e.id === last) ? last : null, fav: !!fav, code: codeOf(t.id),
   };
+}
+
+// Nima koʻrishni bilmaganlarga: shu boʻlimdan tasodifiy media (hozirgina chiqqani takrorlanmaydi)
+async function random(type, not) {
+  if (!Object.hasOwn(TYPES, type) || (await soonSections())[type]) return null;
+  return db.get(`SELECT t.id FROM titles t WHERE t.type = :t AND ${PLAYABLE} ORDER BY t.id = :n, random() LIMIT 1`, { ':t': type, ':n': not });
 }
 
 const favorites = async (userId, token) => ({
@@ -101,9 +116,9 @@ async function watch(userId, { id, ep }) {
 }
 
 async function image(path, token) {
-  const m = /^\/app\/img\/(\d{1,9})\/([0-9a-f]{32})$/.exec(path);
-  const t = m && await db.get('SELECT coalesce(poster, cover) AS pic FROM titles WHERE id = :i', { ':i': Number(m[1]) });
-  if (!t?.pic || await imageSign(token, Number(m[1]), t.pic) !== m[2]) return new Response('Topilmadi', { status: 404 });
+  const m = /^\/app\/img\/(w?)(\d{1,9})\/([0-9a-f]{32})$/.exec(path);
+  const t = m && await db.get(`SELECT ${m[1] ? WIDE : 'coalesce(t.poster, t.cover)'} AS pic FROM titles t WHERE t.id = :i`, { ':i': Number(m[2]) });
+  if (!t?.pic || await imageSign(token, m[1] + Number(m[2]), t.pic) !== m[3]) return new Response('Topilmadi', { status: 404 });
   const bytes = await api.getFileContent(t.pic);
   return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=604800, immutable' } });
 }
@@ -128,6 +143,7 @@ async function route(request, url, token) {
     else if (act === 'list') out = await list(q('type'), q('genre'), Math.max(1, Math.floor(Number(q('page'))) || 1), token);
     else if (act === 'search') out = { items: await byIds((await lookup(q('q').slice(0, 100))).map((r) => r.id), token) };
     else if (act === 'title') out = await title(user.id, Number(q('id')), token);
+    else if (act === 'random') out = await random(q('type'), Number(q('not')) || 0);
     else if (act === 'favs') out = await favorites(user.id, token);
     if (out) return json(out);
   }

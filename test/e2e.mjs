@@ -50,7 +50,7 @@ const initData = (id) => { const p = { auth_date: String(Math.floor(Date.now() /
   return new URLSearchParams({ ...p, hash: createHmac('sha256', key).update(Object.keys(p).sort().map((k) => `${k}=${p[k]}`).join('\n')).digest('hex') }).toString(); };
 const mini = (path, id, body) => fetch(`http://localhost:8787/app/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': id ? initData(id) : '' }, body: body && JSON.stringify(body) });
 check((await fetch('http://localhost:8787/app')).status === 200 && (await mini('home')).status === 401 && (await mini('home', USER)).status === 403, 'mini app: faqat adminga');
-for (const p of ['home', 'list?type=kino', 'search?q=tungi', 'title?id=1', 'favs']) check((await mini(p, OWNER)).status === 200, `mini app: ${p}`);
+for (const p of ['home', 'list?type=kino', 'search?q=tungi', 'title?id=1', 'random?type=kino', 'favs']) check((await mini(p, OWNER)).status === 200, `mini app: ${p}`);
 const vids = () => calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === OWNER).length; const v0 = vids();
 check((await mini('watch', OWNER, { id: 1 })).ok && vids() === v0 + 1, 'mini app: video botga keldi');
 
