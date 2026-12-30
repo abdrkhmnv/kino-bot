@@ -7,6 +7,7 @@ import { button, deepLink, edit, editCaption, editKb, editMedia, editPhoto, em, 
 import { getSetting, isAdmin, storageId } from './store.js';
 import { choose, levelRow, remember, variants, writeQuality } from './quality.js';
 import { qualityOf } from './names.js';
+import { appRow } from './links.js';
 
 // Asosiy menyu: /start xabari tagidagi tugmalar
 const MENU_ROWS = [['qidiruv'], ['kino', 'serial'], ['anime', 'mult'], ['top', 'saqla'], ['qosh']];
@@ -79,7 +80,7 @@ export async function home(chatId, from, msg = null) {
   if (c.fresh.length) {
     text += `\n\n${em('yangi')} <b>Yangi qoʻshilganlar</b>\n${c.fresh.map((t) => `• <code>${esc(t)}</code>`).join('\n')}\n<i>Nomini bosib nusxalang va botga yuboring, darhol ochiladi.</i>`;
   }
-  const view = { kb: [await lastWatched(userId), ...await menuKeyboard(userId, c)] };
+  const view = { kb: [await isAdmin(userId) ? await appRow() : [], await lastWatched(userId), ...await menuKeyboard(userId, c)] };
   if (msg) return swap(chatId, msg, msg.photo && text.length > 1024 ? base : text, view.kb, look.photo);
   if (look.photo) {
     const caption = text.length <= 1024 ? text : base;
@@ -151,8 +152,8 @@ export async function showCatalog(chatId, type, page = 1, msgId = null) {
 }
 
 // ---------- Janrlar ----------
-const genresOf = (t) => String(t.genre || '').split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
-const gkey = (g) => norm(g).slice(0, 30);
+export const genresOf = (t) => String(t.genre || '').split(/[,/|]/).map((g) => g.trim()).filter(Boolean);
+export const gkey = (g) => norm(g).slice(0, 30);
 const typed = (type) => db.all('SELECT id, name, info, year, genre FROM titles WHERE type = :t AND pending = 0 ORDER BY id DESC', { ':t': type });
 export async function showGenres(chatId, type, msgId) {
   if (!Object.hasOwn(TYPES, type) || (await soonSections())[type]) return showCatalog(chatId, type, 1, msgId);

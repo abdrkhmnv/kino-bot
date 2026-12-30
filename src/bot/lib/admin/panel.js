@@ -5,6 +5,7 @@ import { edit, send } from '../tg.js';
 import { getSetting, isOwner } from '../store.js';
 import { isClosed } from '../closed.js';
 import { weekTop } from '../catalog.js';
+import { appRow } from '../links.js';
 
 export const BACK = [{ t: '⬅️ Panel', d: 'a:home' }];
 export const CANCEL = [{ t: '✖️ Bekor qilish', d: 'a:cancel' }];
@@ -19,6 +20,7 @@ export async function showPanel(chatId, userId, msgId = null) {
   const kb = [
     isOwner(userId) ? [{ t: '🛡 Hisobot paneli', d: 'a:rp' }] : [], // faqat asosiy adminda
     [{ t: '➕ Media qoʻshish', d: 'a:add' }, { t: `🎬 Medialar (${fmt(n.media)})`, d: 'a:md:all:1' }],
+    await appRow(),
     n.wait ? [{ t: `⏳ Tasdiq kutmoqda (${fmt(n.wait)})`, d: 'a:wt:1', style: 'success' }] : [],
     [{ t: '📥 Yuklash vositalari', d: 'a:hub:y' }, { t: '📢 Kanal va reklama', d: 'a:hub:k' }],
     [{ t: `🙋 Soʻrovlar${n.rq ? ` (${fmt(n.rq)})` : ''}`, d: 'a:rq' }, { t: '📊 Statistika', d: 'a:stat' }],

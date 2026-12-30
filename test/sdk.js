@@ -84,7 +84,7 @@ function validate(method, p) {
   const kb = p.reply_markup?.inline_keyboard;
   for (const b of (kb || []).flat()) {
     if (!b.text) throw new BotApiError(400, 'Bad Request: button text empty');
-    if (!b.url === !b.callback_data) throw new BotApiError(400, `Bad Request: button must have one action: ${b.text}`);
+    if ([b.url, b.callback_data, b.web_app].filter(Boolean).length !== 1) throw new BotApiError(400, `Bad Request: button must have one action: ${b.text}`);
     if (b.callback_data && Buffer.byteLength(b.callback_data) > 64) throw new BotApiError(400, 'Bad Request: BUTTON_DATA_INVALID');
   }
   if (kb && (kb.some((r) => !r.length || r.length > 8) || kb.flat().length > 100)) throw new BotApiError(400, 'Bad Request: bad keyboard');

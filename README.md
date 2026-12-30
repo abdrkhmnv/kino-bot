@@ -59,6 +59,14 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 - Hafta topi, saqlanganlar, ulashish havolasi
 - Topilmagan nomga soʻrov qoldirish
 
+## Mini app (sinovda)
+
+Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media kartasi, saqlanganlar. **Koʻrish** yoki qism raqami bosilsa, video botga keladi.
+
+- Hozircha **faqat adminlar** kira oladi: tugma /start va /admin da faqat ularga chiqadi, server ham boshqalarni rad etadi (`src/webapp/api.js` → `allowed`).
+- Alohida sozlash shart emas: manzili `…workers.dev/app`, kod yuklanganda oʻzi ishlaydi.
+- Hammaga ochishdan oldin `allowed` ga cheklov, yopiq bot va majburiy obuna tekshiruvini qoʻshish kerak. Afishalar ham bepul rejadagi kunlik 100 000 soʻrovga kiradi.
+
 ## Admin panel
 
 | Boʻlim | Vazifasi |
@@ -101,6 +109,7 @@ src/bot/lib/tg.js           xabar yuborish, premium emoji
 src/bot/lib/backup.js       zaxira va tiklash
 src/bot/lib/admin/          admin panel boʻlimlari
 src/bot/handlers/           xabarlar, tugmalar, bloklash, kanal zayavkalari
+src/webapp/                 mini app: ruxsat, maʼlumotlar, sahifa
 src/bot/tasks/              broadcast, uning nazorati, tungi zaxira
 migrations/                 baza jadvallari (yangi oʻzgarish = yangi fayl)
 wrangler.jsonc              Cloudflare sozlamalari

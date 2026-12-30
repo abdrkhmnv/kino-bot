@@ -16,7 +16,7 @@ export async function loadEmojis(fresh = false) {
   setEmojis(rows);
 }
 
-// Tugma: { t: matn, s: emoji joyi, d: callback_data, url, style }
+// Tugma: { t: matn, s: emoji joyi, d: callback_data, url, app: mini app manzili, style }
 export function button(b, plain = false) {
   const { text, icon } = mapButton(b, plain);
   const out = { text };
@@ -24,6 +24,7 @@ export function button(b, plain = false) {
   if (b.style && !plain) out.style = b.style;
   if (b.d) out.callback_data = b.d;
   if (b.url) out.url = b.url;
+  if (b.app) out.web_app = { url: b.app };
   return out;
 }
 

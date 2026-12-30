@@ -23,6 +23,7 @@ import backupEpisodes from './bot/tasks/backupEpisodes.js';
 import epSettle from './bot/tasks/epSettle.js';
 import notify from './bot/tasks/notify.js';
 import copyOld from './bot/tasks/copyOld.js';
+import { webapp } from './webapp/api.js';
 
 const HANDLERS = {
   message, callback_query: callbackQuery, my_chat_member: myChatMember, chat_join_request: chatJoinRequest, channel_post: channelPost,
@@ -74,6 +75,12 @@ export default {
       const to = await openLink(url.pathname);
       return to ? new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
         : new Response('Havola topilmadi', { status: 404 });
+    }
+
+    // Mini app (hozircha faqat adminlarga)
+    if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
+      const res = await webapp(request, url, env.BOT_TOKEN);
+      if (res) return res;
     }
 
     // GitHub Actions har yuklashdan keyin shu manzilni chaqirib, webhookni oʻrnatadi

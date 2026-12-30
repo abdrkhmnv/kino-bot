@@ -62,6 +62,14 @@ export async function findTitles(text, { multiOnly = false, limit = 10 } = {}) {
   return (hit.length ? hit : fuzzy(rows, text)).slice(0, limit);
 }
 
+// Mini app qidiruvi: foydalanuvchiga koʻrinadigan medialar, AI taxminisiz
+export async function lookup(text) {
+  const rows = (await loadIndex(false)).filter((r) => !r.pending);
+  const hit = exact(rows, norm(text));
+  const sure = hit.length ? hit : exact(rows, clean(text));
+  return (sure.length ? sure : fuzzy(rows, text)).slice(0, 30);
+}
+
 // ---------- AI: nomini boshqacha yozsa yoki mazmunini aytsa ----------
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const DAY = 200; const PER_USER = 15; const CATALOG = 120; // bepul kunlik limit tavsiflarga ham qolsin

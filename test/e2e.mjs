@@ -1,5 +1,5 @@
 // Botni Cloudflare dvigatelida (wrangler dev) boshidan oxirigacha sinaydi. Ishga tushirish: npm run e2e
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import fs from 'node:fs';
 const KEY = createHash('sha256').update('123:TEST').digest('hex').slice(0, 40);
 const OWNER = 5375243478, USER = 777;
@@ -44,6 +44,15 @@ check(calls().some((c) => c.method === 'sendVideo' && c.p.video === 'VID1' && c.
 await tap(USER, 'qs:t:1:3'); check(calls().some((c) => c.method === 'editMessageMedia' && c.p.media?.media === 'VID1HD'), 'sifat almashdi');
 await say(USER, 'тунги');
 check(calls().some((c) => /Topildi: 1 ta/.test(c.p.text || '')), 'kirillcha qidiruv');
+
+// mini app: imzo, ruxsat va soʻrovlar haqiqiy dvigatelda
+const initData = (id) => { const p = { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id }) }; const key = createHmac('sha256', 'WebAppData').update('123:TEST').digest();
+  return new URLSearchParams({ ...p, hash: createHmac('sha256', key).update(Object.keys(p).sort().map((k) => `${k}=${p[k]}`).join('\n')).digest('hex') }).toString(); };
+const mini = (path, id, body) => fetch(`http://localhost:8787/app/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': id ? initData(id) : '' }, body: body && JSON.stringify(body) });
+check((await fetch('http://localhost:8787/app')).status === 200 && (await mini('home')).status === 401 && (await mini('home', USER)).status === 403, 'mini app: faqat adminga');
+for (const p of ['home', 'list?type=kino', 'search?q=tungi', 'title?id=1', 'favs']) check((await mini(p, OWNER)).status === 200, `mini app: ${p}`);
+const vids = () => calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === OWNER).length; const v0 = vids();
+check((await mini('watch', OWNER, { id: 1 })).ok && vids() === v0 + 1, 'mini app: video botga keldi');
 
 // majburiy obuna: havola Worker orqali ochiladi va hisoblanadi
 await tap(OWNER, 'a:cha'); await say(OWNER, 'https://t.me/misol_bot?start=ref1'); await tap(OWNER, 'a:chn');

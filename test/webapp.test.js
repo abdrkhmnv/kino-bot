@@ -1,0 +1,138 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { calls, db, kv, reset, world } from './sdk.js';
+import { webapp } from '../src/webapp/api.js';
+import { checkInitData } from '../src/webapp/auth.js';
+import { PAGE } from '../src/webapp/page.js';
+import onMessage from '../src/bot/handlers/message.js';
+import { OWNER_ID as OWNER } from '../src/bot/lib/config.js';
+
+const TOKEN = '123:TEST'; const USER = 777; const ADMIN = 888;
+const now = () => Math.floor(Date.now() / 1000);
+// Telegram initData ni xuddi shunday imzolaydi
+function sign(id, { token = TOKEN, at = now() } = {}) {
+  const p = { auth_date: String(at), query_id: 'AAE', signature: 'x_y', user: JSON.stringify({ id, first_name: 'Ali & Vali' }) };
+  const text = Object.keys(p).sort().map((k) => `${k}=${p[k]}`).join('\n');
+  const key = createHmac('sha256', 'WebAppData').update(token).digest();
+  return new URLSearchParams({ ...p, hash: createHmac('sha256', key).update(text).digest('hex') }).toString();
+}
+const ask = async (path, { init = sign(OWNER), body } = {}) => {
+  const url = new URL(`https://bot.test${path}`);
+  return webapp(new Request(url, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': init }, body: body && JSON.stringify(body) }), url, TOKEN);
+};
+const get = async (path, o) => { const r = await ask(`/app/api/${path}`, o); return { status: r.status, ...await r.json() }; };
+
+async function add(name, o = {}) {
+  const t = { type: 'kino', multi: 0, pending: 0, poster: `P-${name}`, genre: 'drama, jangari', ...o };
+  const r = await db.run(`INSERT INTO titles (type, multi, name, search, kind, file_id, poster, genre, year, descr, created_at, pending) VALUES (:t, :m, :n, :s, 'video', :f, :p, :g, '2024', 'Tavsif', 1, :w)`,
+    { ':t': t.type, ':m': t.multi, ':n': name, ':s': name.toLowerCase(), ':f': `F-${name}`, ':p': t.poster, ':g': t.genre, ':w': t.pending });
+  return r.lastInsertRowid;
+}
+beforeEach(async () => {
+  await reset();
+  await db.run("DELETE FROM settings WHERE key IN ('closed', 'soon')");
+  await db.run('INSERT INTO admins (tg_id, name, created_at) VALUES (:i, :n, 1)', { ':i': ADMIN, ':n': 'A' });
+  for (const id of [OWNER, ADMIN, USER]) await db.run("INSERT INTO users (tg_id, first_name, created_at, last_active_at) VALUES (:i, 'U', 1, 1)", { ':i': id });
+});
+
+test('mini app: faqat adminlar kiradi, oddiy odamga hech qaysi manzil ochilmaydi', async () => {
+  const id = await add('Reys');
+  assert.equal((await get('home')).status, 200);
+  assert.equal((await get('home', { init: sign(ADMIN) })).status, 200);
+  calls.length = 0;
+  for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'favs']) {
+    const r = await get(p, { init: sign(USER) });
+    assert.deepEqual([r.status, r.code], [403, 'soon'], p);
+  }
+  for (const p of ['watch', 'fav']) assert.equal((await get(p, { init: sign(USER), body: { id } })).status, 403, p);
+  assert.equal(calls.length, 0);
+  assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
+  await db.run('DELETE FROM admins'); // adminlikdan olinsa, darhol yopiladi
+  assert.equal((await get('home', { init: sign(ADMIN) })).status, 403);
+});
+
+test('mini app: soxta, oʻzgartirilgan yoki eskirgan imzo oʻtmaydi', async () => {
+  const good = sign(OWNER);
+  assert.equal((await checkInitData(good, TOKEN)).id, OWNER);
+  const p = new URLSearchParams(sign(USER)); p.set('user', JSON.stringify({ id: OWNER }));
+  const twice = new URLSearchParams(sign(USER)); twice.append('user', JSON.stringify({ id: OWNER }));
+  for (const bad of ['', 'hash=1', p.toString(), twice.toString(), sign(OWNER, { token: '9:X' }), sign(OWNER, { at: now() - 90000 }), good.replace(/hash=[^&]+/, `hash=${'0'.repeat(64)}`)]) {
+    assert.equal((await get('home', { init: bad })).status, 401);
+  }
+});
+
+test('mini app: tugma faqat adminlarga chiqadi', async () => {
+  await kv.set('origin', 'https://bot.test');
+  const start = async (id, text = '/start') => {
+    calls.length = 0;
+    await onMessage({ message_id: 1, chat: { id, type: 'private' }, from: { id, first_name: 'U' }, text });
+    return calls.flatMap((c) => (c.params?.reply_markup?.inline_keyboard || []).flat()).filter((b) => b.web_app).map((b) => b.web_app.url);
+  };
+  assert.deepEqual(await start(OWNER), ['https://bot.test/app']);
+  assert.deepEqual(await start(ADMIN), ['https://bot.test/app']);
+  assert.deepEqual(await start(ADMIN, '/admin'), ['https://bot.test/app']);
+  assert.deepEqual(await start(USER), []);
+});
+
+test('mini app: katalog, janr, sahifa, qidiruv; tasdiqlanmagani va “tez orada” boʻlimi koʻrinmaydi', async () => {
+  for (let i = 1; i <= 25; i++) await add(`Film ${i}`, { genre: i === 1 ? 'Komediya' : 'drama' });
+  const hidden = await add('Yashirin', { pending: 1 });
+  await add('Naruto', { type: 'anime' });
+  const one = await get('list?type=kino');
+  assert.deepEqual([one.items.length, one.total, one.more, one.items[0].name], [24, 25, true, 'Film 25']);
+  const two = await get('list?type=kino&page=2');
+  assert.deepEqual([two.items.map((t) => t.name), two.more], [['Film 1'], false]);
+  assert.deepEqual((await get('list?type=kino&genre=komediya')).items.map((t) => t.name), ['Film 1']);
+  assert.equal((await get('list?type=constructor')).status, 404);
+  assert.equal((await get(`title?id=${hidden}`)).status, 404);
+  assert.deepEqual((await get('search?q=yashirin')).items, []);
+  assert.deepEqual((await get('search?q=naruto')).items.map((t) => t.name), ['Naruto']);
+  assert.deepEqual((await get('search?q=narutto')).items.map((t) => t.name), ['Naruto']);
+  await db.run(`INSERT INTO settings (key, value) VALUES ('soon', '{"kino":true}')`);
+  assert.equal((await get('list?type=kino')).soon, true);
+  const h = await get('home');
+  assert.equal(h.sections.find((s) => s.key === 'kino').n, null);
+  assert.deepEqual(h.fresh.map((t) => t.name), ['Naruto']);
+});
+
+test('mini app: kino va qism botga video boʻlib boradi, saqlash va davom ettirish', async () => {
+  const film = await add('Reys'); const ser = await add('Mahalla', { type: 'serial', multi: 1 });
+  for (const [s, n] of [[1, 1], [1, 2], [2, 1]]) await db.run("INSERT INTO episodes (title_id, season, number, kind, file_id) VALUES (:t, :s, :n, 'video', :f)", { ':t': ser, ':s': s, ':n': n, ':f': `E${s}${n}` });
+  const sent = () => calls.filter((c) => c.method === 'sendVideo').map((c) => [c.params.chat_id, c.params.video]);
+  calls.length = 0;
+  assert.equal((await get('watch', { init: sign(ADMIN), body: { id: film } })).ok, true);
+  const card = await get(`title?id=${ser}`, { init: sign(ADMIN) });
+  assert.deepEqual(card.seasons.map((s) => [s.n, s.eps.map((e) => e[1])]), [[1, [1, 2]], [2, [1]]]);
+  assert.equal((await get('watch', { init: sign(ADMIN), body: { ep: card.seasons[1].eps[0][0] } })).ok, true);
+  assert.deepEqual(sent(), [[ADMIN, 'F-Reys'], [ADMIN, 'E21']]);
+  const h = await get('home', { init: sign(ADMIN) });
+  assert.deepEqual([h.last.name, h.last.season, h.last.number], ['Mahalla', 2, 1]);
+  assert.equal((await get('watch', { body: { id: ser } })).status, 404); // serialda qism tanlanadi
+  assert.equal((await get('watch', { body: { id: 9999 } })).status, 404);
+  world.gone.add(OWNER);
+  assert.equal((await get('watch', { body: { id: film } })).status, 409);
+  assert.equal((await get('fav', { body: { id: film } })).on, true);
+  assert.deepEqual((await get('favs')).items.map((t) => t.name), ['Reys']);
+  assert.equal((await get(`title?id=${film}`)).fav, true);
+  assert.equal((await get('fav', { body: { id: film } })).on, false);
+});
+
+test('mini app: afisha faqat imzolangan manzildan, token hech qayerda chiqmaydi', async () => {
+  const id = await add('Reys'); world.files.set('P-Reys', new Uint8Array([255, 216, 255]));
+  const t = await get(`title?id=${id}`);
+  const r = await ask(t.img, { init: '' });
+  assert.deepEqual([r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength], [200, 'image/jpeg', 3]);
+  assert.equal((await ask(`/app/img/${id}/${'0'.repeat(32)}`)).status, 404);
+  await db.run("UPDATE titles SET poster = 'YANGI'"); // afisha almashsa, manzil ham almashadi
+  assert.notEqual((await get(`title?id=${id}`)).img, t.img);
+  assert.equal((await ask(t.img)).status, 404);
+  assert.ok(!JSON.stringify(t).includes(TOKEN) && !JSON.stringify(t).includes('F-Reys'));
+});
+
+test('mini app: sahifa skripti sintaksisi toʻgʻri, notanish manzil index.js ga qoladi', async () => {
+  const r = await ask('/app');
+  assert.match(r.headers.get('content-type'), /text\/html/);
+  assert.doesNotThrow(() => new Function(PAGE.match(/<script>([\s\S]+)<\/script>/)[1]));
+  assert.equal(await ask('/app/boshqa'), null);
+});
