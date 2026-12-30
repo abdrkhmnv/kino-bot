@@ -123,6 +123,22 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 .x { position: sticky; z-index: 1; top: 0; height: 0; }
 .x button { margin: 10px; padding: 0 14px; min-height: 40px; border-radius: 20px; background: rgba(6, 16, 47, .86); font-weight: 600; }
 .toast { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(78px + var(--bottom)); max-width: 420px; margin: 0 auto; padding: 13px 16px; border-radius: 14px; background: #eef4ff; color: var(--ink); font-weight: 600; text-align: center; }
+
+/* Qishki bezak (dekabr–fevral): qor, chiroqlar, qalpoq */
+.winter body { background: none; }
+.winter .view { padding-top: 52px; }
+#snow { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#pile { position: fixed; z-index: 2; left: 0; bottom: 0; width: 100%; pointer-events: none; }
+.lights { position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 46px; display: flex; justify-content: center; overflow: hidden; pointer-events: none; }
+.lights svg { flex: none; width: 124px; height: 46px; }
+.lights .bulb { animation: blink 2.4s ease-in-out infinite; }
+.lights .bulb:nth-of-type(4n+2) { animation-delay: -.6s; }
+.lights .bulb:nth-of-type(4n+3) { animation-delay: -1.2s; }
+.lights .bulb:nth-of-type(4n+4) { animation-delay: -1.8s; }
+@keyframes blink { 0%, 55%, 100% { opacity: 1; } 75% { opacity: .35; } }
+.cap { position: absolute; z-index: 1; top: -8px; left: 20px; width: calc(100% - 40px); height: 25px; pointer-events: none; }
+.hat { position: absolute; z-index: 2; top: -39px; right: -9px; width: 78px; transform: rotate(17deg); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .lights .bulb { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .wait::after { animation-duration: 3s; } }
 </style>
 </head>
@@ -276,7 +292,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
         track.scrollTo({ left: (now + 1) % items.length * track.clientWidth, behavior: 'smooth' });
       }, 4500);
     }
-    return h('section', { class: 'tv', 'aria-label': 'Yangi qoʻshilganlar' }, h('div', { class: 'screen' }, track, dots));
+    return h('section', { class: 'tv', 'aria-label': 'Yangi qoʻshilganlar' }, h('div', { class: 'screen' }, track, dots), winter && [drift(), hat()]);
   }
   function resume(t) {
     return t && h('button', { class: 'cont', onclick: function () { open(t.id); } }, h('div', { class: 'poster' }, t.img && pic(t.img)),
@@ -371,6 +387,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       return h('button', { 'aria-current': t[0] === name ? 'page' : null, onclick: function () { go(t[0]); } }, svg('0 0 24 24', t[3]), t[1]);
     }));
     tabs.hidden = false;
+    if (winter) winter.nav(name);
     window.scrollTo(0, 0);
     TABS.filter(function (t) { return t[0] === name; })[0][2]();
   }
@@ -441,6 +458,114 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
         facts.length > 0 && h('dl', { class: 'facts' }, facts.map(function (f) { return [h('dt', {}, f[0]), h('dd', {}, f[1])]; })),
         eps));
   }
+
+  // ---------- Qishki bezak ----------
+  // Faqat dekabr, yanvar va fevralda chiqadi, keyin oʻzi yoʻqoladi
+  function snowCap() { return svg('0 0 340 25', ['M4 14Q0 3 14 5Q40 -1 74 3Q120 -2 170 2Q226 -2 270 3Q306 -1 328 5Q341 4 336 14Q333 21 327 14Q318 9 310 15Q303 24 295 14Q280 9 268 13Q260 20 252 13Q226 9 204 13Q197 25 188 14Q160 9 138 13Q130 19 122 13Q100 9 82 14Q74 23 65 13Q48 9 36 14Q28 21 20 14Q12 10 4 14Z'], ['#f3f8ff']); }
+  function drift() { var s = snowCap(); s.setAttribute('class', 'cap'); s.setAttribute('preserveAspectRatio', 'none'); return s; }
+  function hat() {
+    var s = svg('0 0 100 80', ['M16 58C20 26 42 8 64 10C80 12 90 26 91 44C84 34 76 30 70 32C76 42 79 50 80 58Z', 'M70 32C76 42 79 50 80 58H66C68 48 68 40 62 30Z', 'M14 53H82A9 9 0 0 1 82 71H14A9 9 0 0 1 14 53Z', 'M91 40a9 9 0 1 1-.1 0Z'], ['#e5303f', '#b81f30', '#f3f8ff', '#f3f8ff']);
+    s.setAttribute('class', 'hat');
+    return s;
+  }
+  function startWinter() {
+    var ns = 'http://www.w3.org/2000/svg', calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.documentElement.classList.add('winter');
+
+    // Osilgan chiroqlar: bir xil boʻlak ekran eniga yetguncha takrorlanadi
+    var colors = ['#ff5a5f', '#ffd24a', '#4be08a', '#5ab0ff'];
+    function el(tag, a) { var e = document.createElementNS(ns, tag); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
+    var lights = h('div', { class: 'lights', 'aria-hidden': 'true' });
+    for (var n = 0; n < Math.ceil(Math.max(screen.width, window.innerWidth, 360) / 124) + 1; n++) {
+      var s = el('svg', { viewBox: '0 0 124 46' });
+      s.append(el('path', { d: 'M0 3Q62 35 124 3', fill: 'none', stroke: '#2f6b52', 'stroke-width': 2.5 }));
+      [[14, 9.5, 14], [46, 17.6, 5], [78, 17.6, -5], [110, 9.5, -14]].forEach(function (p, i) {
+        var g = el('g', { transform: 'translate(' + p[0] + ' ' + p[1] + ') rotate(' + p[2] + ')' }), b = el('g', { class: 'bulb' });
+        b.append(el('circle', { cy: 12, r: 12, fill: colors[i], opacity: .2 }), el('path', { d: 'M-3.6 4C-7 10 -5 18 0 20C5 18 7 10 3.6 4Z', fill: colors[i] }), el('ellipse', { cx: -1.6, cy: 10, rx: 1.2, ry: 2.6, fill: '#fff', opacity: .7 }));
+        b.style.animationDelay = -(i * .6 + n * .35) + 's';
+        g.append(el('rect', { x: -3, y: -1, width: 6, height: 6, rx: 1.5, fill: '#2f6b52' }), b);
+        s.append(g);
+      });
+      lights.append(s);
+    }
+
+    var back = h('canvas', { id: 'snow', 'aria-hidden': 'true' }), front = h('canvas', { id: 'pile', 'aria-hidden': 'true' });
+    document.body.append(back, lights, front);
+    var c = back.getContext('2d'), p = front.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = 0, H = 0, navH = 0, UP = 26, STEP = 4, pile = [], flakes = [], bits = [], last = 0, dirty = true;
+    function flake(y) {
+      var r = .9 + Math.random() * 2.3;
+      return { x: Math.random() * W, y: y, r: r, v: 16 + r * 17, a: .25 + r * .19, w: Math.random() * 6.3 };
+    }
+    // Qor uyumining shakli tekis boʻlmaydi, shuning uchun har ustunning oʻz chegarasi bor
+    function top(i) { return 11 + 4 * Math.sin(i * .13) + 3 * Math.sin(i * .37 + 1); }
+    function size() {
+      var w = window.innerWidth, k = window.innerHeight, t = tabs.hidden ? 0 : tabs.offsetHeight;
+      if (w === W && k === H && t === navH) return;
+      if (w !== W) { pile = []; for (var i = 0; i <= Math.ceil(w / STEP); i++) pile.push(top(i) * (calm ? .9 : .3)); }
+      W = w; H = k; navH = t; dirty = true;
+      back.width = W * dpr; back.height = H * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      front.width = W * dpr; front.height = (navH + UP) * dpr; front.style.height = navH + UP + 'px'; p.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var want = Math.min(130, Math.round(W * H / 3000));
+      while (flakes.length < want) flakes.push(flake(Math.random() * H));
+      flakes.length = want;
+    }
+    function land(x, r) {
+      for (var i = Math.max(0, Math.floor((x - 16) / STEP)); i <= Math.min(pile.length - 1, (x + 16) / STEP); i++) {
+        var d = (i * STEP - x) / 9;
+        pile[i] = Math.min(top(i), pile[i] + r * .7 * Math.exp(-d * d));
+      }
+      dirty = true;
+    }
+    function drawPile() {
+      p.clearRect(0, 0, W, navH + UP);
+      if (!navH) return;
+      p.fillStyle = '#eef5ff';
+      p.beginPath(); p.moveTo(0, UP + 2); p.lineTo(0, UP - pile[0]);
+      for (var i = 1; i < pile.length; i++) p.quadraticCurveTo((i - 1) * STEP, UP - pile[i - 1], (i - .5) * STEP, UP - (pile[i - 1] + pile[i]) / 2);
+      p.lineTo(W, UP + 2); p.fill();
+      bits.forEach(function (b) { p.beginPath(); p.arc(b.x, b.y, b.r, 0, 6.3); p.fill(); });
+    }
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (document.hidden || !sheet.hidden) { last = now; return; }
+      if (now - last < 30) return; // sekundiga 30 kadr yetadi: telefon qizimaydi
+      var dt = Math.min(.1, (now - last) / 1000); last = now;
+      size(); step(dt, now / 1000);
+    }
+    function step(dt, t) {
+      c.clearRect(0, 0, W, H); c.fillStyle = '#dcebff';
+      flakes.forEach(function (f, i) {
+        f.y += f.v * dt; f.x += Math.sin(t * .8 + f.w) * 9 * dt;
+        var floor = H - navH - (navH ? pile[Math.max(0, Math.min(pile.length - 1, Math.round(f.x / STEP)))] : -6);
+        if (f.y > floor) { if (navH) land(f.x, f.r); f = flakes[i] = flake(-6); }
+        c.globalAlpha = f.a; c.beginPath(); c.arc(f.x, f.y, f.r, 0, 6.3); c.fill();
+      });
+      if (bits.length) {
+        bits.forEach(function (b) { b.vy += 520 * dt; b.y += b.vy * dt; b.x += b.vx * dt; });
+        bits = bits.filter(function (b) { return b.y < navH + UP + 6; }); dirty = true;
+      }
+      if (dirty) { drawPile(); dirty = false; }
+    }
+    size(); step(0, 0);
+    if (calm) window.addEventListener('resize', function () { size(); step(0, 0); }); else requestAnimationFrame(frame);
+
+    var before = '';
+    return { nav: function (name) {
+      size();
+      // Menyu bosilsa, shu tugma ustidagi qor toʻkiladi
+      var i = TABS.map(function (t) { return t[0]; }).indexOf(name), part = W / TABS.length;
+      if (!calm && before && before !== name) {
+        for (var k = 0; k < pile.length; k++) {
+          var x = k * STEP - (i + .5) * part, keep = Math.min(1, .15 + Math.pow(Math.abs(x) / (part * .55), 4));
+          if (keep < .7 && pile[k] > 3) bits.push({ x: k * STEP, y: UP - pile[k] * .6, r: 1.2 + Math.random() * 2.2, vx: (Math.random() - .5) * 50, vy: -30 - Math.random() * 70 });
+          pile[k] *= keep;
+        }
+      }
+      before = name; dirty = true; if (calm) step(0, 0);
+    } };
+  }
+  var winter = [11, 0, 1].indexOf(new Date().getMonth()) >= 0 ? startWinter() : null;
 
   if (tg) {
     tg.ready(); tg.expand();
