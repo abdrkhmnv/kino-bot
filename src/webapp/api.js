@@ -1,6 +1,6 @@
 import { api, db } from 'sdk';
 import { TYPES } from '../bot/lib/config.js';
-import { codeOf, nowSec } from '../bot/lib/util.js';
+import { codeOf, cut, norm, nowSec } from '../bot/lib/util.js';
 import { getSetting, isAdmin } from '../bot/lib/store.js';
 import { deepLink, isGone, loadEmojis } from '../bot/lib/tg.js';
 import { yearOf } from '../bot/lib/meta.js';
@@ -123,6 +123,24 @@ async function mute(userId, on) {
   return r.rowsAffected ? json({ mute: on }) : json({ error: 'Avval botga /start yozing, keyin qayta urinib koʻring.' }, 409);
 }
 
+// exact: yozilgan nom aynan topildi, soʻrov taklif qilinmaydi
+async function search(q, token) {
+  const rows = await lookup(q);
+  return { items: await byIds(rows.map((r) => r.id), token), exact: rows.some((r) => r.rank === 3) };
+}
+// Topilmagan nomga soʻrov: botdagi roʻyxatning oʻziga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi (notify.js)
+const ASK_DAY = 20; // bitta odam bir kunda: roʻyxat keraksiz yozuvlarga toʻlib ketmasin
+async function ask(userId, q) {
+  const text = cut(String(q ?? '').replace(/\s+/g, ' ').trim(), 80);
+  const key = norm(text);
+  if (key.length < 2) return json({ error: 'Kino yoki serial nomini yozing.' }, 400);
+  if (!(await db.get('SELECT 1 AS x FROM users WHERE tg_id = :u', { ':u': userId }))) return json({ error: 'Avval botga /start yozing, keyin qayta urinib koʻring.' }, 409);
+  const { n } = await db.get('SELECT count(*) AS n FROM requests WHERE user_id = :u AND created_at > :d AND norm <> :n', { ':u': userId, ':d': nowSec() - 86400, ':n': key });
+  if (n >= ASK_DAY) return json({ error: 'Bugun koʻp soʻrov qoldirdingiz. Ertaga davom eting.' }, 429);
+  await db.run('INSERT INTO requests (user_id, text, norm, created_at) VALUES (:u, :t, :n, :now) ON CONFLICT(norm, user_id) DO NOTHING', { ':u': userId, ':t': text, ':n': key, ':now': nowSec() });
+  return json({ ok: true });
+}
+
 // Video botdagi suhbatga boradi: himoya, sifat tanlovi va statistika botdagi bilan bir xil ishlaydi
 async function watch(userId, { id, ep }) {
   const row = ep
@@ -156,6 +174,7 @@ async function route(request, url, token) {
   if (request.method === 'POST') {
     const body = await request.json().catch(() => null) || {};
     if (act === 'watch') return watch(user.id, body);
+    if (act === 'request') return ask(user.id, body.q);
     if (act === 'mute') return mute(user.id, body.on === true);
     if (act === 'fav') {
       const t = await getTitle(Number(body.id));
@@ -165,7 +184,7 @@ async function route(request, url, token) {
     let out = null;
     if (act === 'home') out = await home(user.id, token);
     else if (act === 'list') out = await list(q('type'), q('genre'), Math.max(1, Math.floor(Number(q('page'))) || 1), token);
-    else if (act === 'search') out = { items: await byIds((await lookup(q('q').slice(0, 100))).map((r) => r.id), token) };
+    else if (act === 'search') out = await search(q('q').slice(0, 100), token);
     else if (act === 'title') out = await title(user.id, Number(q('id')), token);
     else if (act === 'random') out = await random(q('type'), Number(q('not')) || 0);
     else if (act === 'favs') out = await favorites(user.id, token);

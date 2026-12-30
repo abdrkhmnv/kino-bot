@@ -106,7 +106,8 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 .gate .btn { margin-top: 8px; }
 .beta { margin-top: 28px; text-align: center; font-size: 13px; color: var(--dim); }
 .lost { margin-top: 32px; padding: 20px 16px; border-radius: 18px; background: var(--card); text-align: center; }
-.lost b { display: block; margin-bottom: 14px; font-size: 17px; text-wrap: balance; }
+.lost p { color: var(--dim); overflow-wrap: anywhere; }
+.lost b { overflow-wrap: anywhere; display: block; margin-bottom: 14px; font-size: 17px; text-wrap: balance; }
 .btn:disabled { opacity: .55; }
 .note { padding: 56px 12px; text-align: center; color: var(--dim); }
 .note svg { width: 84px; margin-bottom: 14px; }
@@ -372,6 +373,17 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     }, showList);
   }
   var lastQuery = '';
+  // Topilmagan nomga soʻrov
+  function wish(q, some) {
+    var btn = h('button', { class: 'btn', onclick: function () {
+      btn.disabled = true;
+      call('request', { q: q }).then(function () { put(box, h('b', {}, 'Soʻrovingiz yuborildi ✓'), h('p', { role: 'status' }, '“' + q + '” qoʻshilsa, bot sizga xabar beradi.')); })
+        .catch(function (e) { btn.disabled = false; oops(e); });
+    } }, 'Soʻrov qoldirish');
+    var box = h('div', { class: 'lost' }, h('b', {}, some ? 'Izlaganingiz shular orasida yoʻqmi?' : '“' + q + '” ni qoʻshishimizni xohlaysizmi?'), btn);
+    if (!some) box.style.marginTop = '-24px';
+    return box;
+  }
   function showSearch() {
     run++;
     var box = h('div', {}), timer;
@@ -381,7 +393,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       var q = lastQuery = input.value.trim();
       if (q.length < 2) { run++; return put(box, note('Nima koʻramiz?', 'Nomini yozing. Imlosida xato boʻlsa ham topiladi.')); }
       load(box, 'search?q=' + encodeURIComponent(q), function (d) {
-        put(box, d.items.length ? h('div', { class: 'grid' }, d.items.map(plain)) : note('Topilmadi', 'Nomini boshqacha yozib koʻring yoki botga yozib, soʻrov qoldiring.'));
+        put(box, d.items.length ? h('div', { class: 'grid' }, d.items.map(plain)) : note('Topilmadi', 'Nomini boshqacha yozib koʻring yoki soʻrov qoldiring.'), !d.exact && wish(q, d.items.length > 0));
       }, find);
     }
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { if (current === 'search' && input.isConnected) find(); }, 350); });

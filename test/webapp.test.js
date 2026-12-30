@@ -48,7 +48,7 @@ test('mini app: hammaga ochiq, lekin cheklov, yopiq bot va majburiy obuna amal q
     for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'random?type=kino', 'favs', 'extra', 'home?check=1']) {
       const r = await get(p, user); assert.deepEqual([r.status, r.code], [403, code], p);
     }
-    for (const p of ['watch', 'fav', 'mute']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
+    for (const p of ['watch', 'fav', 'mute', 'request']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
     assert.ok(!calls.some((c) => /^send|^copy/.test(c.method)));
     assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
     assert.equal((await get('home', { init: sign(ADMIN) })).status, 200); // adminga tegishli emas
@@ -192,4 +192,22 @@ test('mini app: qoʻshimcha boʻlimi botdagi kabinet va donat bilan bir xil', as
   assert.equal((await get('extra', { init: sign(ADMIN) })).mute, false); // boshqa odamniki oʻzgarmaydi
   assert.equal((await get('mute', { ...me, body: { on: false } })).mute, false);
   assert.equal((await get('mute', { init: sign(4242), body: { on: true } })).status, 409); // botda yoʻq odam
+});
+
+test('mini app: topilmagan nomga soʻrov bot roʻyxatiga tushadi, qoʻshilsa xabar boradi', async () => {
+  const me = { init: sign(USER) }; await add('Naruto');
+  assert.deepEqual([(await get('search?q=naruto', me)).exact, (await get('search?q=narutto', me)).exact, (await get('search?q=yoqkino', me)).items.length], [true, false, 0]);
+  const wish = (q, o = me) => get('request', { ...o, body: { q } });
+  assert.equal((await wish('  Yulduzlar   jangi ')).ok, true);
+  assert.equal((await wish('yulduzlar jangi')).ok, true); // takrori yozilmaydi
+  assert.deepEqual(await db.all('SELECT user_id, text, norm FROM requests'), [{ user_id: USER, text: 'Yulduzlar jangi', norm: 'yulduzlar jangi' }]);
+  for (const bad of ['', ' ', '!!!', null]) assert.equal((await wish(bad)).status, 400);
+  assert.equal((await wish('Kino', { init: sign(4242) })).status, 409); // botda yoʻq odamga xabar yuborib boʻlmaydi
+  const { answerRequests } = await import('../src/bot/lib/notify.js');
+  await add('Yulduzlar jangi'); calls.length = 0; await answerRequests();
+  assert.ok(calls.some((c) => c.params.chat_id === USER && /Soʻraganingiz qoʻshildi/.test(c.params.text)));
+  assert.equal((await db.get('SELECT count(*) AS n FROM requests')).n, 0);
+  for (let i = 0; i < 20; i++) assert.equal((await wish(`Film nomi ${i}`)).ok, true);
+  assert.equal((await wish('Yana bitta')).status, 429);
+  assert.equal((await wish('Film nomi 3')).ok, true);
 });

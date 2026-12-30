@@ -51,6 +51,7 @@ const initData = (id) => { const p = { auth_date: String(Math.floor(Date.now() /
 const mini = (path, id, body) => fetch(`http://localhost:8787/app/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': id ? initData(id) : '' }, body: body && JSON.stringify(body) });
 check((await fetch('http://localhost:8787/app')).status === 200 && (await mini('home')).status === 401 && (await mini('home', USER)).status === 200, 'mini app: imzosiz yopiq, odamlarga ochiq');
 for (const p of ['home', 'list?type=kino', 'search?q=tungi', 'title?id=1', 'random?type=kino', 'favs', 'extra']) check((await mini(p, OWNER)).status === 200, `mini app: ${p}`);
+check((await mini('request', USER, { q: 'Mini soʻrov' })).ok, 'mini app: soʻrov');
 const vids = () => calls().filter((c) => c.method === 'sendVideo' && c.p.chat_id === OWNER).length; const v0 = vids();
 check((await mini('watch', OWNER, { id: 1 })).ok && vids() === v0 + 1, 'mini app: video botga keldi');
 
