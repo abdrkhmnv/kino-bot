@@ -405,7 +405,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
   }
   function showFavs() {
     load(view, 'favs', function (d) {
-      put(view, hasBack ? null : h('div', { class: 'x', style: 'height:auto;margin:0 -10px' }, h('button', { onclick: close }, '← Orqaga')), h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'grid' }, d.items.map(plain))
+      put(view, h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'grid' }, d.items.map(plain))
         : note('Hali hech narsa saqlanmagan', 'Kino sahifasidagi “Saqlash” tugmasini bosing, shu yerda turadi.'));
     }, showFavs);
   }
@@ -452,7 +452,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       put(view, h('h2', {}, 'Qoʻshimcha'),
         h('section', { class: 'me', 'aria-label': 'Kabinet' }, h('b', {}, d.name || 'Kabinet'), h('span', {}, 'ID: ' + d.id + (d.since ? ', botda ' + d.since + ' dan beri' : '')),
           h('div', { class: 'nums' }, num(d.seen, 'koʻrilgan'), num(d.fav, 'saqlangan'), num(d.rated, 'baholangan'), num(d.invited, 'taklif qilingan'))),
-        h('div', { class: 'menu' }, item('🔖', 'Saqlanganlar', function () { go('favs'); }), d.donat && item('💳', 'Donat qilish', function () { donate(d.donat); }), item('👥', 'Doʻstlarni taklif qilish', function () { invite(d); }),
+        h('div', { class: 'menu' }, d.donat && item('💳', 'Donat qilish', function () { donate(d.donat); }), item('👥', 'Doʻstlarni taklif qilish', function () { invite(d); }),
           bell, item('🛟', 'Yordam', function () { page('Yordam', h('p', {}, d.help)); })));
     }, showExtra);
   }
@@ -460,29 +460,26 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     ['home', 'Asosiy', showHome, ['M3 11 12 4l9 7v9h-6v-6H9v6H3Z']],
     ['list', 'Katalog', showList, ['M4 4h6v7H4ZM14 4h6v7h-6ZM4 15h6v5H4ZM14 15h6v5h-6Z']],
     ['search', 'Qidiruv', showSearch, ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z', 'm16.5 16.5 4 4']],
+    ['favs', 'Saqlangan', showFavs, ['M6 4h12v16l-6-4.5L6 20Z']],
     ['extra', 'Qoʻshimcha', showExtra, ['M4 7h16', 'M4 12h16', 'M4 17h16']]
   ];
   function go(name) {
     toastBox.hidden = true;
     current = name;
-    // Saqlanganlar Qoʻshimcha ichida: menyuda oʻsha tugma yonib turadi, orqaga ham oʻsha yerga qaytadi
-    var tab = name === 'favs' ? 'extra' : name;
-    if (hasBack) tg.BackButton[name === 'favs' ? 'show' : 'hide']();
     put(tabs, TABS.map(function (t) {
-      return h('button', { 'aria-current': t[0] === tab ? 'page' : null, onclick: function () { go(t[0]); } }, svg('0 0 24 24', t[3]), t[1]);
+      return h('button', { 'aria-current': t[0] === name ? 'page' : null, onclick: function () { go(t[0]); } }, svg('0 0 24 24', t[3]), t[1]);
     }));
     tabs.hidden = false;
-    if (winter) winter.nav(tab);
+    if (winter) winter.nav(name);
     window.scrollTo(0, 0);
-    if (name === 'favs') showFavs(); else TABS.filter(function (t) { return t[0] === name; })[0][2]();
+    TABS.filter(function (t) { return t[0] === name; })[0][2]();
   }
 
   // ---------- Kino kartasi ----------
   var favChanged = false, from = null;
   function close() {
-    if (sheet.hidden) { if (current === 'favs') go('extra'); return; }
     opened++; sheet.hidden = true; put(sheet); document.body.style.overflow = '';
-    if (hasBack && current !== 'favs') tg.BackButton.hide();
+    if (hasBack) tg.BackButton.hide();
     if (favChanged && current === 'favs') showFavs();
     favChanged = false;
     if (from && from.isConnected) from.focus({ preventScroll: true });
