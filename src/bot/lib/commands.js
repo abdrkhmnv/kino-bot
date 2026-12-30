@@ -14,7 +14,7 @@ export async function setAdminMenu(id, on = true) {
 
 // Xabar maydoni yonidagi koʻk tugma hammaga mini app’ni ochadi. Buyruqlar “/” yozilganda chiqadi
 export async function setAppButton(origin) {
-  if (origin.startsWith('https://')) await api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Mini app', web_app: { url: `${origin}/app` } } });
+  if (origin.startsWith('https://')) await api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Mini ilova', web_app: { url: `${origin}/app` } } });
 }
 
 export async function setMenus() {

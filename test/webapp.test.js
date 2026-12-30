@@ -174,7 +174,7 @@ test('mini app: xabar maydoni yonidagi tugma hammaga mini app ochadi', async () 
   await setAppButton('http://localhost:8787');
   assert.equal(calls.length, 0); // Telegram faqat https ni qabul qiladi
   await setAppButton('https://bot.test');
-  assert.deepEqual(calls.map((c) => [c.method, c.params]), [['setChatMenuButton', { menu_button: { type: 'web_app', text: 'Mini app', web_app: { url: 'https://bot.test/app' } } }]]);
+  assert.deepEqual(calls.map((c) => [c.method, c.params]), [['setChatMenuButton', { menu_button: { type: 'web_app', text: 'Mini ilova', web_app: { url: 'https://bot.test/app' } } }]]);
 });
 
 test('mini app: qoʻshimcha boʻlimi botdagi kabinet va donat bilan bir xil', async () => {

@@ -104,7 +104,6 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
 .page .btn { margin-top: 12px; }
 .gate { display: grid; gap: 10px; margin-top: -28px; }
 .gate .btn { margin-top: 8px; }
-.beta { margin-top: 28px; text-align: center; font-size: 13px; color: var(--dim); }
 .lost { margin-top: 32px; padding: 20px 16px; border-radius: 18px; background: var(--card); text-align: center; }
 .lost p { color: var(--dim); overflow-wrap: anywhere; }
 .lost b { overflow-wrap: anywhere; display: block; margin-bottom: 14px; font-size: 17px; text-wrap: balance; }
@@ -335,7 +334,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
       sections = d.sections;
       put(view, slider(d.fresh), resume(d.last), h('div', { class: 'secs' }, d.sections.map(function (s) {
         return h('button', { class: 'sec', onclick: function () { cat = { type: s.key, genre: '' }; go('list'); } }, h('b', {}, s.name), h('span', {}, s.n === null ? 'Tez orada' : s.n + ' ta'));
-      })), row('Hafta topi', d.top), h('p', { class: 'beta' }, 'Mini app sinov versiyasida'));
+      })), row('Hafta topi', d.top));
     }, showHome);
   }
   // Boʻlim pastida: tasodifiy media kartasi ochiladi
@@ -655,7 +654,7 @@ h1, h2 { line-height: 1.2; text-wrap: balance; }
     if (hasBack) { tg.setHeaderColor('#070d2b'); tg.setBackgroundColor('#070d2b'); tg.BackButton.onClick(close); }
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) close(); });
-  if (!initData) fail(view, { code: 'auth', message: 'Mini app faqat Telegram ichida, botdagi tugma orqali ishlaydi.' });
+  if (!initData) fail(view, { code: 'auth', message: 'Mini ilova faqat Telegram ichida, botdagi tugma orqali ishlaydi.' });
   else go('home');
 }());
 </script>

@@ -14,7 +14,7 @@ import { checkInitData, imageSign } from './auth.js';
 import { PAGE } from './page.js';
 
 // Mini app: /app sahifa, /app/api/* maʼlumot, /app/img/* afishalar.
-// Hammaga ochiq (sinov versiyasi). Botdagi tartib shu yerda ham amal qiladi: cheklov, yopiq bot, majburiy obuna. Adminlarga tegishli emas.
+// Hammaga ochiq. Botdagi tartib shu yerda ham amal qiladi: cheklov, yopiq bot, majburiy obuna. Adminlarga tegishli emas.
 // Yoʻl ochiq boʻlsa null, aks holda rad javobi. fresh: “Tekshirish” bosildi, obuna keshsiz tekshiriladi
 async function refuse(userId, fresh) {
   if (await isAdmin(userId)) return null;
@@ -22,7 +22,7 @@ async function refuse(userId, fresh) {
   if (banned(ban)) return { error: banText(ban), code: 'ban' };
   if (await isClosed()) return { error: CLOSED_ALERT, code: 'closed' };
   const missing = await missingChannels(userId, fresh);
-  return missing.length ? { error: 'Mini app’dan foydalanish uchun quyidagilarni bajaring, keyin “Tekshirish” ni bosing.', code: 'gate', links: missing.map((c) => ({ title: c.title, url: c.url, kind: c.kind })) } : null;
+  return missing.length ? { error: 'Mini ilovadan foydalanish uchun quyidagilarni bajaring, keyin “Tekshirish” ni bosing.', code: 'gate', links: missing.map((c) => ({ title: c.title, url: c.url, kind: c.kind })) } : null;
 }
 
 const PER_PAGE = 24;
@@ -165,7 +165,7 @@ async function image(path, token) {
 
 async function route(request, url, token) {
   const user = await checkInitData(request.headers.get('x-init-data'), token);
-  if (!user) return json({ error: 'Mini app’ni botdagi tugmadan qayta oching.', code: 'auth' }, 401);
+  if (!user) return json({ error: 'Mini ilovani botdagi tugmadan qayta oching.', code: 'auth' }, 401);
   const no = await refuse(user.id, url.searchParams.get('check') === '1');
   if (no) return json(no, 403);
 

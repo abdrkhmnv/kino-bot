@@ -60,7 +60,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 - Hafta topi, saqlanganlar, ulashish havolasi
 - Topilmagan nomga soʻrov qoldirish
 
-## Mini app (sinovda)
+## Mini app
 
 Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media kartasi, saqlanganlar. **Koʻrish** yoki qism raqami bosilsa, video botga keladi.
 
@@ -70,7 +70,7 @@ Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media ka
 - Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
 - Qidiruvda topilmasa, **soʻrov qoldirish** tugmasi chiqadi: soʻrov botdagi roʻyxatga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi. Bitta odamdan kuniga 20 tagacha.
 - **Qoʻshimcha** boʻlimi: kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.
-- **Hammaga ochiq**, tugmasi /start da va xabar maydoni yonida (“Mini app”, har yuklashda oʻrnatiladi). Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
+- **Hammaga ochiq**, tugmasi /start da (“Mini ilova sifatida ochish”) va xabar maydoni yonida (“Mini ilova”, har yuklashda oʻrnatiladi). Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
 - Alohida sozlash shart emas: manzili `…workers.dev/app`, kod yuklanganda oʻzi ishlaydi.
 - Har bir afisha alohida soʻrov (brauzerda 7 kun saqlanadi) va bepul rejadagi kunlik 100 000 soʻrovga kiradi.
 
