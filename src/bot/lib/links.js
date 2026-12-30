@@ -8,7 +8,7 @@ export const saveOrigin = (origin) => kv.set('origin', origin);
 // Mini app tugmasi. Telegram faqat https manzilni qabul qiladi.
 export async function appRow() {
   const origin = await kv.get('origin');
-  return origin?.startsWith('https://') ? [{ t: '📱 Mini ilova sifatida ochish', app: `${origin}/app` }] : [];
+  return origin?.startsWith('https://') ? [{ t: '📱 Mini ilova', app: `${origin}/app` }] : [];
 }
 
 async function sign(id, userId) {
