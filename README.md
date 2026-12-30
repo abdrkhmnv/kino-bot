@@ -69,7 +69,7 @@ Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media ka
 - **Qishki bezak:** dekabr–fevralda qor yogʻadi, pastki menyuda toʻplanadi, tepada chiroqlar osiladi. Martdan oʻzi yoʻqoladi (`src/webapp/page.js` → `startWinter`).
 - Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
 - Qidiruvda topilmasa, **soʻrov qoldirish** tugmasi chiqadi: soʻrov botdagi roʻyxatga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi. Bitta odamdan kuniga 20 tagacha.
-- **Qoʻshimcha** boʻlimi: kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.
+- **Qoʻshimcha** boʻlimi: saqlanganlar, kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.
 - **Hammaga ochiq**, tugmasi /start da va xabar maydoni yonida (“Mini app”, har yuklashda oʻrnatiladi). Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
 - Alohida sozlash shart emas: manzili `…workers.dev/app`, kod yuklanganda oʻzi ishlaydi.
 - Har bir afisha alohida soʻrov (brauzerda 7 kun saqlanadi) va bepul rejadagi kunlik 100 000 soʻrovga kiradi.
