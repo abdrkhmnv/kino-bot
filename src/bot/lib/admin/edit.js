@@ -100,17 +100,28 @@ export async function saveField(chatId, userId, { id, col }, text, msgId = null)
 export const FIELD_ERR = { imdb: 'Baho 1 dan 10 gacha son boʻlsin. Masalan: <code>8.5</code>', year: 'Yil toʻrt xonali son boʻlsin. Masalan: <code>2024</code>' };
 
 // ---------- Afisha ----------
-// Ikki xil rasm: tik (titles.poster) va keng 16:9 (titles.cover). kind: 't' yoki 'w' tanlangan, null boʻlsa rasm shakliga qarab oʻzi aniqlanadi
-export async function showPoster(chatId, userId, id, msgId, kind = null) {
+// Ikki xil rasm: vertikal (titles.poster) va gorizontal 16:9 (titles.cover). Avval turi tanlanadi, keyin uning tugmalari chiqadi.
+// kind: 't' vertikal, 'w' gorizontal, null: hali tanlanmagan (rasm tashlansa, shakliga qarab aniqlanadi). fresh: yangi rasm kutilmoqda
+export async function showPoster(chatId, userId, id, msgId, kind = null, fresh = false) {
   const t = await getTitle(id);
   if (!t) return null;
   if (kind !== 'w' && kind !== 't') kind = null;
   await setSession(userId, 'poster', { id, kind });
-  if (kind) return paint(chatId, msgId, `${kind === 'w' ? '🎞' : '🖼'} <b>${esc(t.name)}</b>\n\nYangi <b>${kind === 'w' ? 'keng (16:9)' : 'tik'}</b> rasmni yuboring.`, [[{ t: '⬅️ Orqaga', d: `a:mp:${id}` }], CANCEL]);
   const has = (v) => (v ? 'bor ✅' : 'yoʻq');
-  const row = (k, label, v) => [{ t: `${label}: ${v ? 'almashtirish' : 'qoʻshish'}`, d: `a:mp:${id}:${k}` }, ...(v ? [{ t: '👁 Koʻrish', d: `a:psv:${id}:${k}` }, { t: '🗑', d: `a:psx:${id}:${k}` }] : [])];
-  return paint(chatId, msgId, `<b>${esc(t.name)}</b>: afishalar\n\n🖼 <b>Tik:</b> ${has(t.poster)}\nKanal posti${t.multi ? ', serial kartasi' : ''} va mini app’da chiqadi.\n\n🎞 <b>Keng (16:9):</b> ${has(t.cover)}\n${t.multi ? 'Oʻz muqovasi yoʻq qismlarda' : 'Videoning'} muqovasi boʻlib chiqadi.\n\nQaysi birini almashtiramiz? Rasmni shu yerga tashlasangiz ham boʻladi, shakliga qarab oʻzi joyiga qoʻyiladi.`, [
-    row('t', '🖼 Tik', t.poster), row('w', '🎞 Keng', t.cover), CANCEL,
+  const name = `🖼 <b>${esc(t.name)}</b>`;
+  if (!kind) {
+    return paint(chatId, msgId, `${name}: afisha\n\nVertikal: ${has(t.poster)}\nGorizontal: ${has(t.cover)}\n\nQaysi biri?`, [
+      [{ t: 'Vertikal (9:16)', d: `a:mp:${id}:t` }, { t: 'Gorizontal (16:9)', d: `a:mp:${id}:w` }], [{ t: '⬅️ Orqaga', d: `a:m:${id}` }],
+    ]);
+  }
+  const label = kind === 'w' ? 'Gorizontal (16:9)' : 'Vertikal (9:16)';
+  const pic = kind === 'w' ? t.cover : t.poster;
+  if (fresh) return paint(chatId, msgId, `${name}\n\n<b>${label}</b> rasmni yuboring.`, [[{ t: '⬅️ Orqaga', d: `a:mp:${id}:${kind}` }]]);
+  const where = kind === 't' ? `Kanal posti${t.multi ? ', serial kartasi' : ''} va mini app’da chiqadi.` : `${t.multi ? 'Oʻz muqovasi yoʻq qismlarda' : 'Videoning'} muqovasi boʻlib chiqadi.`;
+  return paint(chatId, msgId, `${name}\n\n<b>${label}:</b> ${has(pic)}\n${where}`, [
+    [{ t: pic ? '🔄 Almashtirish' : '➕ Qoʻshish', d: `a:mp:${id}:${kind}:n` }],
+    pic ? [{ t: '👁 Koʻrish', d: `a:psv:${id}:${kind}` }, { t: '🗑 Olib tashlash', d: `a:psx:${id}:${kind}` }] : [],
+    [{ t: '⬅️ Orqaga', d: `a:mp:${id}` }],
   ]);
 }
 
