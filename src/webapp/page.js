@@ -85,7 +85,16 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .door .poster:nth-of-type(2) { transform: translateX(42px) rotate(11deg); top: 98px; }
 .door .poster i { font-size: 0; }
 .door .tv { position: absolute; right: 14px; bottom: -12px; width: 92px; }
-@media (max-width: 350px) { .door b { font-size: 15px; } .say strong { font-size: 22px; } }
+@media (max-width: 350px) { .swap { gap: 2px; } .swap button { padding: 0 12px; font-size: 14px; } .door b { font-size: 15px; } .say strong { font-size: 22px; } }
+
+/* Oxirgi koʻrilganlar: kino tasmasi */
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 34px 0 10px; }
+.view .head h3 { margin: 0 0 8px; }
+.head button { flex: none; min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 700; color: var(--hi); }
+.strip { display: flex; gap: 8px; margin: 0 calc(-1 * var(--pad)); padding: 22px var(--pad); overflow-x: auto; scrollbar-width: none; background-color: #0a1020; background-image: radial-gradient(circle 4px, var(--bg) 96%, transparent), radial-gradient(circle 4px, var(--bg) 96%, transparent); background-size: 20px 22px; background-repeat: repeat-x; background-position: 0 0, 0 100%; }
+.strip::-webkit-scrollbar { display: none; }
+.strip button { flex: 0 0 92px; }
+.strip .poster { border-radius: 10px; }
 
 /* Tasodif */
 .luck { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 32px; padding: 20px; border-radius: 28px; background: var(--hi); color: var(--ink); }
@@ -223,6 +232,17 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .page .copy span { color: var(--hi); font-size: 15px; font-weight: 700; }
 .page .btn { margin-top: 14px; }
 
+/* Baholash */
+.vote { display: flex; align-items: center; gap: 18px; margin-top: 30px; padding: 18px; border-radius: 28px; background: var(--veil); }
+.vote > .tv { --tv: var(--hi); flex: 0 0 66px; }
+.vote > div { flex: 1; }
+.vote b { display: block; font-size: 17px; }
+.vote small { font-size: 14px; color: var(--dim); }
+.stars { display: flex; margin: 2px 0 2px -7px; }
+.stars button { display: grid; place-items: center; flex: 0 1 44px; height: 46px; color: var(--hi); }
+.stars .ic { width: 30px; height: 30px; stroke-width: 1.7; }
+.stars .on .ic { fill: currentColor; }
+
 /* Tasodifiy tanlov */
 .spin { min-height: 100%; display: flex; flex-direction: column; justify-content: center; max-width: 480px; margin: 0 auto; padding: 24px var(--pad) calc(28px + var(--bottom)); text-align: center; }
 .spin .tv { --tv: var(--hi); width: min(62vw, 31vh, 250px); margin: 0 auto 22px; }
@@ -278,6 +298,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   var ICON = {
     play: 'M7 4.5v15l12.5-7.5Z', save: 'M6 4h12v16l-6-4.5L6 20Z', back: 'M15 5l-7 7 7 7', gift: 'M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.6C20 15.400 12 20 12 20Z',
     people: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.300M18 14.500c2.200.8 3.500 2.700 3.500 5.500',
+    share: 'M12 15V4M7.5 8 12 3.500 16.500 8M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7.500V12l3 2.500', star: 'M12 3.200l2.700 5.600 6.100.800-4.500 4.200 1.100 6.100L12 16.900l-5.400 3 1.100-6.100-4.500-4.200 6.100-.800Z',
     bell: 'M6 16V10.500a6 6 0 0 1 12 0V16l2 2H4ZM10 21h4', help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.500 9.500A2.500 2.500 0 1 1 12 12.200V13.500M12 16.800v.1'
   };
   function icon(d) {
@@ -392,10 +413,12 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
     if (t.img) known[t.id] = t;
     return h('span', { class: 'poster' }, h('i', {}, t.name), t.img && pic(t.img), !bare && hot(t), !bare && imdb(t));
   }
-  function tile(t) {
+  // back: kino sahifasi yopilganda qaytiladigan roʻyxat (boʻlmasa pastdagi sahifa)
+  function tile(t, back) {
     var p = poster(t);
-    return h('button', { class: 'tile', onclick: function () { open(t, p); } }, p, h('b', {}, t.name), h('small', {}, about(t)));
+    return h('button', { class: 'tile', onclick: function () { open(t, p); backTo = typeof back === 'function' ? back : null; } }, p, h('b', {}, t.name), h('small', {}, about(t)));
   }
+  function plain(t) { return tile(t); }
   function luck(type) {
     return h('button', { class: 'luck', onclick: function () { spin(type); } }, robot('joy'), h('span', {}, h('b', {}, 'Nima koʻrishni bilmayapsizmi?'), h('small', {}, LOST[type] || 'Tasodifiy tanlab beraman')));
   }
@@ -470,6 +493,21 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
     var p = poster(t, true);
     return h('button', { class: 'cont', onclick: function () { open(t, p); } }, p, h('span', {}, h('small', {}, 'Davom ettirish'), h('b', {}, t.name), h('small', {}, t.season + '-fasl, ' + t.number + '-qism')), h('span', { class: 'ball', style: 'flex:none' }, icon(ICON.play)));
   }
+  // Oxirgi koʻrilganlar: kino tasmasi
+  function past(items) {
+    return items.length > 0 && [h('div', { class: 'head' }, h('h3', {}, 'Oxirgi koʻrilganlar'), items.length > 3 && h('button', { onclick: showSeen }, 'Hammasi')),
+      h('div', { class: 'strip' }, items.map(function (t) { var p = poster(t, true); return h('button', { 'aria-label': t.name, onclick: function () { open(t, p); } }, p); }))];
+  }
+  function showSeen() {
+    var box = h('div', {}), me;
+    page('Oxirgi koʻrilganlar', box);
+    me = opened;
+    put(box, h('div', { class: 'wait' }, robot()));
+    call('seen').then(function (d) {
+      if (me !== opened) return;
+      put(box, d.items.length ? h('div', { class: 'shelf' }, d.items.map(function (t) { return tile(t, showSeen); })) : note('Hali hech narsa koʻrilmagan', 'Koʻrgan kino va seriallaringiz shu yerda turadi.'));
+    }).catch(function (e) { if (me === opened) fail(box, e, showSeen); });
+  }
   var ONE = { kino: 'Kino', serial: 'Serial', mult: 'Multfilm', anime: 'Anime' };
   function door(s, pool) {
     var in3 = pool.filter(function (t) { return t.type === ONE[s.key] && t.img; }).slice(0, 3), c = HUES[s.key] || BLUE;
@@ -487,8 +525,8 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function showHome() {
     load(view, 'home', function (d) {
       sections = d.sections;
-      var seen = {}, pool = d.fresh.concat(d.top).filter(function (t) { return !seen[t.id] && (seen[t.id] = true); });
-      put(view, stage({ 'Yangi': d.fresh, 'Hafta topi': d.top }), resume(d.last), luck(''),
+      var seen = {}, pool = d.fresh.concat(d.top, d.you).filter(function (t) { return !seen[t.id] && (seen[t.id] = true); });
+      put(view, stage({ 'Yangi': d.fresh, 'Sizga mos': d.you, 'Hafta topi': d.top }), resume(d.last), luck(''), past(d.seen),
         h('h3', {}, 'Boʻlimlar'), h('div', { class: 'doors' }, d.sections.map(function (s) { return door(s, pool); })));
       window.dispatchEvent(new Event('resize'));
     }, showHome);
@@ -507,12 +545,12 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
     load(box, url, function (d) {
       if (d.soon) return put(box, note('Tez orada qoʻshiladi', 'Bu boʻlim ustida ishlayapmiz.'));
       if (!d.total) return put(box, note('Hozircha boʻsh', 'Bu boʻlimga hali media qoʻshilmagan.'));
-      var wall = h('div', { class: 'wall' }, d.items.map(tile)), page = 1, me = run;
+      var wall = h('div', { class: 'wall' }, d.items.map(plain)), page = 1, me = run;
       var more = h('button', { class: 'btn alt', style: 'margin-top:24px', hidden: !d.more, onclick: function () {
         more.disabled = true;
         call(url + '&page=' + (page + 1)).then(function (x) {
           if (me !== run) return;
-          page++; add(wall, x.items.map(tile)); more.hidden = !x.more;
+          page++; add(wall, x.items.map(plain)); more.hidden = !x.more;
         }).catch(oops).then(function () { more.disabled = false; });
       } }, 'Yana koʻrsatish');
       put(box, d.genres.length > 1 && h('div', { class: 'chips' }, [{ key: '', name: 'Hamma janrlar' }].concat(d.genres).map(function (g) {
@@ -550,7 +588,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
       if (q.length < 2) { run++; return put(box, h('div', { class: 'note', style: 'padding-top:0' }, 'Imlosida xato boʻlsa ham topaman.'), luck('')); }
       load(box, 'search?q=' + encodeURIComponent(q), function (d) {
         mood(d.items.length ? 'joy' : 'sad');
-        put(box, d.items.length ? h('div', { class: 'wall' }, d.items.map(tile)) : h('div', { class: 'note', style: 'padding-top:0' }, h('b', {}, 'Topilmadi'), 'Nomini boshqacha yozib koʻring yoki soʻrov qoldiring.'), !d.exact && wish(q, d.items.length > 0));
+        put(box, d.items.length ? h('div', { class: 'wall' }, d.items.map(plain)) : h('div', { class: 'note', style: 'padding-top:0' }, h('b', {}, 'Topilmadi'), 'Nomini boshqacha yozib koʻring yoki soʻrov qoldiring.'), !d.exact && wish(q, d.items.length > 0));
       }, find);
     }
     input.addEventListener('input', function () { follow(); clearTimeout(timer); timer = setTimeout(function () { if (current === 'search' && input.isConnected) find(); }, 350); });
@@ -563,7 +601,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function showFavs() {
     paint(root, BLUE);
     load(view, 'favs', function (d) {
-      put(view, h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'shelf' }, d.items.map(tile))
+      put(view, h('h2', {}, 'Saqlanganlar'), d.items.length ? h('div', { class: 'shelf' }, d.items.map(plain))
         : note('Javon hali boʻsh', 'Kino sahifasidagi belgi tugmasini bosing, shu yerda turadi.'));
       if (d.items.length) tint(d.items[0].img, function (c) { if (current === 'favs' && sheet.hidden) paint(root, c); });
     }, showFavs);
@@ -583,7 +621,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function page(title) {
     var kids = [].slice.call(arguments, 1);
     opened++;
-    from = document.activeElement;
+    if (sheet.hidden) from = document.activeElement;
     sheet.setAttribute('aria-label', title);
     paint(sheet, BLUE);
     put(sheet, closer(), h('div', { class: 'page', style: hasBack ? null : 'padding-top:76px' }, h('h1', {}, title), kids));
@@ -613,7 +651,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
       put(view, h('h2', {}, 'Qoʻshimcha'),
         h('section', { class: 'pass', 'aria-label': 'Kabinet' }, h('div', { class: 'who' }, h('b', {}, d.name || 'Kabinet'), h('span', {}, 'ID: ' + d.id + (d.since ? ', botda ' + d.since + ' dan beri' : ''))), h('div', { class: 'tear' }),
           h('div', { class: 'nums' }, num(d.seen, 'koʻrilgan'), num(d.fav, 'saqlangan'), num(d.rated, 'baholangan'), num(d.invited, 'taklif qilingan'))),
-        h('div', { class: 'menu' }, d.donat && item('gift', 'Donat qilish', function () { donate(d.donat); }), item('people', 'Doʻstlarni taklif qilish', function () { invite(d); }),
+        h('div', { class: 'menu' }, d.donat && item('gift', 'Donat qilish', function () { donate(d.donat); }), item('clock', 'Oxirgi koʻrilganlar', showSeen), item('people', 'Doʻstlarni taklif qilish', function () { invite(d); }),
           bell, item('help', 'Yordam', function () { page('Yordam', h('p', {}, d.help)); })));
     }, showExtra);
   }
@@ -638,9 +676,10 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   }
 
   // ---------- Kino sahifasi ----------
-  var favChanged = false, from = null;
+  var favChanged = false, from = null, backTo = null;
   function closer() { return hasBack ? null : h('div', { class: 'x' }, h('button', { 'aria-label': 'Orqaga', onclick: close }, icon(ICON.back))); }
   function close() {
+    if (backTo) { var again = backTo; backTo = null; return again(); }
     opened++; sheet.hidden = true; put(sheet); document.body.style.overflow = '';
     if (hasBack) { tg.BackButton.hide(); try { tg.setHeaderColor(root.style.getPropertyValue('--bg')); } catch (_) { /* eski Telegram */ } }
     if (favChanged && current === 'favs') showFavs();
@@ -650,6 +689,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function lift() { sheet.hidden = false; sheet.scrollTop = 0; document.body.style.overflow = 'hidden'; if (hasBack) tg.BackButton.show(); }
   // Poster roʻyxatdan sahifa tepasiga oʻsib chiqadi, qolgan maʼlumot yuklanguncha nomi va rasmi koʻrinib turadi
   function open(t, source) {
+    backTo = null;
     var me = ++opened, rest = h('div', { class: 'wait', style: 'height:24vh', role: 'status', 'aria-label': 'Yuklanmoqda' }, robot());
     if (sheet.hidden) from = document.activeElement;
     var face = poster(t), body = h('div', { class: 'body' });
@@ -688,6 +728,22 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
     } }, icon(ICON.save));
     function paintFav() { fav.setAttribute('aria-label', 'Saqlash'); fav.setAttribute('aria-pressed', String(t.fav)); }
     paintFav();
+    var send = h('button', { class: 'round', 'aria-label': 'Doʻstga ulashish', onclick: function () { visit(t.share); } }, icon(ICON.share));
+    // Baholash: televizor yuzi bahoga qarab oʻzgaradi
+    var vote = h('section', { class: 'vote', 'aria-label': 'Baholash' });
+    function paintVote() {
+      var busy = false;
+      put(vote, robot(t.mine >= 4 ? 'joy' : t.mine && t.mine < 3 ? 'sad' : ''), h('div', {}, h('b', {}, t.mine ? 'Sizning bahoingiz: ' + t.mine : 'Sizga yoqdimi?'),
+        h('div', { class: 'stars' }, [1, 2, 3, 4, 5].map(function (n) {
+          return h('button', { class: n <= t.mine ? 'on' : null, 'aria-label': n + ' baho', 'aria-pressed': String(n === t.mine), onclick: function () {
+            if (busy) return;
+            busy = true;
+            call('rate', { id: t.id, stars: n }).then(function (d) { t.mine = d.mine; t.rate = d.rate; paintVote(); var b = vote.querySelectorAll('.stars button')[n - 1]; if (b) b.focus({ preventScroll: true }); if (hasBack && tg.HapticFeedback) tg.HapticFeedback.selectionChanged(); })
+              .catch(function (e) { busy = false; oops(e); });
+          } }, icon(ICON.star));
+        })), h('small', {}, t.rate.n ? 'Oʻrtacha ' + t.rate.a.toFixed(1) + ', ' + t.rate.n + ' kishi baholagan' : 'Birinchi boʻlib baholang')));
+    }
+    paintVote();
     function starter(text, what) { var b = h('button', { class: 'btn', onclick: function () { watch(b, what); } }, icon(ICON.play), h('span', {}, text)); b.firstChild.style.fill = 'currentColor'; return b; }
     var play = null, eps = null, season = t.seasons[0];
     if (!t.multi) play = starter('Koʻrish', { id: t.id });
@@ -707,9 +763,9 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
       })));
     }
     var facts = [['Davlati', t.country], ['Tarjima', t.lang], ['Sifati', t.quality], ['Janri', t.genres.join(', ')]].filter(function (f) { return f[1]; });
-    put(body, h('h1', {}, t.name), h('p', {}, about(t)), h('div', { class: 'acts' }, play, fav),
+    put(body, h('h1', {}, t.name), h('p', {}, about(t)), h('div', { class: 'acts' }, play, fav, send),
       t.multi && !t.seasons.length && h('p', { class: 'descr' }, 'Qismlari hali yuklanmagan.'),
-      eps, t.descr && h('p', { class: 'descr' }, t.descr),
+      eps, vote, t.descr && h('p', { class: 'descr' }, t.descr),
       facts.length > 0 && h('dl', { class: 'facts' }, facts.map(function (f) { return [h('dt', {}, f[0]), h('dd', {}, f[1])]; })));
   }
 

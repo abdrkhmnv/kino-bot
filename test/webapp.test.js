@@ -48,7 +48,7 @@ test('mini app: hammaga ochiq, lekin cheklov, yopiq bot va majburiy obuna amal q
     for (const p of ['home', 'list?type=kino', 'search?q=reys', `title?id=${id}`, 'random?type=kino', 'favs', 'extra', 'home?check=1']) {
       const r = await get(p, user); assert.deepEqual([r.status, r.code], [403, code], p);
     }
-    for (const p of ['watch', 'fav', 'mute', 'request']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
+    for (const p of ['watch', 'fav', 'mute', 'request', 'rate']) assert.equal((await get(p, { ...user, body: { id } })).code, code, p);
     assert.ok(!calls.some((c) => /^send|^copy/.test(c.method)));
     assert.equal((await db.get('SELECT count(*) AS n FROM favorites')).n, 0);
     assert.equal((await get('home', { init: sign(ADMIN) })).status, 200); // adminga tegishli emas
@@ -239,4 +239,43 @@ test('mini app: hafta topidagi medialarda ham keng rasm manzili bor', async () =
   assert.deepEqual(h.top.map((t) => [t.name, !!t.wide]), [['Reys', true], ['Odisseya', false]]);
   world.files.set('W-Reys', new Uint8Array([1]));
   assert.equal((await ask(h.top[0].wide, { init: '' })).status, 200);
+});
+
+test('mini app: baholash botdagi bilan bitta bazaga yoziladi, ulashish havolasi odamniki', async () => {
+  const id = await add('Reys'); const me = { init: sign(USER) };
+  let t = await get(`title?id=${id}`, me);
+  assert.deepEqual([t.mine, t.rate.n], [0, 0]);
+  assert.match(decodeURIComponent(t.share), new RegExp(`^https://t\\.me/share/url\\?url=https://t\\.me/\\w+\\?start=\\w+r${USER.toString(36)}&text=Reys$`));
+  assert.deepEqual(await get('rate', { ...me, body: { id, stars: 4 } }), { status: 200, mine: 4, rate: { a: 4, n: 1 } });
+  assert.deepEqual((await get('rate', { ...me, body: { id, stars: 2 } })).rate, { a: 2, n: 1 }); // qayta baholasa, almashadi
+  assert.equal((await get('rate', { body: { id, stars: 5 } })).rate.a, 3.5);
+  t = await get(`title?id=${id}`, me);
+  assert.deepEqual([t.mine, t.rate], [2, { a: 3.5, n: 2 }]);
+  for (const stars of [0, 6, 2.5, '5', null]) assert.equal((await get('rate', { ...me, body: { id, stars } })).status, 400);
+  assert.equal((await get('rate', { ...me, body: { id: 9999, stars: 5 } })).status, 404);
+  assert.equal((await get('rate', { ...me, body: { id: await add('Yashirin', { pending: 1 }), stars: 5 } })).status, 404);
+  assert.equal((await db.get('SELECT count(*) AS n FROM ratings')).n, 2);
+});
+
+const look = (u, t, at = now()) => db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u, ':t': t, ':n': at });
+test('mini app: oxirgi koʻrilganlar faqat odamning oʻziniki, yangisi birinchi, takrorsiz', async () => {
+  const me = { init: sign(USER) }; const a = await add('A'); const b = await add('B'); const c = await add('C'); const p = await add('P', { pending: 1 });
+  await look(USER, a, now() - 500); await look(USER, b, now() - 400); await look(USER, a, now() - 10); await look(USER, p); await look(ADMIN, c);
+  assert.deepEqual((await get('seen', me)).items.map((t) => t.name), ['A', 'B']);
+  assert.deepEqual((await get('home', me)).seen.map((t) => t.name), ['A', 'B']);
+});
+
+test('mini app: sizga mos odamning didiga qarab tanlaydi, koʻrganini va yoqmaganini taklif qilmaydi', async () => {
+  const me = { init: sign(USER) };
+  const f = []; for (let i = 0; i < 6; i++) f.push(await add(`Fantastika ${i}`, { genre: 'fantastika' }));
+  const d = []; for (let i = 0; i < 6; i++) d.push(await add(`Qoʻrqinch ${i}`, { genre: 'qoʻrqinchli' }));
+  await add('Boʻsh serial', { type: 'serial', multi: 1, genre: 'fantastika' }); await add('Yashirin', { pending: 1, genre: 'fantastika' });
+  assert.deepEqual((await get('home', me)).you, []); // hali didi nomaʼlum
+  await look(USER, f[0]); assert.deepEqual((await get('home', me)).you, []);
+  await look(USER, f[1]); await look(USER, d[0]);
+  await get('rate', { ...me, body: { id: d[0], stars: 1 } }); await get('rate', { ...me, body: { id: f[0], stars: 5 } });
+  const you = (await get('home', me)).you.map((t) => t.name);
+  assert.deepEqual(you.slice(0, 4).sort(), ['Fantastika 2', 'Fantastika 3', 'Fantastika 4', 'Fantastika 5']);
+  assert.ok(!you.some((n) => ['Fantastika 0', 'Fantastika 1', 'Boʻsh serial', 'Yashirin'].includes(n) || n.startsWith('Qoʻrqinch')));
+  assert.deepEqual((await get('home', { init: sign(ADMIN) })).you, []); // boshqa odamga taʼsir qilmaydi
 });

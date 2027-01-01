@@ -252,16 +252,22 @@ async function favButton(userId, titleId) {
 export const favView = async (userId, titleId) => button(await favButton(userId, titleId));
 
 // Havola orqali botga birinchi marta kelgan odam ulashganning takliflariga qoʻshiladi
-async function shareButton(t, userId) {
+export async function shareUrl(t, userId) {
   const link = encodeURIComponent(await deepLink(`${codeOf(t.id)}r${Number(userId).toString(36)}`));
-  return { s: 'ulash', t: 'Ulashish', url: `https://t.me/share/url?url=${link}&text=${encodeURIComponent(t.name)}` };
+  return `https://t.me/share/url?url=${link}&text=${encodeURIComponent(t.name)}`;
 }
-async function rateButton(titleId) {
+const shareButton = async (t, userId) => ({ s: 'ulash', t: 'Ulashish', url: await shareUrl(t, userId) });
+// Oʻrtacha baho (a) va baholaganlar soni (n)
+export async function ratingOf(titleId) {
   let r = await cache.get(`rate:${titleId}`);
   if (!r) {
     r = await db.get('SELECT avg(stars) AS a, count(*) AS n FROM ratings WHERE title_id = :t', { ':t': titleId });
     await cache.set(`rate:${titleId}`, r, { ttl: 21600 });
   }
+  return r;
+}
+async function rateButton(titleId) {
+  const r = await ratingOf(titleId);
   return { s: 'baho', t: r.n ? `Baho: ${r.a.toFixed(1)} (${fmt(r.n)})` : 'Baholash', d: `r:${titleId}` };
 }
 

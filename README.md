@@ -67,6 +67,9 @@ Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media ka
 - **Asosiy sahifa:** tepada 16:9 ekran, pastida posterlar lentasi. Lentada oʻrtaga kelgan media ekranda chiqadi: “Yangi” (soʻnggi 8 ta) yoki “Hafta topi”. Gorizontal afisha boʻlmasa, tik poster xira fonda koʻrinadi.
 - **Rang:** ilova foni va tugmalari tanlangan posterning asosiy rangiga kiradi (`src/webapp/page.js` → `tint`, `paint`).
 - **🔥 Trendda** belgisi: hafta topidagi 10 tasining hammasi va undan tashqari oxirgi 7 kunda eng koʻp odam ochgan yana 10 tagacha media (kamida 2 kishi, katalogning 10 foizidan oshmaydi). Oʻzi yangilanadi: 5 daqiqadan 3 soatgacha. Hafta topida oʻrin raqami yoziladi.
+- **Sizga mos:** odam koʻrgan, saqlagan va baholagan medialarining janr va turiga qarab, hali koʻrmaganlaridan 10 tasi (`src/webapp/api.js` → `forYou`). Kamida 2 ta media koʻrilgach chiqadi, har kuni biroz almashadi.
+- **Oxirgi koʻrilganlar:** asosiy sahifada 10 ta, Qoʻshimcha boʻlimida 60 tagacha.
+- **Baholash va ulashish:** kino sahifasida, botdagi bilan bitta baza va bitta havola (ulashgan odamga taklif hisoblanadi).
 - **Tasodifiy media:** asosiy sahifada, qidiruvda va har bir boʻlim pastida. Televizorda posterlar aylanib, bittasida toʻxtaydi.
 - Qidiruvda topilmasa, **soʻrov qoldirish** tugmasi chiqadi: soʻrov botdagi roʻyxatga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi. Bitta odamdan kuniga 20 tagacha.
 - **Qoʻshimcha** boʻlimi: kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.

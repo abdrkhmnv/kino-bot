@@ -1,10 +1,10 @@
-import { api, db } from 'sdk';
+import { api, cache, db } from 'sdk';
 import { TYPES } from '../bot/lib/config.js';
 import { codeOf, cut, norm, nowSec } from '../bot/lib/util.js';
 import { getSetting, isAdmin } from '../bot/lib/store.js';
 import { deepLink, isGone, loadEmojis } from '../bot/lib/tg.js';
 import { yearOf } from '../bot/lib/meta.js';
-import { genresOf, getTitle, gkey, openEpisode, openTitle, soonSections, toggleFavorite, trending, weekTop } from '../bot/lib/catalog.js';
+import { genresOf, getTitle, gkey, openEpisode, openTitle, rate, ratingOf, shareUrl, soonSections, toggleFavorite, trending, weekTop } from '../bot/lib/catalog.js';
 import { cabinetData, DEFAULT_HELP, PLAYABLE } from '../bot/lib/extra.js';
 import { banned, banOf, banText } from '../bot/lib/guard.js';
 import { CLOSED_ALERT, isClosed } from '../bot/lib/closed.js';
@@ -66,6 +66,46 @@ async function wides(items, token) {
   }));
 }
 
+// Oxirgi koʻrilganlar: har bir media bir marta, eng yangisi birinchi
+async function seen(userId, limit, token) {
+  const rows = await db.all('SELECT title_id AS id FROM views WHERE user_id = :u GROUP BY title_id ORDER BY max(created_at) DESC, max(id) DESC LIMIT :l', { ':u': userId, ':l': limit });
+  return byIds(rows.map((r) => r.id), token);
+}
+
+// Sizga mos: odam koʻrgan (1), saqlagan (2) va baholagan (1 yulduz: -3 … 5 yulduz: 3) medialarining janr va turidan didi chiqariladi,
+// katalogning u hali koʻrmagan qismi shunga qarab saralanadi. Didini bilish uchun kamida 2 ta media kerak, boʻlmasa boʻsh qaytadi
+const STARS = { 1: -3, 2: -1.5, 3: 0.5, 4: 2, 5: 3 };
+async function forYou(userId, token) {
+  const past = await db.all(`SELECT title_id AS id, max(seen) AS seen, max(fav) AS fav, max(stars) AS stars FROM (
+    SELECT * FROM (SELECT title_id, 1 AS seen, 0 AS fav, 0 AS stars, max(created_at) AS at FROM views WHERE user_id = :u GROUP BY title_id ORDER BY at DESC LIMIT 200)
+    UNION ALL SELECT title_id, 0, 1, 0, 0 FROM favorites WHERE user_id = :u UNION ALL SELECT title_id, 0, 0, stars, 0 FROM ratings WHERE user_id = :u) GROUP BY title_id`, { ':u': userId });
+  if (past.length < 2) return [];
+  // Butun katalog har safar oʻqilmasin: qisqa nusxasi hammaga umumiy, 15 daqiqa saqlanadi
+  let all = await cache.get('taste');
+  if (!all) {
+    all = (await db.all(`SELECT t.id, t.type, t.genre, t.imdb FROM titles t WHERE ${PLAYABLE}`)).map((t) => [t.id, t.type, genresOf(t).map(gkey), Number.parseFloat(t.imdb) || 0]);
+    await cache.set('taste', all, { ttl: 900 });
+  }
+  const mine = new Map(past.map((r) => [r.id, r.stars ? STARS[r.stars] : r.fav ? 2 : 1]));
+  const genres = new Map(); const types = new Map(); let liked = 0;
+  for (const [id, type, gs] of all) {
+    const w = mine.get(id);
+    if (!w) continue;
+    if (w > 0) liked++;
+    types.set(type, (types.get(type) || 0) + w);
+    for (const g of gs) genres.set(g, (genres.get(g) || 0) + w / Math.sqrt(gs.length));
+  }
+  if (liked < 2) return [];
+  const top = Math.max(1, ...genres.values()); const most = Math.max(1, ...types.values());
+  const soon = await soonSections();
+  const day = Math.floor((nowSec() + 18000) / 86400); // roʻyxat har kuni biroz almashadi (Toshkent kuni)
+  const rows = all.filter(([id, type]) => !mine.has(id) && !soon[type]).map(([id, type, gs, imdb]) => {
+    const like = gs.reduce((a, g) => a + (genres.get(g) || 0), 0) / Math.sqrt(gs.length || 1) / top + 0.5 * (types.get(type) || 0) / most;
+    return { id, like, k: like + imdb / 25 + (((id * 7919 + day * 104729 + userId) % 1000) / 1000) * 0.25 };
+  }).filter((x) => x.like > 0);
+  return byIds(rows.sort((a, b) => b.k - a.k || b.id - a.id).slice(0, 10).map((x) => x.id), token);
+}
+
 async function home(userId, token) {
   // Faollik statistikasi va bepul limit ogohlantirishi mini app odamlarini ham sanasin (faqat botda bor odam)
   await db.run('UPDATE users SET last_active_at = :now WHERE tg_id = :u AND last_active_at < :now - 600', { ':now': nowSec(), ':u': userId });
@@ -78,6 +118,8 @@ async function home(userId, token) {
     sections: Object.entries(TYPES).map(([key, v]) => ({ key, name: v.many, n: soon[key] ? null : types.find((r) => r.type === key)?.n || 0 })),
     top: await wides(await byIds((await weekTop(10)).map((r) => r.id), token), token),
     fresh: await wides(await tiles(fresh, token), token),
+    you: await wides(await forYou(userId, token), token),
+    seen: await seen(userId, 10, token),
     last: last ? { ...await one(last, token), ep: last.ep, season: last.season, number: last.number } : null,
   };
 }
@@ -110,6 +152,7 @@ async function title(userId, id, token) {
   return {
     ...await one({ ...t, pic: t.poster || t.cover }, token), multi: !!t.multi, descr: t.descr || '', country: t.country || '', lang: t.lang || '', quality: t.quality || '',
     genres: genresOf(t).map(up), seasons, last: eps.some((e) => e.id === last) ? last : null, fav: !!fav, code: codeOf(t.id),
+    mine: (await db.get('SELECT stars FROM ratings WHERE title_id = :t AND user_id = :u', { ':t': id, ':u': userId }))?.stars || 0, rate: await ratingOf(id), share: await shareUrl(t, userId),
   };
 }
 
@@ -186,6 +229,11 @@ async function route(request, url, token) {
     if (act === 'watch') return watch(user.id, body);
     if (act === 'request') return ask(user.id, body.q);
     if (act === 'mute') return mute(user.id, body.on === true);
+    if (act === 'rate') {
+      const t = await getTitle(Number(body.id));
+      if (!t || t.pending) return json({ error: 'Bu media oʻchirilgan.' }, 404);
+      return await rate(user.id, t.id, body.stars) ? json({ mine: body.stars, rate: await ratingOf(t.id) }) : json({ error: 'Baho 1 dan 5 gacha boʻladi.' }, 400);
+    }
     if (act === 'fav') {
       const t = await getTitle(Number(body.id));
       return t && !t.pending ? json({ on: await toggleFavorite(user.id, t.id) }) : json({ error: 'Bu media oʻchirilgan.' }, 404);
@@ -198,6 +246,7 @@ async function route(request, url, token) {
     else if (act === 'title') out = await title(user.id, Number(q('id')), token);
     else if (act === 'random') out = await random(q('type'), Number(q('not')) || 0);
     else if (act === 'favs') out = await favorites(user.id, token);
+    else if (act === 'seen') out = { items: await seen(user.id, 60, token) };
     else if (act === 'extra') out = await extra(user);
     if (out) return json(out);
   }
