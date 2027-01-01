@@ -230,3 +230,13 @@ test('mini app: kichik katalogda trend belgisi koʻpayib ketmaydi, bitta odam to
   const { trending } = await import('../src/bot/lib/catalog.js');
   assert.equal((await trending()).size, 12);
 });
+
+test('mini app: hafta topidagi medialarda ham keng rasm manzili bor', async () => {
+  const a = await add('Reys'); const b = await add('Odisseya');
+  await db.run("UPDATE titles SET cover = 'W-Reys' WHERE id = :i", { ':i': a });
+  for (const [u, t] of [[1, a], [2, a], [1, b]]) await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u, ':t': t, ':n': now() });
+  const h = await get('home');
+  assert.deepEqual(h.top.map((t) => [t.name, !!t.wide]), [['Reys', true], ['Odisseya', false]]);
+  world.files.set('W-Reys', new Uint8Array([1]));
+  assert.equal((await ask(h.top[0].wide, { init: '' })).status, 200);
+});

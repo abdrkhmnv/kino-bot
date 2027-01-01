@@ -33,7 +33,7 @@ const SLIDES = 8;
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const CSP = "default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
 // Roʻyxatdagi bitta media
 async function tile(t, token, hot) {
@@ -56,18 +56,28 @@ async function byIds(ids, token) {
   return tiles(ids.map((id) => rows.find((r) => r.id === id)).filter(Boolean), token);
 }
 
+// Keng (16:9) rasm manzili: asosiy sahifadagi ekran uchun
+async function wides(items, token) {
+  if (!items.length) return items;
+  const rows = await db.all(`SELECT t.id, ${WIDE} AS wide FROM titles t WHERE t.id IN (${items.map((x) => x.id).join(', ')})`);
+  return Promise.all(items.map(async (x) => {
+    const wide = rows.find((r) => r.id === x.id)?.wide;
+    return { ...x, wide: wide ? `/app/img/w${x.id}/${await imageSign(token, `w${x.id}`, wide)}` : null };
+  }));
+}
+
 async function home(userId, token) {
   // Faollik statistikasi va bepul limit ogohlantirishi mini app odamlarini ham sanasin (faqat botda bor odam)
   await db.run('UPDATE users SET last_active_at = :now WHERE tg_id = :u AND last_active_at < :now - 600', { ':now': nowSec(), ':u': userId });
   const soon = await soonSections();
   const open = Object.keys(TYPES).filter((k) => !soon[k]);
   const types = await db.all('SELECT type, count(*) AS n FROM titles WHERE pending = 0 GROUP BY type');
-  const fresh = await db.all(`SELECT ${COLS}, ${WIDE} AS wide FROM titles t WHERE t.pending = 0 AND t.type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY t.id DESC LIMIT ${SLIDES}`);
+  const fresh = await db.all(`SELECT ${COLS} FROM titles t WHERE t.pending = 0 AND t.type IN (${open.map((k) => `'${k}'`).join(', ') || "''"}) ORDER BY t.id DESC LIMIT ${SLIDES}`);
   const last = await db.get(`SELECT e.id AS ep, e.season, e.number, ${COLS} FROM users u JOIN episodes e ON e.id = u.last_ep JOIN titles t ON t.id = e.title_id AND t.pending = 0 WHERE u.tg_id = :u`, { ':u': userId });
   return {
     sections: Object.entries(TYPES).map(([key, v]) => ({ key, name: v.many, n: soon[key] ? null : types.find((r) => r.type === key)?.n || 0 })),
-    top: await byIds((await weekTop(10)).map((r) => r.id), token),
-    fresh: await Promise.all((await tiles(fresh, token)).map(async (x, i) => ({ ...x, wide: fresh[i].wide ? `/app/img/w${x.id}/${await imageSign(token, `w${x.id}`, fresh[i].wide)}` : null }))),
+    top: await wides(await byIds((await weekTop(10)).map((r) => r.id), token), token),
+    fresh: await wides(await tiles(fresh, token), token),
     last: last ? { ...await one(last, token), ep: last.ep, season: last.season, number: last.number } : null,
   };
 }

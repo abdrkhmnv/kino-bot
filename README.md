@@ -64,10 +64,10 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 
 Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media kartasi, saqlanganlar. **Koʻrish** yoki qism raqami bosilsa, video botga keladi.
 
-- Asosiy sahifa tepasida soʻnggi 8 ta media slayd boʻlib aylanadi. Rasmi: gorizontal (16:9) afisha, u boʻlmasa tik poster xira fonda.
+- **Asosiy sahifa:** tepada 16:9 ekran, pastida posterlar lentasi. Lentada oʻrtaga kelgan media ekranda chiqadi: “Yangi” (soʻnggi 8 ta) yoki “Hafta topi”. Gorizontal afisha boʻlmasa, tik poster xira fonda koʻrinadi.
+- **Rang:** ilova foni va tugmalari tanlangan posterning asosiy rangiga kiradi (`src/webapp/page.js` → `tint`, `paint`).
 - **🔥 Trendda** belgisi: hafta topidagi 10 tasining hammasi va undan tashqari oxirgi 7 kunda eng koʻp odam ochgan yana 10 tagacha media (kamida 2 kishi, katalogning 10 foizidan oshmaydi). Oʻzi yangilanadi: 5 daqiqadan 3 soatgacha. Hafta topida oʻrin raqami yoziladi.
-- **Qishki bezak:** dekabr–fevralda qor yogʻadi, pastki menyuda toʻplanadi, tepada chiroqlar osiladi. Martdan oʻzi yoʻqoladi (`src/webapp/page.js` → `startWinter`).
-- Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
+- **Tasodifiy media:** asosiy sahifada, qidiruvda va har bir boʻlim pastida. Televizorda posterlar aylanib, bittasida toʻxtaydi.
 - Qidiruvda topilmasa, **soʻrov qoldirish** tugmasi chiqadi: soʻrov botdagi roʻyxatga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi. Bitta odamdan kuniga 20 tagacha.
 - **Qoʻshimcha** boʻlimi: kabinet, donat, doʻstlarni taklif qilish, yangi qism xabari va yordam. Donat va yordam matni botdagi bilan bitta (/admin → Sozlamalar → Koʻrinish). Donat matni yozilmagan boʻlsa, tugmasi chiqmaydi.
 - **Hammaga ochiq**, “Mini ilova” tugmasi /start da va xabar maydoni yonida (har yuklashda oʻrnatiladi). Botdagi cheklov, yopiq bot va majburiy obuna bu yerda ham serverda tekshiriladi (`src/webapp/api.js` → `refuse`), adminlarga tegishli emas.
