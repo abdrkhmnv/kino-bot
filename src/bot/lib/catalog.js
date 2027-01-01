@@ -218,15 +218,20 @@ export async function weekTop(limit) {
   return rows.slice(0, limit);
 }
 
-// Trendda: oxirgi 7 kunda eng koʻp odam ochgan medialar. Bitta odamning oʻzi trend qila olmaydi. Keshi hafta topinikidek
+// Trendda: hafta topining hammasi va undan tashqari oxirgi 7 kunda eng koʻp odam ochgan medialar.
+// Qoʻshimchasi katalogning 10 foizigacha, koʻpi bilan 10 ta: belgi hamma joyda chiqsa, maʼnosi qolmaydi.
+// Topdan tashqarida bitta odamning oʻzi trend qila olmaydi. Keshi hafta topinikidek oʻzi yangilanadi
+const TREND_MORE = 10;
 export async function trending() {
-  let rows = await cache.get('trend7');
+  const top = (await weekTop(10)).map((r) => r.id);
+  let rows = await cache.get('trend20');
   if (!rows) {
-    rows = await db.all(`SELECT v.id, v.n, v.total FROM (SELECT title_id AS id, count(DISTINCT user_id) AS n, sum(count(*)) OVER () AS total FROM views WHERE created_at >= :w GROUP BY title_id) v
-      JOIN titles t ON t.id = v.id AND t.pending = 0 WHERE v.n >= 2 ORDER BY v.n DESC, v.id DESC LIMIT 8`, { ':w': nowSec() - 7 * 86400 });
-    await cache.set('trend7', rows, { ttl: Math.min(10800, Math.max(300, Math.ceil((rows[0]?.total || 0) * 0.17))) });
+    rows = await db.all(`SELECT v.id, v.total, (SELECT count(*) FROM titles WHERE pending = 0) AS size FROM (SELECT title_id AS id, count(DISTINCT user_id) AS n, sum(count(*)) OVER () AS total FROM views WHERE created_at >= :w GROUP BY title_id) v
+      JOIN titles t ON t.id = v.id AND t.pending = 0 WHERE v.n >= 2 ORDER BY v.n DESC, v.id DESC LIMIT ${10 + TREND_MORE}`, { ':w': nowSec() - 7 * 86400 });
+    await cache.set('trend20', rows, { ttl: Math.min(10800, Math.max(300, Math.ceil((rows[0]?.total || 0) * 0.17))) });
   }
-  return new Set(rows.map((r) => r.id));
+  const more = rows.map((r) => r.id).filter((id) => !top.includes(id)).slice(0, Math.min(TREND_MORE, Math.ceil((rows[0]?.size || 0) / 10)));
+  return new Set([...top, ...more]);
 }
 
 // Necha marta koʻrilgani faqat adminlarga yoziladi

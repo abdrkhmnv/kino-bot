@@ -65,7 +65,7 @@ Tokenlarni hech qayerga, chatga ham yozmang. Ular faqat GitHub secretlarida tura
 Telegram ichida ochiladigan sahifa: afishali katalog, janrlar, qidiruv, media kartasi, saqlanganlar. **Koʻrish** yoki qism raqami bosilsa, video botga keladi.
 
 - Asosiy sahifa tepasida soʻnggi 8 ta media slayd boʻlib aylanadi. Rasmi: gorizontal (16:9) afisha, u boʻlmasa tik poster xira fonda.
-- **🔥 Trendda** belgisi: oxirgi 7 kunda eng koʻp odam ochgan 8 tagacha media (kamida 2 kishi). Hafta topida oʻrin raqami yoziladi.
+- **🔥 Trendda** belgisi: hafta topidagi 10 tasining hammasi va undan tashqari oxirgi 7 kunda eng koʻp odam ochgan yana 10 tagacha media (kamida 2 kishi, katalogning 10 foizidan oshmaydi). Oʻzi yangilanadi: 5 daqiqadan 3 soatgacha. Hafta topida oʻrin raqami yoziladi.
 - **Qishki bezak:** dekabr–fevralda qor yogʻadi, pastki menyuda toʻplanadi, tepada chiroqlar osiladi. Martdan oʻzi yoʻqoladi (`src/webapp/page.js` → `startWinter`).
 - Har bir boʻlim pastida shu boʻlimdan **tasodifiy media** tugmasi bor.
 - Qidiruvda topilmasa, **soʻrov qoldirish** tugmasi chiqadi: soʻrov botdagi roʻyxatga tushadi (/admin → Soʻrovlar), media qoʻshilsa odamga xabar boradi. Bitta odamdan kuniga 20 tagacha.

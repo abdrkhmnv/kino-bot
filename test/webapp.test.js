@@ -160,7 +160,7 @@ test('mini app: slayd uchun keng rasm, trend belgisi va tasodifiy media', async 
   await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (1, :t, :n), (2, :t, :n)', { ':t': ser, ':n': now() - 6 * 86400 });
   await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (2, :t, :n)', { ':t': b, ':n': now() - 8 * 86400 }); // bir haftadan eski: sanalmaydi
   const h = await get('home');
-  assert.deepEqual(h.fresh.map((t) => [t.name, !!t.wide, t.hot]), [['Mahalla', true, true], ['Odisseya', false, false], ['Reys', true, true]]);
+  assert.deepEqual(h.fresh.map((t) => [t.name, !!t.wide, t.hot]), [['Mahalla', true, true], ['Odisseya', false, true], ['Reys', true, true]]);
   world.files.set('W-Reys', new Uint8Array([1])); world.files.set('W-Qism', new Uint8Array([1, 2])); world.files.set('P-Reys', new Uint8Array([1, 2, 3]));
   const size = async (p) => { const r = await ask(p, { init: '' }); return r.status === 200 ? (await r.arrayBuffer()).byteLength : r.status; };
   assert.deepEqual([await size(h.fresh[2].wide), await size(h.fresh[0].wide), await size(h.fresh[2].img)], [1, 2, 3]);
@@ -210,4 +210,23 @@ test('mini app: topilmagan nomga soʻrov bot roʻyxatiga tushadi, qoʻshilsa xab
   for (let i = 0; i < 20; i++) assert.equal((await wish(`Film nomi ${i}`)).ok, true);
   assert.equal((await wish('Yana bitta')).status, 429);
   assert.equal((await wish('Film nomi 3')).ok, true);
+});
+
+test('mini app: trend belgisi hafta topining hammasida va yana bir nechta koʻp ochilganida', async () => {
+  const ids = []; for (let i = 0; i < 130; i++) ids.push(await add(`Film ${i}`));
+  const view = (t, people, at = now()) => Promise.all([...Array(people).keys()].map((u) => db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u + 1, ':t': t, ':n': at })));
+  for (let i = 0; i < 25; i++) await view(ids[i], 30 - i); // 0..9 top, 10..19 qoʻshimcha, 20..24 sigʻmaydi
+  await view(ids[40], 1); await view(ids[41], 50, now() - 8 * 86400);
+  const { trending, weekTop } = await import('../src/bot/lib/catalog.js');
+  const hot = await trending();
+  assert.deepEqual([...hot].sort((a, b) => a - b), ids.slice(0, 20));
+  assert.ok((await weekTop(10)).every((r) => hot.has(r.id)));
+  assert.ok((await get('home')).top.every((t) => t.hot));
+});
+
+test('mini app: kichik katalogda trend belgisi koʻpayib ketmaydi, bitta odam topdan tashqarida trend qila olmaydi', async () => {
+  const ids = []; for (let i = 0; i < 20; i++) ids.push(await add(`Film ${i}`));
+  for (let i = 0; i < 20; i++) for (let u = 1; u <= 21 - i; u++) await db.run('INSERT INTO views (user_id, title_id, created_at) VALUES (:u, :t, :n)', { ':u': u, ':t': ids[i], ':n': now() });
+  const { trending } = await import('../src/bot/lib/catalog.js');
+  assert.equal((await trending()).size, 12);
 });
