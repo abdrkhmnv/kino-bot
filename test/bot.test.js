@@ -1676,3 +1676,18 @@ test('afisha oynasi: keng va tik rasm alohida almashadi', async () => {
   await tap(USER, 't:1:k'); await tap(OWNER, 'a:psx:1:w'); assert.deepEqual(await row(), ['T2', null]); await tap(OWNER, 'a:mp:1'); assert.match(texts(), /Gorizontal: yoʻq/); await tap(OWNER, 'a:psx:1:t'); assert.deepEqual(await row(), [null, null]);
   await tap(USER, 'a:mp:1:w'); assert.equal(calls.filter((c) => c.method !== 'answerCallbackQuery').length, 0); clean();
 });
+
+test('bezaksiz rasmlar: bir marta, faqat rasmi bor joylarga qoʻyiladi va qaytariladi', async () => {
+  const get = async (k) => { const r = await db.get('SELECT value FROM settings WHERE key = :k', { ':k': k }); return r && JSON.parse(r.value); };
+  const albums = () => calls.filter((c) => c.method === 'sendMediaGroup').length;
+  calls.length = 0; await watchdog(); assert.equal(albums(), 0, 'rasmsiz botda ishlamaydi');
+  await setSetting('start', { photo: 'eski', text: 'Salom' }); await setSetting('banners', { kino: 'k', umumiy: 'u' });
+  world.fail = (m) => (m === 'sendMediaGroup' ? new BotApiError(400, 'Bad Request: failed to get HTTP URL content') : null);
+  await watchdog(); assert.equal((await get('start')).photo, 'eski', 'xatoda eski rasm qoladi');
+  world.fail = null; calls.length = 0; await watchdog(); await watchdog();
+  assert.equal(albums(), 1);
+  assert.deepEqual(await get('start'), { text: 'Salom', photo: 'tg-start.jpg' });
+  assert.deepEqual(await get('banners'), { kino: 'tg-kino.jpg', umumiy: 'tg-start.jpg' });
+  await tap(OWNER, 'a:bno'); assert.deepEqual(await get('banners'), { kino: 'k', umumiy: 'u' }); assert.equal((await get('start')).photo, 'eski');
+  await tap(OWNER, 'a:bno'); assert.equal((await get('banners')).kino, 'tg-kino.jpg');
+});

@@ -73,6 +73,7 @@ const special = {
     const m = { message_id: ++mid }; const own = sent.get(`${from_chat_id}/${message_id}`);
     sent.set(`${chat_id}/${mid}`, { ...(world.keepsEmoji === false ? {} : own), message_id: mid }); return m;
   },
+  sendMediaGroup: ({ media }) => media.map((m) => ({ message_id: ++mid, photo: [{ file_id: 'kichik' }, { file_id: `tg-${m.media.split('/').pop()}` }] })),
   deleteMessages: () => true,
   uploadStickerFile: () => ({ file_id: `up${++mid}` }),
   createNewStickerSet: ({ name }) => { (world.sets ??= new Set()).add(name); return true; },

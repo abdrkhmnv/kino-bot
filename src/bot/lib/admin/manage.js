@@ -7,6 +7,7 @@ import { setAdminMenu } from '../commands.js';
 import { logAdmin } from '../audit.js';
 import { parseRef } from '../links.js';
 import { clearSession, getSetting, isOwner, setSession, setSetting } from '../store.js';
+import { undoRow } from './newLook.js';
 import { BANNER_SLOTS, banners, soonSections } from '../catalog.js';
 import { isClosed } from '../closed.js';
 import { lackCopies } from './copy.js';
@@ -327,7 +328,7 @@ export async function showBanners(chatId, msgId, prefix = '') {
   const text = `${prefix}🖼 <b>Boʻlim rasmlari</b>\n\nBoʻlim ochilganda roʻyxat tepasida chiqadi. <b>Umumiy</b> rasm qoʻysangiz, u rasmi yoʻq hamma boʻlimlarda chiqadi. Rasmi bor boʻlimlarda ✅ turadi.`;
   const kb = [
     ...chunk(Object.entries(BANNER_SLOTS).map(([s, t]) => ({ s: s === 'umumiy' ? undefined : s, t: `${b[s] ? '✅ ' : ''}${t}`, d: `a:bns:${s}` })), 2),
-    HUB.look,
+    await undoRow(), HUB.look,
   ];
   return msgId ? edit(chatId, msgId, text, { kb }) : send(chatId, text, { kb });
 }

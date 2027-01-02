@@ -22,7 +22,7 @@ const ACTS = {
   bsend: ['Broadcast yubordi'], bstop: ['Broadcastni toʻxtatdi'], cht: ['Majburiy obunani yoqdi/oʻchirdi', 'chan'], chdx: ['Majburiy obunadan olib tashladi', 'chan'],
   emx: ['Emojini asliga qaytardi'], emrx: ['Hamma emojini asliga qaytardi'], emn: ['Emojini yashirdi'], bra: ['CineGo emojilarini qoʻydi'], rqd: ['Soʻrovni yopdi'], adx: ['Adminni olib tashladi', 'arg'],
   spx: ['Start rasmini olib tashladi'], stx: ['Start matnini asliga qaytardi'], prot: ['Media himoyasini oʻzgartirdi', 'onoff'], snt: ['“Tez orada” boʻlimini oʻzgartirdi', 'arg'], bnx: ['Boʻlim rasmini olib tashladi', 'arg'],
-  bkp: ['Zaxiraladi'], cp: ['Eski videolarni koʻchirishni boshladi'], cps: ['Koʻchirishni toʻxtatdi'], edx: ['Qismni oʻchirdi', 'ep'], fv: ['Maʼlumotini oʻzgartirdi', T], apt: ['Avtopostni yoqdi/oʻchirdi'], apg: ['Avtopost oraligʻini oʻzgartirdi'], apn: ['Kanalga post chiqardi'],
+  bno: ['Start va boʻlim rasmlarini almashtirdi'], bkp: ['Zaxiraladi'], cp: ['Eski videolarni koʻchirishni boshladi'], cps: ['Koʻchirishni toʻxtatdi'], edx: ['Qismni oʻchirdi', 'ep'], fv: ['Maʼlumotini oʻzgartirdi', T], apt: ['Avtopostni yoqdi/oʻchirdi'], apg: ['Avtopost oraligʻini oʻzgartirdi'], apn: ['Kanalga post chiqardi'],
   imz: ['Kanaldan yuklashni tasdiqladi'], imuk: ['Kanaldan yuklashni bekor qildi'], ima: ['Kanal kuzatuvini yoqdi/oʻchirdi'], ais: ['AI takliflarini saqladi'], aiv: ['Asl nomi boʻyicha toʻldirdi', T],
 };
 // Matn yoki rasm bilan tugaydigan bosqichlar: bosqich => [yozuv, media nomi kerakmi]

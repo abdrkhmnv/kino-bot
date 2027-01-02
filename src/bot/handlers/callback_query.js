@@ -18,6 +18,7 @@ import * as autopost from '../lib/admin/autopost.js';
 import { askAlt } from '../lib/admin/altNames.js';
 import { askSure, BACK, CANCEL, closeRequest, showHub, showPanel, showRequests, showStats } from '../lib/admin/panel.js';
 import * as media from '../lib/admin/media.js';
+import { swapLook } from '../lib/admin/newLook.js';
 import * as manage from '../lib/admin/manage.js';
 import * as posters from '../lib/admin/poster.js';
 import * as ready from '../lib/admin/ready.js';
@@ -292,6 +293,7 @@ async function adminAction(q, args, answer) {
     case 'bn': await clearSession(userId); return manage.showBanners(chatId, msgId);
     case 'bns': return manage.askBanner(chatId, userId, a, msgId);
     case 'bnx': await manage.setBanner(a, null); await answer('Olib tashlandi'); return manage.showBanners(chatId, msgId);
+    case 'bno': if (!(await swapLook())) return answer('Oldingi rasmlar yoʻq.', true); await answer('Rasmlar almashdi ✅'); return manage.showBanners(chatId, msgId);
     case 'bkp': {
       const n = await backupAll();
       return answer(n == null ? 'Avval zaxira kanalni belgilang.' : 'Zaxira kanalga yuborildi ✅', n == null);

@@ -2,6 +2,7 @@ import { kv } from 'sdk';
 import { resumeStuck } from '../lib/admin/broadcast.js';
 import { OWNER_ID } from '../lib/config.js';
 import { resumeBrand } from '../lib/admin/brand.js';
+import { runNewLook } from '../lib/admin/newLook.js';
 import { resumeAi } from '../lib/admin/ai.js';
 import { fillImdb } from '../lib/admin/imdb.js';
 import { tickAutopost } from '../lib/admin/autopost.js';
@@ -17,7 +18,7 @@ import { answerRequests } from '../lib/notify.js';
 
 // Har 5 daqiqada. Har bir ish alohida: bittasi xato bersa, qolganlari bajarilaveradi
 const JOBS = {
-  broadcast: resumeStuck, qismlar: flushStaleInboxes, yuklash: resumeImports, brend: resumeBrand, ai: () => resumeAi(OWNER_ID), nomlar: resumeAlt,
+  broadcast: resumeStuck, qismlar: flushStaleInboxes, yuklash: resumeImports, brend: resumeBrand, rasmlar: runNewLook, ai: () => resumeAi(OWNER_ID), nomlar: resumeAlt,
   imdb: fillImdb, avtopost: tickAutopost, tayyor: resumeReady, posterlar: resumePosters, koʻchirish: resumeCopy, qismlarsoni: fillReal,
   soʻrovlar: async () => { if (await kv.add('reqs:check', 1, { ttl: 1500 })) await answerRequests(); }, limit: checkLimit, haftalik: weekly,
 };
