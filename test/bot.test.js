@@ -222,6 +222,22 @@ test('broadcast: hammaga bir martadan, 429 qayta uriniladi, bloklagan belgilanad
   clean();
 });
 
+test('broadcast: havolali tugmalar qoʻshiladi, hammaga boradi, xato havola xabarni buzmaydi', async () => {
+  await db.run("INSERT INTO users (tg_id, first_name, created_at, last_active_at) VALUES (5, 'x', 0, 0)"); const copied = () => of('copyMessage').at(-1); const kbOf = (p) => (p.reply_markup?.inline_keyboard || []).flat().map((b) => [b.text, b.url]);
+  await tap(OWNER, 'a:bc'); await say(OWNER, 'Instagram!'); assert.deepEqual(kbOf(copied()), []); await tap(OWNER, btn('Tugma qoʻshish')); assert.match(texts(), /yangi qatordan/);
+  await say(OWNER, 'havolasiz gap'); assert.match(texts(), /tushunmadim/); assert.equal(of('copyMessage').length, 0);
+  await say(OWNER, '📸 Obuna boʻlish - https://www.instagram.com/cinego.uz?fqnt=abc'); assert.deepEqual(kbOf(copied()), [['📸 Obuna boʻlish', 'https://www.instagram.com/cinego.uz']]);
+  await tap(OWNER, btn('Yana tugma')); await say(OWNER, 'Reklama: kurs\nhttps://t.me/+AbCdEf\n@cinegouz\nexample.com/a?b=1'); assert.deepEqual(kbOf(copied()).slice(1), [['Reklama: kurs', 'https://t.me/+AbCdEf'], ['@cinegouz', 'https://t.me/cinegouz'], ['example.com', 'https://example.com/a?b=1']]);
+  await tap(OWNER, 'a:bbt'); await say(OWNER, Array.from({ length: 5 }, (_, i) => `t${i} - a.uz`).join('\n')); assert.match(texts(), /Koʻpi bilan 8/); await tap(OWNER, 'a:bbk'); assert.equal(kbOf(copied()).length, 4);
+  await tap(OWNER, 'a:bsend'); calls.length = 0; while (queue.length) await broadcastTask(queue.shift().input); assert.ok(of('copyMessage').length >= 2); assert.ok(of('copyMessage').every((p) => kbOf(p).length === 4));
+  // Uzatilgan reklama postining tugmasi oʻzi olinadi, olib tashlasa boʻladi
+  await tap(OWNER, 'a:bc'); await say(OWNER, { text: 'Reklama', reply_markup: { inline_keyboard: [[{ text: 'Kirish', url: 'https://t.me/x' }, { text: 'Ovoz', callback_data: 'v' }]] } }); assert.deepEqual(kbOf(copied()), [['Kirish', 'https://t.me/x']]);
+  await tap(OWNER, btn('olib tashlash')); assert.deepEqual(kbOf(copied()), []);
+  world.fail = (m, p) => (m === 'copyMessage' && p.reply_markup ? new BotApiError(400, 'Bad Request: BUTTON_URL_INVALID') : null); await tap(OWNER, 'a:bbt'); await say(OWNER, 'X - a.uz'); assert.match(texts(), /qabul qilmadi/); world.fail = null;
+  await tap(OWNER, 'a:bsend'); calls.length = 0; while (queue.length) await broadcastTask(queue.shift().input); assert.ok(of('copyMessage').every((p) => !p.reply_markup)); await tap(USER, 'a:bbt'); assert.equal(calls.filter((c) => c.method === 'sendMessage' && c.params?.chat_id === USER).length, 0);
+  clean();
+});
+
 test('uzilib qolgan broadcast davom etadi, toʻxtatilgani yurmaydi', async () => {
   await say(USER, '/start');
   await tap(OWNER, 'a:bc'); await say(OWNER, 'Salom'); await tap(OWNER, 'a:bsend');

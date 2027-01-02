@@ -1,6 +1,7 @@
 import { api, db, tasks } from 'sdk';
 import { BROADCAST_BATCH } from '../config.js';
-import { fmt, nowSec } from '../util.js';
+import { cut, fmt, nowSec } from '../util.js';
+import { buttonUrl } from '../links.js';
 import { edit, isGone, send } from '../tg.js';
 import { setBlocked, setSession } from '../store.js';
 import { CANCEL, HUB } from './panel.js';
@@ -11,24 +12,69 @@ export async function askBroadcast(chatId, userId, msgId) {
   const run = await db.get("SELECT id FROM broadcasts WHERE status = 'running' LIMIT 1");
   if (run) return edit(chatId, msgId, '📣 Bitta broadcast hali ketyapti. U tugagach yoki toʻxtatilgach yangisini boshlaysiz.', { kb: [[{ t: '⏹ Uni toʻxtatish', d: `a:bstop:${run.id}`, style: 'danger' }], HUB.k] });
   await setSession(userId, 'bc_msg');
-  return edit(chatId, msgId, '📣 <b>Broadcast</b>\n\nHammaga yuboriladigan xabarni yuboring: matn, rasm, video yoki boshqasi (albom emas, bitta xabar). Avval oʻzingiz koʻrib tasdiqlaysiz.', { kb: [CANCEL] });
+  return edit(chatId, msgId, '📣 <b>Broadcast</b>\n\nHammaga yuboriladigan xabarni yuboring: matn, rasm, video yoki boshqasi (albom emas, bitta xabar). Keyin tagiga havolali tugma qoʻshishingiz mumkin. Tugmali reklama postini kanaldan uzatsangiz, tugmasi ham olinadi.\n\nAvval oʻzingiz koʻrib tasdiqlaysiz.', { kb: [CANCEL] });
 }
 
-export async function confirmBroadcast(chatId, userId, message) {
-  await setSession(userId, 'bc_ready', { msg: message.message_id });
-  await api.copyMessage({ chat_id: chatId, from_chat_id: chatId, message_id: message.message_id });
-  return send(chatId, `👆 Odamlarga shu koʻrinishda boradi.\n\n<b>${fmt(await alive())}</b> kishiga yuborilsinmi?\n\n<i>Yuborish tugaguncha yuqoridagi xabarni oʻchirmang.</i>`, {
-    kb: [[{ t: '✅ Yuborish', d: 'a:bsend', style: 'success' }, { t: '❌ Bekor', d: 'a:cancel', style: 'danger' }]],
+// Reklama posti tugmasi bilan uzatilsa, havolali tugmalari oʻzi olinadi
+const ownButtons = (message) => (message.reply_markup?.inline_keyboard || [])
+  .map((r) => r.filter((x) => x.url).map((x) => ({ text: x.text, url: x.url }))).filter((r) => r.length);
+
+export const confirmBroadcast = (chatId, userId, message) => preview(chatId, userId, { msg: message.message_id, kb: ownButtons(message) });
+
+async function preview(chatId, userId, data) {
+  const kb = data.kb || [];
+  const copy = (rows) => api.copyMessage({ chat_id: chatId, from_chat_id: chatId, message_id: data.msg, ...(rows.length ? { reply_markup: { inline_keyboard: rows } } : {}) });
+  try { await copy(kb); } catch (e) {
+    if (!kb.length || !/button|url|reply markup|keyboard/i.test(e?.description || '')) throw e;
+    // Telegram tugma havolasini qabul qilmadi: xabar tugmasiz qoladi
+    await send(chatId, '⚠️ Telegram tugmadagi havolani qabul qilmadi. Havolani tekshirib, tugmani qaytadan qoʻshing.');
+    return preview(chatId, userId, { ...data, kb: [] });
+  }
+  await setSession(userId, 'bc_ready', { msg: data.msg, kb });
+  return send(chatId, `👆 Odamlarga shu koʻrinishda boradi.\n\n<b>${fmt(await alive())}</b> kishiga yuborilsinmi?\n\n<i>Yuborish tugaguncha oʻzingiz yuborgan xabarni oʻchirmang.</i>`, {
+    kb: [
+      [{ t: kb.length ? '➕ Yana tugma qoʻshish' : '➕ Tugma qoʻshish', d: 'a:bbt' }],
+      kb.length ? [{ t: '🗑 Tugmalarni olib tashlash', d: 'a:bbx' }] : [],
+      [{ t: '✅ Yuborish', d: 'a:bsend', style: 'success' }, { t: '❌ Bekor', d: 'a:cancel', style: 'danger' }],
+    ],
   });
 }
+
+const MAX_BUTTONS = 8;
+const HOW = 'Tugma yozuvi va havolasini yuboring. Masalan:\n\n<code>Obuna boʻlish - https://instagram.com/cinego.uz</code>\n\nBir nechta boʻlsa, har birini yangi qatordan yozing.';
+export async function askButton(chatId, userId, data, msgId) {
+  await setSession(userId, 'bc_btn', data);
+  return edit(chatId, msgId, `➕ <b>Tugma qoʻshish</b>\n\n${HOW}`, { kb: [[{ t: '⬅️ Orqaga', d: 'a:bbk' }]] });
+}
+// Har qatorda “yozuv - havola”. Yozuvi alohida qatorda, havolasi keyingisida boʻlsa ham tushunadi
+export function parseButtons(text) {
+  const rows = []; let label = '';
+  for (const line of String(text || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const [, before, last] = /^(.*?)(\S+)$/.exec(line);
+    const link = buttonUrl(last);
+    if (!link) { if (label) return null; label = line; continue; }
+    const t = before.replace(/[\s\-–—|:=]+$/, '').trim() || label || link.name;
+    rows.push([{ text: cut(t, 60), url: link.url }]); label = '';
+  }
+  return rows.length && !label ? rows : null;
+}
+export async function gotButtons(chatId, userId, data, text) {
+  const rows = parseButtons(text);
+  const kb = [...(data.kb || []), ...(rows || [])];
+  const back = { kb: [[{ t: '⬅️ Orqaga', d: 'a:bbk' }]] };
+  if (!rows) return send(chatId, `Havolani tushunmadim.\n\n${HOW}`, back);
+  if (kb.flat().length > MAX_BUTTONS) return send(chatId, `Koʻpi bilan ${MAX_BUTTONS} ta tugma qoʻyish mumkin.`, back);
+  return preview(chatId, userId, { ...data, kb });
+}
+export const showPreview = (chatId, userId, data, keep = true) => preview(chatId, userId, keep ? data : { ...data, kb: [] });
 
 export async function startBroadcast(chatId, userId, data, msgId) {
   const own = await db.run("DELETE FROM sessions WHERE user_id = :u AND step = 'bc_ready'", { ':u': userId });
   if (!own.rowsAffected) return null; // tugma ikki marta bosilgan
   const now = nowSec();
   const { rows } = await db.run(
-    `INSERT INTO broadcasts (admin_id, message_id, progress_msg_id, total, created_at, updated_at) VALUES (:a, :m, :p, :t, :now, :now) RETURNING id`,
-    { ':a': userId, ':m': data.msg, ':p': msgId, ':t': await alive(), ':now': now });
+    `INSERT INTO broadcasts (admin_id, message_id, kb, progress_msg_id, total, created_at, updated_at) VALUES (:a, :m, :k, :p, :t, :now, :now) RETURNING id`,
+    { ':a': userId, ':m': data.msg, ':k': data.kb?.length ? JSON.stringify(data.kb) : null, ':p': msgId, ':t': await alive(), ':now': now });
   await progress(rows[0].id);
   return tasks.enqueue('broadcast', { id: rows[0].id, seq: 0 });
 }
@@ -75,7 +121,8 @@ export async function runBatch({ id, seq }) {
   await db.run("UPDATE broadcasts SET last_tg_id = :c, retry = '[]' WHERE id = :id",
     { ':id': id, ':c': fresh.length ? fresh[fresh.length - 1].tg_id : b.last_tg_id });
 
-  const res = await Promise.allSettled(ids.map((chat) => api.copyMessage({ chat_id: chat, from_chat_id: b.admin_id, message_id: b.message_id })));
+  const extra = b.kb ? { reply_markup: { inline_keyboard: JSON.parse(b.kb) } } : {};
+  const res = await Promise.allSettled(ids.map((chat) => api.copyMessage({ chat_id: chat, from_chat_id: b.admin_id, message_id: b.message_id, ...extra })));
   let sent = 0; let blocked = 0; let failed = 0; let delay = 1;
   const again = [];
   for (let i = 0; i < ids.length; i++) {

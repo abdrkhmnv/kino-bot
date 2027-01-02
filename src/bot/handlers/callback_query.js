@@ -26,7 +26,7 @@ import * as quality from '../lib/admin/quality.js';
 import * as brand from '../lib/admin/brand.js';
 import * as ai from '../lib/admin/ai.js';
 import * as im from '../lib/admin/importer.js';
-import { askBroadcast, startBroadcast, stopBroadcast } from '../lib/admin/broadcast.js';
+import { askBroadcast, startBroadcast, stopBroadcast, askButton, showPreview } from '../lib/admin/broadcast.js';
 import { backupAll } from '../lib/backup.js';
 import * as editor from '../lib/admin/edit.js';
 import * as copy from '../lib/admin/copy.js';
@@ -54,7 +54,7 @@ async function goBack(chatId, userId, s, msgId) {
   if (['ch_add', 'ch_name', 'ch_kind'].includes(step)) return manage.showChannels(chatId, msgId);
   if (['ap_lang', 'ap_main', 'imdb', 'set_channel'].includes(step)) return autopost.showAutopost(chatId, msgId);
   if (step === 'rd') return (await ready.showReadyCard(chatId, data.card)) || showPanel(chatId, userId);
-  if (step === 'bc_msg' || step === 'bc_ready') return showHub(chatId, 'k', msgId);
+  if (step === 'bc_msg' || step === 'bc_ready' || step === 'bc_btn') return showHub(chatId, 'k', msgId);
   return showPanel(chatId, userId, msgId);
 }
 
@@ -241,6 +241,8 @@ async function adminAction(q, args, answer) {
 
     case 'bc': return askBroadcast(chatId, userId, msgId);
     case 'bsend': { const d = need('bc_ready'); return d ? startBroadcast(chatId, userId, d, msgId) : answer(OLD, true); }
+    case 'bbt': { const d = need('bc_ready', 'bc_btn'); return d ? askButton(chatId, userId, d, msgId) : answer(OLD, true); }
+    case 'bbk': case 'bbx': { const d = need('bc_ready', 'bc_btn'); return d ? showPreview(chatId, userId, d, act === 'bbk') : answer(OLD, true); }
     case 'bstop': return stopBroadcast(id);
 
     case 'ch': return manage.showChannels(chatId, msgId);

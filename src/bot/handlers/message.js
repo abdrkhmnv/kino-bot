@@ -22,7 +22,7 @@ import { gotReady } from '../lib/admin/ready.js';
 import * as quality from '../lib/admin/quality.js';
 import * as im from '../lib/admin/importer.js';
 import * as manage from '../lib/admin/manage.js';
-import { confirmBroadcast } from '../lib/admin/broadcast.js';
+import { confirmBroadcast, gotButtons } from '../lib/admin/broadcast.js';
 import { restoreBackup } from '../lib/backup.js';
 
 const bestPhoto = (m) => m.photo[m.photo.length - 1].file_id;
@@ -108,6 +108,7 @@ async function adminStep(message, text, session) {
       else await send(chatId, 'Rasm yuboring yoki “Rasmsiz davom etish” ni bosing.', { kb: [[{ t: 'Rasmsiz davom etish', d: `a:nophoto:${data.id}` }], CANCEL] });
       return true;
     case 'bc_msg': await confirmBroadcast(chatId, userId, message); return true;
+    case 'bc_btn': await needText(() => gotButtons(chatId, userId, data, text)); return true;
     case 'bc_ready': if (message.media_group_id) return true; break; // albomning qolgan qismi
     case 'ch_add': await manage.gotChannel(chatId, userId, message); return true;
     case 'ch_name': await needText(() => manage.saveLink(chatId, data, text)); return true;

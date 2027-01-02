@@ -43,6 +43,19 @@ const SITES = [
 ];
 const TG_PAGES = new Set(['addlist', 'share', 'boost', 'proxy', 'socks', 'addstickers', 'addemoji', 'joinchat', 's']);
 
+// Tugma uchun havola: @nom, t.me/... yoki istalgan sayt. Tushunarsiz boʻlsa null
+export function buttonUrl(text) {
+  const s = String(text || '').trim();
+  if (/^@[a-z]\w{3,31}$/i.test(s)) return { url: `https://t.me/${s.slice(1)}`, name: s };
+  if (!s || /\s/.test(s) || s.length > 500 || !/^https?:\/\/|^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|\?|$)/i.test(s)) return null;
+  let u;
+  try { u = new URL(/^https?:/i.test(s) ? s : `https://${s}`); } catch (_) { return null; }
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+$/i.test(u.hostname) || u.username || u.password) return null;
+  const site = SITES.find(([rx]) => rx.test(u.hostname.toLowerCase()))?.[1];
+  if (site === 'Instagram') u.search = ''; // ulashgan odamning kuzatuv belgisi kerak emas
+  return { url: u.href, name: site || (/^(www\.)?t\.me$/i.test(u.hostname) ? 'Telegram' : u.hostname.replace(/^www\./, '')) };
+}
+
 // { chat } - kanal/guruh, { kind: 'bot'|'link', url, name } - tekshirilmaydigan havola, { error: 'invite' } - yopiq taklif havolasi, null - tushunarsiz
 export function parseRef(text) {
   const s = String(text || '').trim();
