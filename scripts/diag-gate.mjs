@@ -23,6 +23,12 @@ for (const c of rows) {
   }
   console.log('GATE', JSON.stringify(out));
 }
+// Botga hech qachon yozmagan (yoki yoʻq) odam soʻralsa, Telegram nima deydi
+for (const c of rows.filter((x) => x.active && (x.kind === 'channel' || x.kind === 'group'))) {
+  const seen = {};
+  for (const id of [1, 99, 123456789, 987654321, 1111111111, 5000000123, 6123456789, 7000000001, 8999999999, 9999999999]) { const r = await tg('getChatMember', { chat_id: c.chat_id, user_id: id }); const k = r.status || r.error; seen[k] = (seen[k] || 0) + 1; }
+  console.log('GATE begona', c.id, JSON.stringify(seen));
+}
 const main = await tg('getChat', { chat_id: '@cinegouz' });
 const mm = main.id ? await tg('getChatMember', { chat_id: main.id, user_id: me.id }) : {};
 console.log('GATE asosiy', JSON.stringify({ type: main.type || main.error, brand: /cine\s*go/i.test(main.title || ''), sameAsGate: rows.find((r) => r.chat_id === main.id)?.id ?? null, bot: mm.status || mm.error, can_post: mm.can_post_messages }));
