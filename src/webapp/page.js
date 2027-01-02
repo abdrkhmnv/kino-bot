@@ -45,7 +45,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 /* Asosiy: proyektor ekrani va kino lentasi */
 .stage { margin: -22px calc(-1 * var(--pad)) 0; }
 .beam { position: relative; z-index: 1; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: var(--mid); border-radius: 0 0 50% 50% / 0 0 11% 11%; }
-.beam .lay { position: absolute; inset: 0; animation: in .55s both; }
+.beam .lay { position: absolute; inset: 0; animation: in .2s both; }
 .beam img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .beam .soft { inset: -8%; width: 116%; height: 116%; filter: blur(22px) brightness(.72); }
 .beam .mini { inset: 8% auto auto 50%; width: auto; height: 78%; aspect-ratio: 2 / 3; transform: translateX(-50%); border-radius: 10px; }
@@ -436,7 +436,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function stage(decks) {
     var names = Object.keys(decks).filter(function (k) { return decks[k].length; });
     if (!names.length) return null;
-    var deck = names[0], line = [], now = -1, rest = 0, timer, wait, raf = 0, shown = null, spans = [], SLOT = 132;
+    var deck = names[0], line = [], now = -1, rest = 0, timer, wait, raf = 0, shown = null, wides = {}, spans = [], SLOT = 132;
     var auto = !!(window.CSS && CSS.supports && CSS.supports('animation-timeline: view()'));
     var beam = h('button', { class: 'beam', onclick: function () { pick(); } }), say = h('button', { class: 'say', onclick: function () { pick(); } });
     var reel = h('div', { class: 'reel' }), swap = names.length > 1 && h('div', { class: 'swap' });
@@ -452,27 +452,37 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
       glow.insertBefore(w, say);
       setTimeout(function () { while (glow.firstChild !== w && glow.firstChild.className === 'wash' && w.parentNode) glow.firstChild.remove(); }, 500);
     }
-    // Katta rasm va rang faqat lenta toʻxtaganda almashadi. Rasm tayyor boʻlguncha eskisi turadi
+    // Keng rasm oldindan yuklab, ochib qoʻyiladi (state: 0 kutilmoqda, 1 tayyor, 2 yoʻq yoki aslida tik)
+    function ready(t) {
+      if (!t || !t.wide) return null;
+      if (wides[t.wide]) return wides[t.wide];
+      var w = wides[t.wide] = { img: pic(t.wide), state: 0, then: null };
+      function end(n) { w.state = n; if (w.then) w.then(); }
+      w.img.loading = 'eager'; w.img.decoding = 'sync';
+      w.img.addEventListener('load', function () {
+        if (w.img.naturalWidth <= w.img.naturalHeight) return end(2);
+        if (w.img.decode) w.img.decode().then(function () { end(1); }, function () { end(1); }); else end(1);
+      });
+      w.img.addEventListener('error', function () { end(2); });
+      return w;
+    }
+    function near(i) { [i, i + 1, i - 1].forEach(function (k) { var t = line[k]; if (t) { ready(t); tint(t.img, function () { /* rangi ham tayyor tursin */ }); } }); }
+    // Lentada navbatdagi poster oʻrtaga yaqinlashishi bilan ekran ham almashadi. Keng rasm hali kelmagan boʻlsa, posteri koʻrinib turadi
     function show(t) {
       if (shown === t) return;
       shown = t;
-      var lay = h('span', { class: 'lay' });
-      function up() {
-        if (shown !== t || lay.parentNode) return;
+      var w = ready(t);
+      function up(kids) {
+        var lay = h('span', { class: 'lay' }, kids);
         beam.append(lay);
-        setTimeout(function () { while (beam.children.length > 1 && beam.firstChild !== lay) beam.firstChild.remove(); }, 600);
+        setTimeout(function () { while (beam.children.length > 1 && beam.firstChild !== lay) beam.firstChild.remove(); }, 260);
       }
-      function tall() { put(lay, t.img && pic(t.img, 'soft'), t.img && pic(t.img, 'mini')); up(); }
-      if (!t.wide) tall();
-      else {
-        var img = pic(t.wide); img.loading = 'eager';
-        img.addEventListener('load', function () {
-          if (img.naturalWidth <= img.naturalHeight) return tall();
-          put(lay, img);
-          if (img.decode) img.decode().then(up, up); else up();
-        });
-        img.addEventListener('error', tall);
+      function draw() {
+        if (shown !== t) return;
+        up(w && w.state === 1 ? w.img : w && w.state === 0 ? t.img && pic(t.img) : [t.img && pic(t.img, 'soft'), t.img && pic(t.img, 'mini')]);
       }
+      draw();
+      if (w && w.state === 0) w.then = draw;
       tint(t.img, function (c) { if (beam.isConnected && shown === t && sheet.hidden) { paint(root, c); wash(c); } });
     }
     // Lenta: oʻrtadagi poster katta, chetdagilari burilib uzoqlashadi. Oʻlchamlar oldindan olinadi, surishda sahifa qayta hisoblanmaydi
@@ -485,9 +495,13 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
         s.d = d;
         s.el.style.transform = 'perspective(700px) translateX(' + (-d * 6).toFixed(2) + 'px) rotateY(' + (-d * 32).toFixed(2) + 'deg) scale(' + (1.06 - Math.abs(d) * .24).toFixed(4) + ')';
       });
-      if (best !== now) { now = best; if (line[now]) title(line[now]); }
+      if (best !== now) {
+        var step = best - now;
+        now = best;
+        if (line[now]) { title(line[now]); show(line[now]); if (Math.abs(step) === 1) ready(line[now + step]); }
+      }
       clearTimeout(wait);
-      wait = setTimeout(function () { if (line[now]) show(line[now]); }, 140);
+      wait = setTimeout(function () { near(now); }, 140);
     }
     function fill(name) {
       deck = name; now = -1;
