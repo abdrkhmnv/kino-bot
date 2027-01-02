@@ -11,18 +11,16 @@ export const PAGE = String.raw`<!DOCTYPE html>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 @font-face { font-family: Unbounded; font-weight: 700; font-display: swap; src: url(data:font/woff2;base64,FONT_DATA) format("woff2"); }
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #0f2b57; }
-@property --mid { syntax: "<color>"; inherits: true; initial-value: #1f5fae; }
-@property --hi { syntax: "<color>"; inherits: true; initial-value: #7cc0ff; }
 :root {
   --bg: #0f2b57; --mid: #1f5fae; --hi: #7cc0ff; --ink: #0a1020; --text: #fff; --dim: rgba(255, 255, 255, .74); --veil: rgba(255, 255, 255, .1);
   --pad: 18px; --bottom: max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
   --title: Unbounded, system-ui, sans-serif;
-  color-scheme: dark; font-kerning: none; transition: --bg .7s, --mid .7s, --hi .7s;
+  color-scheme: dark; font-kerning: none;
 }
 * { box-sizing: border-box; margin: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html { background: var(--bg); color: var(--text); }
+/* Rang faqat shu yirik yuzalarda silliq almashadi: hamma elementda baravar almashsa, lenta surilishi sekinlashadi */
+html { background: var(--bg); color: var(--text); transition: background-color .45s; }
 body { font: 16px/1.5 system-ui, -apple-system, Roboto, "Segoe UI", sans-serif; overflow-x: clip; min-height: 100vh; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
@@ -40,7 +38,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .hot { position: absolute; top: 8px; left: 8px; padding: 2px 9px 2px 6px; border-radius: 12px; background: #fff; color: #a32100; font-size: 12px; font-weight: 750; line-height: 1.6; white-space: nowrap; }
 .imdb { position: absolute; right: 8px; bottom: 8px; padding: 2px 9px; border-radius: 12px; background: rgba(8, 10, 20, .8); font-size: 13px; font-weight: 700; line-height: 1.5; }
 .tile { display: block; width: 100%; transition: transform .18s; }
-.tile:active, .door:active, .slot:active { transform: scale(.96); }
+.tile:active, .door:active { transform: scale(.96); }
 .tile b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
 .tile small { font-size: 13px; color: var(--dim); }
 
@@ -51,8 +49,10 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .beam img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .beam .soft { inset: -8%; width: 116%; height: 116%; filter: blur(22px) brightness(.72); }
 .beam .mini { inset: 8% auto auto 50%; width: auto; height: 78%; aspect-ratio: 2 / 3; transform: translateX(-50%); border-radius: 10px; }
-@keyframes in { from { opacity: 0; transform: scale(1.04); } }
-.glow { position: relative; padding: 14px var(--pad) 0; text-align: center; background: linear-gradient(var(--mid), transparent); margin-top: -12%; padding-top: calc(12% + 16px); }
+@keyframes in { from { opacity: 0; } }
+.glow { position: relative; padding: 14px var(--pad) 0; text-align: center; margin-top: -12%; padding-top: calc(12% + 16px); }
+.glow > :not(.wash) { position: relative; }
+.wash { position: absolute; inset: 0; background: linear-gradient(var(--mid), transparent); animation: in .45s both; }
 .say { display: block; width: 100%; text-align: center; }
 .say strong { display: grid; align-content: end; min-height: 2.3em; font: 700 25px/1.15 var(--title); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 .say strong span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -60,9 +60,14 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .swap { display: flex; justify-content: center; gap: 6px; margin: 14px auto 0; }
 .swap button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 650; color: var(--dim); }
 .swap button[aria-pressed=true] { background: var(--veil); color: #fff; }
-.reel { display: flex; align-items: center; height: 236px; padding: 0 calc(50% - 66px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; perspective: 700px; }
+.reel { display: flex; align-items: center; height: 236px; padding: 0 calc(50% - 66px); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .reel::-webkit-scrollbar { display: none; }
-.slot { position: relative; flex: 0 0 132px; scroll-snap-align: center; will-change: transform; }
+/* Burilish ichki qatlamda: .slot oʻzi qimirlamaydi, aks holda surish paytida toʻxtash nuqtalari ham siljib, lenta silkinadi */
+.slot { flex: 0 0 132px; scroll-snap-align: center; }
+.slot > span { position: relative; display: block; will-change: transform; }
+@keyframes bend { from { transform: perspective(700px) translateX(-6px) rotateY(-32deg) scale(.82); } 50% { transform: perspective(700px) scale(1.06); } to { transform: perspective(700px) translateX(6px) rotateY(32deg) scale(.82); } }
+/* Yangi telefonlarda burilishni brauzerning oʻzi surishga bogʻlaydi, skript qatnashmaydi. Eskilarida stage() → bend() */
+@supports (animation-timeline: view()) { .slot > span { animation: bend linear both; animation-timeline: view(inline); animation-range: cover calc(50% - 132px) cover calc(50% + 132px); } }
 .slot .poster { box-shadow: 0 14px 30px rgba(0, 0, 0, .35); }
 .slot .rank { position: absolute; left: -12px; bottom: -14px; font: 700 66px/1 var(--title); letter-spacing: -.06em; color: var(--hi); -webkit-text-stroke: 8px var(--bg); paint-order: stroke fill; }
 
@@ -197,11 +202,11 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
 .tabs button { position: relative; z-index: 1; flex: 1; height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 11px; font-weight: 600; letter-spacing: -.01em; color: rgba(255, 255, 255, .78); transition: color .25s; }
 .tabs button[aria-current=page] { color: var(--ink); }
 .tabs .ic { width: 23px; height: 23px; }
-.tabs u { position: absolute; top: 6px; left: 6px; width: calc((100% - 12px) / 5); height: 56px; border-radius: 28px; background: var(--hi); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1); }
+.tabs u { position: absolute; top: 6px; left: 6px; width: calc((100% - 12px) / 5); height: 56px; border-radius: 28px; background: var(--hi); transition: transform .38s cubic-bezier(.3, 1.35, .5, 1), background-color .45s; }
 @media (max-width: 350px) { .tabs button { font-size: 9.5px; } }
 
 /* Kino sahifasi */
-.sheet { position: fixed; z-index: 3; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); transition: --bg .5s, --mid .5s, --hi .5s; }
+.sheet { position: fixed; z-index: 3; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); transition: background-color .45s; }
 .hero { position: relative; max-width: 760px; margin: 0 auto; }
 .hero .poster { border-radius: 0 0 44px 44px; aspect-ratio: 4 / 5; max-height: 68vh; }
 .hero .poster img { object-position: 50% 22%; }
@@ -320,12 +325,16 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
     }).join('');
   }
   function paint(el, c) {
+    var bg = dye(el, c);
+    if (hasBack) try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) { /* eski Telegram */ }
+  }
+  function dye(el, c) {
     // Sariq rang toʻqlashganda loyqalanadi: foni qizgʻishroq olinadi
     var deep = c[0] > 25 && c[0] < 80 ? c[0] - Math.min(30, c[0] - 8) : c[0], bg = hex(deep, c[1] * .82, 17);
     el.style.setProperty('--bg', bg);
     el.style.setProperty('--mid', hex(deep, c[1] * .9, 37));
     el.style.setProperty('--hi', hex(c[0], Math.min(96, c[1] * 1.25), 77));
-    if (hasBack) try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) { /* eski Telegram */ }
+    return bg;
   }
   // Posterdagi eng koʻp va eng toʻyingan rang. Oq-qora rasmda CineGo koʻki
   function tint(src, done) {
@@ -427,40 +436,58 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
   function stage(decks) {
     var names = Object.keys(decks).filter(function (k) { return decks[k].length; });
     if (!names.length) return null;
-    var deck = names[0], line = [], now = -1, rest = 0, timer, wait, raf = 0;
+    var deck = names[0], line = [], now = -1, rest = 0, timer, wait, raf = 0, shown = null, spans = [], SLOT = 132;
+    var auto = !!(window.CSS && CSS.supports && CSS.supports('animation-timeline: view()'));
     var beam = h('button', { class: 'beam', onclick: function () { pick(); } }), say = h('button', { class: 'say', onclick: function () { pick(); } });
     var reel = h('div', { class: 'reel' }), swap = names.length > 1 && h('div', { class: 'swap' });
-    function pick() { var t = line[now]; if (t) open(t, reel.children[now].firstChild); }
+    var glow = h('div', { class: 'glow' }, say, swap);
+    function pick() { var t = line[now]; if (t) open(t, reel.children[now].querySelector('.poster')); }
+    function title(t) {
+      beam.setAttribute('aria-label', t.name + ' sahifasini ochish');
+      put(say, h('strong', {}, h('span', {}, t.name)), h('small', {}, [about(t), t.imdb && '★ ' + t.imdb].filter(Boolean).join('  ·  ')));
+    }
+    // Ekran ostidagi yogʻdu: yangisi eskisining ustida asta koʻrinadi
+    function wash(c) {
+      var w = h('span', { class: 'wash', 'aria-hidden': 'true' }); dye(w, c);
+      glow.insertBefore(w, say);
+      setTimeout(function () { while (glow.firstChild !== w && glow.firstChild.className === 'wash' && w.parentNode) glow.firstChild.remove(); }, 500);
+    }
+    // Katta rasm va rang faqat lenta toʻxtaganda almashadi. Rasm tayyor boʻlguncha eskisi turadi
     function show(t) {
+      if (shown === t) return;
+      shown = t;
       var lay = h('span', { class: 'lay' });
-      function tall() { put(lay, t.img && pic(t.img, 'soft'), t.img && pic(t.img, 'mini')); }
+      function up() {
+        if (shown !== t || lay.parentNode) return;
+        beam.append(lay);
+        setTimeout(function () { while (beam.children.length > 1 && beam.firstChild !== lay) beam.firstChild.remove(); }, 600);
+      }
+      function tall() { put(lay, t.img && pic(t.img, 'soft'), t.img && pic(t.img, 'mini')); up(); }
       if (!t.wide) tall();
       else {
         var img = pic(t.wide); img.loading = 'eager';
-        img.addEventListener('load', function () { if (img.naturalWidth <= img.naturalHeight) tall(); });
+        img.addEventListener('load', function () {
+          if (img.naturalWidth <= img.naturalHeight) return tall();
+          put(lay, img);
+          if (img.decode) img.decode().then(up, up); else up();
+        });
         img.addEventListener('error', tall);
-        put(lay, img);
       }
-      beam.append(lay);
-      setTimeout(function () { while (beam.children.length > 1 && beam.firstChild !== lay) beam.firstChild.remove(); }, 600);
-      beam.setAttribute('aria-label', t.name + ' sahifasini ochish');
-      put(say, h('strong', {}, h('span', {}, t.name)), h('small', {}, [about(t), t.imdb && '★ ' + t.imdb].filter(Boolean).join('  ·  ')));
-      tint(t.img, function (c) { if (beam.isConnected && line[now] === t && sheet.hidden) paint(root, c); });
+      tint(t.img, function (c) { if (beam.isConnected && shown === t && sheet.hidden) { paint(root, c); wash(c); } });
     }
-    // Lenta: oʻrtadagi poster katta, chetdagilari burilib uzoqlashadi
+    // Lenta: oʻrtadagi poster katta, chetdagilari burilib uzoqlashadi. Oʻlchamlar oldindan olinadi, surishda sahifa qayta hisoblanmaydi
     function bend() {
       raf = 0;
-      var mid = reel.scrollLeft + reel.clientWidth / 2, best = 0, near = 1e9;
-      [].forEach.call(reel.children, function (s, i) {
-        var d = (s.offsetLeft + s.offsetWidth / 2 - mid) / s.offsetWidth, a = Math.abs(d), e = Math.max(-1, Math.min(1, d));
-        if (a < near) { near = a; best = i; }
-        if (a < 4) s.style.transform = 'translateX(' + -e * 10 * Math.max(1, a) + 'px) rotateY(' + -e * 32 + 'deg) scale(' + (1.06 - Math.min(1, a) * .24) + ')';
-        s.style.zIndex = 9 - Math.min(8, Math.round(a));
+      var at = reel.scrollLeft / SLOT, best = Math.max(0, Math.min(line.length - 1, Math.round(at)));
+      if (!auto && !calm) spans.forEach(function (s, i) {
+        var d = Math.max(-1, Math.min(1, i - at));
+        if (s.d === d) return;
+        s.d = d;
+        s.el.style.transform = 'perspective(700px) translateX(' + (-d * 6).toFixed(2) + 'px) rotateY(' + (-d * 32).toFixed(2) + 'deg) scale(' + (1.06 - Math.abs(d) * .24).toFixed(4) + ')';
       });
-      if (best !== now) {
-        now = best; clearTimeout(wait);
-        wait = setTimeout(function () { if (line[now]) show(line[now]); }, 130);
-      }
+      if (best !== now) { now = best; if (line[now]) title(line[now]); }
+      clearTimeout(wait);
+      wait = setTimeout(function () { if (line[now]) show(line[now]); }, 140);
     }
     function fill(name) {
       deck = name; now = -1;
@@ -471,12 +498,14 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
         var place = all.indexOf(t) + 1;
         return h('button', { class: 'slot', 'aria-label': (name === 'Hafta topi' ? place + '-oʻrin: ' : '') + t.name, onclick: function () {
           if (i === now) pick(); else slide(i);
-        } }, poster(t, true), name === 'Hafta topi' && h('span', { class: 'rank', 'aria-hidden': 'true' }, String(place)));
+        } }, h('span', {}, poster(t, true), name === 'Hafta topi' && h('span', { class: 'rank', 'aria-hidden': 'true' }, String(place))));
       }));
+      spans = [].map.call(reel.children, function (s) { return { el: s.firstChild, d: null }; });
+      [].forEach.call(reel.querySelectorAll('img'), function (m) { m.loading = 'eager'; }); // surilayotganda rasm kutib qolinmasin
       if (reel.isConnected) start();
     }
-    function start() { var s = reel.children[line.length > 2 ? 1 : 0]; reel.scrollLeft = s.offsetLeft + s.offsetWidth / 2 - reel.clientWidth / 2; bend(); }
-    function slide(i) { var s = reel.children[i]; reel.scrollTo({ left: s.offsetLeft + s.offsetWidth / 2 - reel.clientWidth / 2, behavior: calm ? 'auto' : 'smooth' }); }
+    function start() { reel.scrollLeft = line.length > 2 ? SLOT : 0; bend(); }
+    function slide(i) { reel.scrollTo({ left: i * SLOT, behavior: calm ? 'auto' : 'smooth' }); }
     reel.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(bend); }, { passive: true });
     ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(function (e) { reel.addEventListener(e, function () { rest = Date.now() + 9000; }, { passive: true }); });
     fill(deck);
@@ -486,7 +515,7 @@ svg.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor
       slide((now + 1) % line.length);
     }, 5200);
     requestAnimationFrame(start);
-    return h('section', { class: 'stage', 'aria-label': 'Yangi va mashhur' }, beam, h('div', { class: 'glow' }, say, swap), reel);
+    return h('section', { class: 'stage', 'aria-label': 'Yangi va mashhur' }, beam, glow, reel);
   }
   function resume(t) {
     if (!t) return null;
