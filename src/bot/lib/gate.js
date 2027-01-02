@@ -7,6 +7,8 @@ import { goUrl } from './links.js';
 const activeChannels = () => db.all('SELECT * FROM channels WHERE active = 1 ORDER BY id');
 
 const isLink = (c) => c.kind === 'bot' || c.kind === 'link';
+// Botga hech qachon yozmagan odam (mini appni havoladan ochgan): Telegram uni topa olmaydi. Bu kanal yoki bot xatosi emas
+const isStranger = (e) => /PARTICIPANT_ID_INVALID|USER_ID_INVALID|member not found|user not found|invalid user_id/i.test(e?.description || '');
 const isMember = (m) => ['creator', 'administrator', 'member'].includes(m?.status)
   || (m?.status === 'restricted' && m.is_member === true);
 
@@ -47,6 +49,7 @@ export async function missingChannels(userId, fresh = false) {
     if (res[i].status === 'rejected') {
       // Bot u yerda admin emas yoki Telegram xatosi: odamni ushlab qolmaymiz, adminni ogohlantiramiz.
       unsure = true;
+      if (isStranger(res[i].reason)) continue;
       const moved = res[i].reason?.parameters?.migrate_to_chat_id; // oddiy guruh superguruhga aylangan
       if (moved) await db.run('UPDATE OR IGNORE channels SET chat_id = :n WHERE id = :id', { ':n': moved, ':id': c.id });
       else await warnOwner(c, res[i].reason);

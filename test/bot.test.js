@@ -147,6 +147,13 @@ test('bot kanalda admin boʻlmasa, odam ushlanib qolmaydi va admin ogohlantirila
   assert.equal(of('sendMessage').filter((p) => p.chat_id === OWNER).length, 0, 'takror ogohlantirmasin');
 });
 
+test('botga yozmagan odam sabab kanal haqida yolgʻon ogohlantirish kelmaydi, haqiqiysi keladi', async () => {
+  await db.run("INSERT INTO channels (chat_id, title, url, created_at) VALUES (-5, 'X', 'https://t.me/x', 0)");
+  const toOwner = () => of('sendMessage').filter((p) => p.chat_id === OWNER).length;
+  for (const d of ['PARTICIPANT_ID_INVALID', 'member not found', 'user not found']) { world.fail = (m) => (m === 'getChatMember' ? new BotApiError(400, `Bad Request: ${d}`) : null); await say(USER, '/start'); assert.equal(toOwner(), 0, d); }
+  world.fail = (m) => (m === 'getChatMember' ? new BotApiError(403, 'Forbidden: bot was kicked from the channel chat') : null); await say(USER, '/start'); assert.equal(toOwner(), 1);
+});
+
 test('serial: aralash kelgan qismlar tartiblanadi, izohdagi raqam hurmat qilinadi', async () => {
   await addFilm('Eski mahalla', 'serial', 'E1');
   const s = (id, file, caption) => onMessage({ message_id: id, chat: { id: OWNER, type: 'private' }, from: { id: OWNER, first_name: 'A' }, ...video(file, caption) });
